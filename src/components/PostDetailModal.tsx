@@ -1,0 +1,49 @@
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import type { DetailController } from '../detail/controller';
+import type { TimelineStore } from '../timeline/store';
+import { PostCard } from './PostCard';
+import '../styles/post-detail.css';
+export function PostDetailModal({controller,store}:{controller:DetailController;store:TimelineStore}) {
+  const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const content=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(!state.open) return;
+    const element=dialog.current!;
+    const focus=document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const y=window.scrollY;
+    const original={position:document.body.style.position,top:document.body.style.top,width:document.body.style.width,overflow:document.body.style.overflow};
+    store.pause(true);
+    document.body.style.position='fixed';document.body.style.top=`-${y}px`;
+    document.body.style.width='100%';document.body.style.overflow='hidden';
+    element.showModal();
+    return ()=>{
+      element.close();Object.assign(document.body.style,original);
+      focus?.focus({preventScroll:true});window.scrollTo({top:y,behavior:'instant'});
+      store.setAtTop(y<=8);store.pause(false);
+      // Defer any top-of-feed merge until after scroll restoration.
+      store.setAtTop(y<=8);
+    };
+  },[state.open,store]);
+  useLayoutEffect(()=>{
+    if(content.current) content.current.scrollTop=0;
+  },[state.note?.id,state.status]);
+  return <dialog ref={dialog} className="post-modal" aria-labelledby="post-modal-title"
+    onCancel={event=>{event.preventDefault();controller.close();}}
+    onClick={event=>{
+      if(event.target!==event.currentTarget) return;
+      const rect=event.currentTarget.getBoundingClientRect();
+      if(event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) controller.close();
+    }}>
+    <div className="post-modal__toolbar">
+      <button className="post-modal__back" onClick={controller.back} disabled={!state.canBack}>← 戻る</button>
+      <h2 id="post-modal-title">返信先の投稿</h2>
+      <button className="post-modal__close" aria-label="閉じる" autoFocus onClick={controller.close}>×</button>
+    </div>
+    <div ref={content} className="post-modal__content" aria-busy={state.status==='loading'}>
+      {state.status==='loading' && <p role="status">返信先を読み込んでいます…</p>}
+      {state.note && state.status==='ready' && <PostCard note={state.note} onReply={controller.follow}/>}
+      {state.message && <p role="status">{state.message}</p>}
+    </div>
+  </dialog>;
+}

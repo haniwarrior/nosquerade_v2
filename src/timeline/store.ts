@@ -24,6 +24,9 @@ export class TimelineStore {
   private seen = new Set<string>();
   private pending: Note[] = [];
   private atTop = true;
+  private paused = false;
+  pause = (value: boolean) => {this.paused=value;};
+  findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id);
   constructor(private startedAt: number, urls: readonly string[]) {
     this.snapshot = { notes: [], pendingCount: 0, pendingOverflow: false,
       relays: urls.map(url => ({ url, state: 'initialized', closed: false })) };
@@ -39,7 +42,7 @@ export class TimelineStore {
   }
   setAtTop = (value: boolean) => {
     this.atTop = value;
-    if (value && this.pending.length > 0) this.revealPending();
+    if (value && !this.paused && this.pending.length > 0) this.revealPending();
   };
   receive = (event: Note) => {
     if (event.kind !== 1 || this.seen.has(event.id) ||
@@ -47,7 +50,7 @@ export class TimelineStore {
     this.seen.add(event.id);
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
-    if (!this.atTop) {
+    if (!this.atTop || this.paused) {
       const combined = [...this.pending, event];
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,

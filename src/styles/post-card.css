@@ -1,4 +1,10 @@
 .post-card { border: 1px solid var(--color-card-border); border-radius: var(--radius-card); padding: 12px; background: var(--color-card); margin: 10px 0; box-shadow: var(--shadow-card); }
-.post-top { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--radius-strip); background: var(--color-strip); }
+.post-top { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--radius-strip); background: var(--post-header-bg, var(--color-strip)); }
 .post-top time { color: var(--color-muted); font-size: 12px; overflow-wrap: anywhere; }
 .post-body { white-space: pre-wrap; line-height: 1.5; font-size: 16px; color: var(--color-body); word-break: break-word; overflow-wrap: anywhere; }
+/* Header state selects a surface token; future classification can add a state
+   selector without placing color decisions in the React component. */
+.post-top[data-state="standard"] { --post-header-bg: var(--color-strip); }
+.reply-badge { flex: 0 0 auto; margin-left: auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #2563eb; background: #eff6ff; box-shadow: 2px 2px 4px -1px #0003; }
+.reply-badge:hover { background: #e3eeff; }
+.reply-badge:active { background: #d9e6ff; box-shadow: none; }

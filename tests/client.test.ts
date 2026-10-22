@@ -27,6 +27,7 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
       const msg=JSON.parse(raw.toString());outgoing.push(msg[0]);
       if(msg[0]==='CLOSE') closes++;
       if(msg[0]==='REQ') {
+        if(msg[2].ids) { ws.send(JSON.stringify(['CLOSED',msg[1],'blocked'])); return; }
         requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1],limit:50});
         ws.send(JSON.stringify(['EVENT',subId,old])); ws.send(JSON.stringify(['EVENT',subId,old]));
         ws.send(JSON.stringify(['EVENT',subId,other]));
@@ -40,6 +41,8 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
   try {
     await wait(()=>store.getSnapshot().notes.length===1);
     assert.equal(connections,1);assert.equal(requests,1);
+    await assert.rejects(stop.getEvent({id:'d'.repeat(64)},new AbortController().signal),/network/);
+    assert.equal(store.getSnapshot().relays[0].closed,false);
     socket!.send(JSON.stringify(['EVENT',subId,live]));
     await wait(()=>store.getSnapshot().notes.length===2);
     assert.equal(store.getSnapshot().notes[0].content,'リアルタイム');
