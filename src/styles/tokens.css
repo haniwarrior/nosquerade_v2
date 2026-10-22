@@ -1,0 +1,14 @@
+:root {
+  --color-text: #101418;
+  --color-muted: #6b7280;
+  --color-page: #fcfffc;
+  --color-card: #fff;
+  --color-strip: #f8fafc;
+  --color-ring: #e5e7eb;
+  --color-card-border: #e6e6e9;
+  --color-body: #111827;
+  --radius-card: 12px;
+  --radius-strip: 8px;
+  --shadow-card: 1px 1px 4px -1px #0003;
+  --width-main: 820px;
+}
