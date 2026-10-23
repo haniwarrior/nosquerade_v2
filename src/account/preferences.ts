@@ -1,0 +1,17 @@
+import {validateSettings,type RelaySetting} from './relays';
+export interface PreferencesStorage {getItem(key:string):string|null;setItem(key:string,value:string):void;removeItem(key:string):void}
+export const SESSION_KEY='nosquerade:session';
+export const RELAY_PREFIX='nosquerade:relays:';
+export const validKey=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
+export class Preferences {
+  constructor(private storage:PreferencesStorage){}
+  session():string|undefined {try{const v=JSON.parse(this.storage.getItem(SESSION_KEY)??'null');return v?.continueLogin===true&&validKey(v.pubkey)?v.pubkey:undefined;}catch{return;}}
+  saveSession(pubkey:string){this.storage.setItem(SESSION_KEY,JSON.stringify({pubkey,continueLogin:true}));}
+  clearSession(){this.storage.removeItem(SESSION_KEY);}
+  manual(pubkey:string):{relays:RelaySetting[]|null;notice?:string}{
+    try{const raw=this.storage.getItem(RELAY_PREFIX+pubkey);return {relays:raw===null?null:validateSettings(JSON.parse(raw))};}
+    catch{return {relays:null,notice:'保存済みの接続先を読み込めませんでした。'};}
+  }
+  save(pubkey:string,relays:RelaySetting[]){this.storage.setItem(RELAY_PREFIX+pubkey,JSON.stringify(validateSettings(relays)));}
+  clear(pubkey:string){this.storage.removeItem(RELAY_PREFIX+pubkey);}
+}

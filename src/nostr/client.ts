@@ -2,6 +2,8 @@ import { createRxNostr, createRxForwardReq, type RxNostrConfig } from 'rx-nostr'
 import { verifier } from '@rx-nostr/crypto';
 import { Subscription } from 'rxjs';
 import { DEFAULT_RELAYS, HISTORY_LIMIT, MAX_EVENT_BYTES } from './config';
+import type { RelaySetting } from '../account/relays';
+import { replaceableQuery } from './replaceable';
 import { EventRepository } from './repository';
 import { eventLookup } from './lookup';
 import { TimelineStore } from '../timeline/store';
@@ -14,7 +16,7 @@ export function createTimelineClient(store: TimelineStore, options: {
     // Reject oversized/invalid payloads before expensive cryptographic work.
     verifier: async event => {
       if (!Number.isSafeInteger(event.created_at) || event.created_at < 0 || event.created_at > Math.floor(Date.now()/1000) + 600) return false;
-      if (new TextEncoder().encode(JSON.stringify(event)).length > MAX_EVENT_BYTES) return false;
+      if (new TextEncoder().encode(JSON.stringify(event)).length > (event.kind === 3 ? 512*1024 : MAX_EVENT_BYTES)) return false;
       try { return await verifier(event); } catch { return false; }
     },
     signer: { getPublicKey: async () => { throw new Error('Read-only client'); }, signEvent: async () => { throw new Error('Read-only client'); } },
@@ -23,7 +25,7 @@ export function createTimelineClient(store: TimelineStore, options: {
     retry: { strategy: 'exponential', initialDelay: 1000, maxCount: 5 },
     // No authenticator: AUTH challenges never invoke NIP-07.
   });
-  rx.setDefaultRelays((options.relays ?? DEFAULT_RELAYS).map(url => ({url, read: true, write: false})));
+  rx.setDefaultRelays((options.relays ?? DEFAULT_RELAYS).map(url => ({url, read: true, write: true})));
   const repository = new EventRepository(store.findEvent, eventLookup(rx));
   const timelineIds = new Set<string>();
   const subscriptions = new Subscription();
@@ -48,5 +50,12 @@ export function createTimelineClient(store: TimelineStore, options: {
     subscriptions.unsubscribe();
     rx.dispose();
   };
-  return Object.assign(stop, {getEvent: repository.get});
+  let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));
+  const setRelays=(relays:RelaySetting[])=>{
+    const next=JSON.stringify(relays);if(next===fingerprint)return;fingerprint=next;
+    store.setRelayUrls(relays.filter(r=>r.read).map(r=>r.url));
+    rx.setDefaultRelays(relays);
+    for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
+  };
+  return Object.assign(stop, {getEvent: repository.get, setRelays, queryAccount:replaceableQuery(rx)});
 }

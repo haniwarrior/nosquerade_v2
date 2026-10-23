@@ -26,6 +26,9 @@ export class TimelineStore {
   private atTop = true;
   private paused = false;
   pause = (value: boolean) => {this.paused=value;};
+  setRelayUrls = (urls: readonly string[]) => {
+    this.publish({relays:urls.map(url=>this.snapshot.relays.find(r=>r.url===url)??{url,state:'initialized',closed:false})});
+  };
   findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id);
   constructor(private startedAt: number, urls: readonly string[]) {
     this.snapshot = { notes: [], pendingCount: 0, pendingOverflow: false,

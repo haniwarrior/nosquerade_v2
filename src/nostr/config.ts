@@ -1,4 +1,4 @@
-// Verified against Wayne's Note/src/domain/relays.ts. No settings or auth lookup.
+// Guest defaults and explicit NIP-65 discovery bootstrap; verified against Wayne's Note.
 export const DEFAULT_RELAYS = [
   'wss://yabu.me',
   'wss://nos.lol',
