@@ -7,4 +7,4 @@ main { max-width: var(--width-main); margin: 0 auto; padding: 16px; }
 .new-posts__button:hover { background: #f3f4f6; }
 .new-posts__button:active { background: #eeeff1; box-shadow: none; }
 .empty { color: var(--color-muted); font-size: 14px; }
-.notice { padding: 12px 14px; border: 1px dashed var(--color-ring); border-radius: var(--radius-card); background: var(--color-strip); font-size: 14px; }
+.notice { overflow-wrap: anywhere; padding: 12px 14px; border: 1px dashed var(--color-ring); border-radius: var(--radius-card); background: var(--color-strip); font-size: 14px; }

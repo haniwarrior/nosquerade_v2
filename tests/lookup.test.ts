@@ -43,7 +43,7 @@ test('ID lookup shares default socket, queries validated hint in parallel, cance
     constructor(url:string|URL){super(/^hint(?:[0-9]+)?\.example$/.test(new URL(url).hostname)?hintUrl:String(url));}
   }
   const rx=createRxNostr({verifier,websocketCtor:RoutedSocket,skipFetchNip11:true,disconnectTimeout:0,retry:{strategy:'off'}});
-  rx.setDefaultRelays([normal]);const req=createRxForwardReq();const timeline=rx.use(req).subscribe();req.emit({kinds:[1],limit:50});
+  rx.setDefaultRelays([normal]);const req=createRxForwardReq();const timeline=rx.use(req).subscribe();req.emit({kinds:[1],authors:['f'.repeat(64)],limit:50});
   const repo=new EventRepository(()=>undefined,eventLookup(rx,250));
   try{
     await wait(()=>stats.defaultReq===1);

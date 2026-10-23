@@ -55,5 +55,6 @@ export class EventRepository {
       operation.promise.then(value=>finish(()=>resolve(value)),error=>finish(()=>reject(error)));
     });
   };
-  dispose = () => {this.disposed=true;this.active?.controller.abort();this.cache.clear();this.size=0;};
+  clear = () => {this.active?.controller.abort();this.active=undefined;this.cache.clear();this.size=0;};
+  dispose = () => {this.disposed=true;this.clear();};
 }

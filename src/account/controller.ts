@@ -1,3 +1,4 @@
+import {measured,type Diagnostic} from '../diagnostics';
 import {Preferences,validKey} from './preferences';
 import {defaultSettings,extensionSettings,validateSettings,type RelaySetting,type RelaySource} from './relays';
 import {extensionCall,type Extension} from './nip07';
@@ -9,7 +10,7 @@ export interface FollowState {status:ResourceStatus;keys:readonly string[];event
 export interface ServerState {status:ResourceStatus;relays?:RelaySetting[];event?:Note;excluded?:number;partial?:boolean;error?:string}
 export interface AccountState {pubkey?:string;busy:boolean;relays:RelaySetting[];source:RelaySource;notice?:string;error?:string;follow:FollowState;server:ServerState}
 const initial=():AccountState=>({busy:false,relays:defaultSettings(),source:'default',follow:{status:'idle',keys:[]},server:{status:'idle'}});
-interface Ports {provider:()=>Extension|undefined;preferences:Preferences;setRelays:(value:RelaySetting[])=>void;query:AccountQuery}
+interface Ports {diagnostic?:Diagnostic;provider:()=>Extension|undefined;preferences:Preferences;setRelays:(value:RelaySetting[])=>void;query:AccountQuery}
 export class AccountController {
   private state=initial();private listeners=new Set<()=>void>();private epoch=0;
   private lifetime=new AbortController();private followAbort?:AbortController;private serverAbort?:AbortController;
@@ -23,16 +24,17 @@ export class AccountController {
   restore=async()=>{const expected=this.ports.preferences.session();if(expected&&!this.state.pubkey&&!this.state.busy)await this.authenticate(expected);};
   login=async()=>{if(this.state.busy)return;await this.authenticate();};
   private async authenticate(expected?:string){
+    this.ports.diagnostic?.('auth.start',{mode:expected?'restore':'login'});
     this.reset();const epoch=this.epoch,signal=this.lifetime.signal;
-    this.state=initial();this.ports.setRelays(this.state.relays);this.publish({busy:true});
+    this.state=initial();this.publish({busy:true});this.ports.setRelays(this.state.relays);
     try{
-      const provider=this.provider();const key=await extensionCall(()=>provider.getPublicKey(),signal);
+      const provider=this.provider();const key=await measured(this.ports.diagnostic,'auth.getPublicKey',()=>extensionCall(()=>provider.getPublicKey(),signal));
       if(!validKey(key))throw Error('拡張から返された公開鍵が不正です。');
       if(expected&&key!==expected)throw Error('保存時と拡張のアカウントが異なります。ログインし直してください。');
       const manual=this.ports.preferences.manual(key);let relays=manual.relays,source:RelaySource='manual',notice=manual.notice;
       if(relays===null){
         let extension:RelaySetting[]=[];
-        try{if(typeof provider.getRelays==='function')extension=extensionSettings(await extensionCall(()=>provider.getRelays!(),signal));}
+        try{if(typeof provider.getRelays==='function')extension=extensionSettings(await measured(this.ports.diagnostic,'auth.getRelays',()=>extensionCall(()=>provider.getRelays!(),signal)));}
         catch{notice='拡張のリレー設定を取得できないため、デフォルトを使用します。';}
         if(signal.aborted)return;
         if(extension.length){relays=extension;source='extension';}
@@ -40,11 +42,12 @@ export class AccountController {
       }
       if(epoch!==this.epoch||signal.aborted)return;
       try{this.ports.preferences.saveSession(key);}catch{notice='ログイン情報を保存できません。このページ内だけでログインを維持します。';}
+      this.ports.diagnostic?.('auth.relays.selected',{source,relays:relays.length,read:relays.filter(r=>r.read).length});
       this.ports.setRelays(relays);this.publish({pubkey:key,relays,source,busy:false,notice});
       void this.reloadFollows(false);
     }catch(error){if(epoch!==this.epoch||signal.aborted)return;const notice=this.clearMarker();this.publish({busy:false,error:error instanceof Error?error.message:'ログインできませんでした。',notice});}
   }
-  logout=()=>{this.reset();const notice=this.clearMarker();this.state=initial();this.ports.setRelays(this.state.relays);this.publish({notice});};
+  logout=()=>{this.reset();const notice=this.clearMarker();this.state=initial();this.publish({notice});this.ports.setRelays(this.state.relays);};
   private async checkAccount(signal:AbortSignal,key:string){
     const current=await extensionCall(()=>this.provider().getPublicKey(),signal);
     if(signal.aborted||this.state.pubkey!==key)throw new DOMException('Aborted','AbortError');
@@ -59,7 +62,7 @@ export class AccountController {
       if(epoch!==this.epoch||signal.aborted)return;
       this.ports.preferences.save(key,relays); // save must succeed before switching
       this.serverAbort?.abort();this.followAbort?.abort();
-      this.ports.setRelays(relays);this.publish({relays,source:'manual',notice:'公開鍵別にリレー設定を保存しました。',server:{status:'idle'},follow:{status:'idle',keys:[]}});
+      this.ports.setRelays(relays);this.publish({relays,source:'manual',notice:'公開鍵別にリレー設定を保存しました。',server:{status:'idle'},follow:{...this.state.follow,error:undefined}});
       void this.reloadFollows(false);
     }catch(error){if(epoch===this.epoch&&!signal.aborted)this.publish({error:error instanceof Error?error.message:'設定を保存できませんでした。'});}
     finally{if(epoch===this.epoch)this.publish({busy:false});}
@@ -84,6 +87,7 @@ export class AccountController {
       if(signal.aborted||epoch!==this.epoch)return;
       if(!result.event&&!result.complete)throw Error(result.total===0?'readリレーが0件のため、フォローリストを取得できません。':'フォローリストを取得できませんでした。未登録かどうかは判断できません。');
       const event=result.event?latestEvent(previous.event,result.event,key,3):undefined;
+      this.ports.diagnostic?.('follow.confirmed',{found:!!event,authors:event?followKeys(event).length:0,complete:result.complete});
       this.publish({follow:event?{status:'ready',event,keys:followKeys(event),partial:!result.complete}:{status:'missing',keys:[]}});
     }catch(error){if(!signal.aborted&&epoch===this.epoch)this.publish({follow:{...previous,status:'error',error:error instanceof Error?error.message:'取得に失敗しました。'}});}
   };

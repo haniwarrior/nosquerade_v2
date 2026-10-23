@@ -2,7 +2,10 @@ import type { EventPacket, ConnectionState } from 'rx-nostr';
 import { HISTORY_LIMIT, VISIBLE_LIMIT, PENDING_LIMIT, SEEN_LIMIT, LIST_BYTES } from '../nostr/config';
 export type Note = EventPacket['event'];
 export type RelayView = { url: string; state: ConnectionState; closed: boolean };
+export interface TimelineReport {url:string;totalAuthors:number;parts:number;sent:number;confirmed:number;failedAuthors:number;waitingAuthors:number;error?:string}
 export interface TimelineSnapshot {
+  timelineReports:readonly TimelineReport[];
+  revision: number;
   notes: readonly Note[];
   pendingCount: number;
   pendingOverflow: boolean;
@@ -26,14 +29,23 @@ export class TimelineStore {
   private atTop = true;
   private paused = false;
   pause = (value: boolean) => {this.paused=value;};
-  setRelayUrls = (urls: readonly string[]) => {
-    this.publish({relays:urls.map(url=>this.snapshot.relays.find(r=>r.url===url)??{url,state:'initialized',closed:false})});
+  setRelayUrls = (urls: readonly string[], resetClosed=false) => {
+    this.publish({relays:urls.map(url=>{
+      const previous=this.snapshot.relays.find(r=>r.url===url);
+      return {url,state:previous?.state??'initialized',closed:resetClosed?false:previous?.closed??false};
+    })});
   };
   findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id);
   constructor(private startedAt: number, urls: readonly string[]) {
-    this.snapshot = { notes: [], pendingCount: 0, pendingOverflow: false,
+    this.snapshot = { timelineReports:[], revision: 0, notes: [], pendingCount: 0, pendingOverflow: false,
       relays: urls.map(url => ({ url, state: 'initialized', closed: false })) };
   }
+  setTimelineReports = (timelineReports:readonly TimelineReport[]) => this.publish({timelineReports});
+  reset = () => {
+    this.startedAt=Math.floor(Date.now()/1000);
+    this.pending=[];this.seen.clear();
+    this.publish({revision:this.snapshot.revision+1,notes:[],pendingCount:0,pendingOverflow:false,relays:this.snapshot.relays.map(r=>({...r,closed:false}))});
+  };
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

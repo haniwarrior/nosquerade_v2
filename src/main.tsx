@@ -1,9 +1,11 @@
+import {createDiagnostics} from './diagnostics';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {AccountController} from './account/controller';
 import {Preferences,SESSION_KEY} from './account/preferences';
 import type {Extension} from './account/nip07';
 import { App } from './App';
+import {watchFollowTimeline} from './timeline/follow';
 import { TimelineStore } from './timeline/store';
 import { createTimelineClient } from './nostr/client';
 import type { Lookup } from './nostr/repository';
@@ -13,28 +15,30 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/post-card.css';
 
+const diagnostic=import.meta.env.DEV&&new URLSearchParams(location.search).get('diagnostics')==='1'?createDiagnostics(record=>console.debug('[nosquerade]',record)):undefined;
 const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);
 // Network ownership is outside React render/effects, including StrictMode probes.
-let stop = createTimelineClient(store);
-const account=new AccountController({
+let stop = createTimelineClient(store,{diagnostic});
+const account=new AccountController({diagnostic,
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences:new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)}),
   setRelays:relays=>stop.setRelays(relays),
   query:(key,kind,signal)=>stop.queryAccount(key,kind,signal),
 });
+const timelineBinding=watchFollowTimeline(account,(owner,authors)=>stop.setTimeline(owner,authors));
 const restore=()=>{void account.restore();};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
 window.addEventListener('storage',storage);
 const hide = () => {account.suspend();stop();};
-const show = (event: PageTransitionEvent) => { if (event.persisted) {stop = createTimelineClient(store);stop.setRelays(account.getSnapshot().relays);if(account.getSnapshot().pubkey)void account.reloadFollows();} };
+const show = (event: PageTransitionEvent) => { if (event.persisted) {stop = createTimelineClient(store,{diagnostic});stop.setRelays(account.getSnapshot().relays);timelineBinding.sync();if(account.getSnapshot().pubkey)void account.reloadFollows();} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
 const root = createRoot(document.getElementById('root')!);
 root.render(<StrictMode><App store={store} getEvent={getEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
-  account.dispose();stop(); root.unmount();
+  timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);
   window.removeEventListener('pagehide', hide);
   window.removeEventListener('pageshow', show);

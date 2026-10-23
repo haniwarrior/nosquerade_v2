@@ -28,7 +28,7 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
       if(msg[0]==='CLOSE') closes++;
       if(msg[0]==='REQ') {
         if(msg[2].ids) { ws.send(JSON.stringify(['CLOSED',msg[1],'blocked'])); return; }
-        requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1],limit:50});
+        requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1],authors:[old.pubkey],limit:50});
         ws.send(JSON.stringify(['EVENT',subId,old])); ws.send(JSON.stringify(['EVENT',subId,old]));
         ws.send(JSON.stringify(['EVENT',subId,other]));
         ws.send(JSON.stringify(['EVENT',subId,{...live,sig:'0'.repeat(128)}]));
@@ -38,6 +38,7 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
     });
   });
   const stop=createTimelineClient(store,{relays:[url],websocketCtor:WebSocket});
+  stop.setTimeline(old.pubkey,[old.pubkey]);
   try {
     await wait(()=>store.getSnapshot().notes.length===1);
     assert.equal(connections,1);assert.equal(requests,1);

@@ -44,6 +44,7 @@ test('changing read/write relays reuses one timeline subscription and preserves 
   const first=await relay((ws,msg)=>{if(msg[0]!=='REQ')return;if(msg[2].ids){lookupStarted=true;setTimeout(()=>{if(ws.readyState===1){ws.send(JSON.stringify(['EVENT',msg[1],parent]));ws.send(JSON.stringify(['EOSE',msg[1]]));}},150);}else{firstReq++;ws.send(JSON.stringify(['EVENT',msg[1],timeline]));}});
   const second=await relay((ws,msg)=>{if(msg[0]==='REQ')secondReq++;});
   const store=new TimelineStore(100,[first.url]);const client=createTimelineClient(store,{relays:[first.url],websocketCtor:WebSocket});
+  client.setTimeline(timeline.pubkey,[timeline.pubkey]);
   try{
     await wait(()=>store.getSnapshot().notes.length===1);
     const pending=client.getEvent({id:parent.id},new AbortController().signal);await wait(()=>lookupStarted);
