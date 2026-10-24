@@ -39,11 +39,14 @@ async function setup(){
     try{
       window.scrollTo(0,0);
       const article=document.querySelector(`[data-event-id="${mixed.id}"]`)!;
+      await wait(()=>article.querySelector('.post-body:not([data-body-mode="measuring"])'));
+      const body=article.querySelector<HTMLElement>('.post-body')!;if(body.dataset.bodyMode==='collapsed'){body.querySelector<HTMLButtonElement>('button')!.click();await wait(()=>body.dataset.bodyMode==='expanded');}
       check(!counts.has(key(9)),'offscreen profile must not fetch');
       if(!released)check(article.textContent?.includes(shortNpub(key(1))),'loading fallback must remain readable');
       released=true;unblock?.();await wait(()=>article.textContent?.includes('@alice'));
+      article.querySelectorAll('.post-profile')[2]?.scrollIntoView({block:'center'});
       await wait(()=>article.textContent?.includes('@<img src=x onerror=alert(1)>'));
-      check(!article.querySelector('a, .post-body button'),'body must not have links/buttons');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
+      check(!article.querySelector('a, .post-body button:not(.post-body__toggle)'),'body must not have links/buttons');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
       check(article.textContent?.includes(shortNpub(key(3))),'failure must show short npub');
       check(article.textContent?.includes('🖼️ aaa.com/...jpg')&&article.textContent?.includes('🎥 bbb.net/...mp4')&&article.textContent?.includes('🔗 example.org/...12345'),'URL classes');
       check(!article.textContent?.includes('secret=1')&&article.textContent?.includes('先頭  <b>HTMLではない</b>\n'),'text and newlines');
@@ -65,6 +68,7 @@ async function setup(){
   }
   const rootUI=createRoot(document.getElementById('root')!);
   rootUI.render(<StrictMode><App store={store} getEvent={events.get} getQuote={events.getPreview} getProfile={profiles.get}/><aside style={{position:'fixed',bottom:0,background:'white',zIndex:30,fontSize:11}}><button onClick={()=>void test()}>本文UI自動検証</button><span id="result">Nostr通信なし・名前の取得は検証ボタンで完了</span></aside></StrictMode>);
+  if(new URLSearchParams(location.search).has('run'))setTimeout(()=>void test(),500);
   if(import.meta.hot)import.meta.hot.dispose(()=>{rootUI.unmount();events.dispose();profiles.dispose();});
 }
 void setup();

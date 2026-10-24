@@ -40,7 +40,7 @@ test('malformed/ambiguous/address quotes are not guessed and Reply stays indepen
 test('PostCard renders red Quote and independent Reply, safe text, single non-recursive embed; render does not fetch',()=>{
   let calls=0;const event=note(1,[['q',id(2)],['e',id(3),'','reply']],`<script>alert(1)</script> ${noteUri}`);
   const html=renderToStaticMarkup(createElement(PostCard,{note:event,onReply:()=>{},onQuote:()=>{},getQuote:async()=>{calls++;return note(2,[['q',id(4)]]);}}));
-  assert.match(html,/quote-badge/);assert.match(html,/↩ Reply/);assert.match(html,/❝ ❞ Quote/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/nostr:note1/);assert.equal((html.match(/class="quote-card"/g)??[]).length,1);assert.equal(calls,0);
+  assert.match(html,/quote-badge/);assert.match(html,/↩\uFE0E Reply/);assert.match(html,/“ ” Quote/);assert.doesNotMatch(html,/↩\uFE0F/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/nostr:note1/);assert.equal((html.match(/class="quote-card"/g)??[]).length,1);assert.equal(calls,0);
   const ordinary=renderToStaticMarkup(createElement(PostCard,{note:note(4),onQuote:()=>{}}));assert.doesNotMatch(ordinary,/quote-card|Quote/);
 });
 test('automatic previews serialize, detail bypasses the queue, same-ID joins and cancelled preview does not cancel modal',async()=>{

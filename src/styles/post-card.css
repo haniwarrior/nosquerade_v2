@@ -23,3 +23,5 @@
 .repost-badge:hover { background: #ede9fe; }
 .repost-badge:active { box-shadow: none; }
 .repost-badge:disabled { cursor: default; opacity: .65; }
+
+.reply-badge, .quote-badge, .repost-badge { -webkit-text-fill-color: currentColor; }

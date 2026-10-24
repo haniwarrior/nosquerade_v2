@@ -1,10 +1,14 @@
-.post-modal { position: fixed; inset: 0; padding: 0; border: 0; width: calc(100vw - 32px); max-width: 680px; max-height: 92vh; max-height: 92dvh; margin: auto; background: var(--color-card); color: var(--color-text); border-radius: var(--radius-card); box-shadow: 0 10px 30px #0003; overflow: hidden; }
+.post-modal { position: fixed; inset: 0; padding: 0; border: 0; width: calc(100vw - 32px); max-width: 680px; max-height: 92vh; max-height: min(92dvh, calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)))); margin: auto; background: var(--color-card); color: var(--color-text); border-radius: var(--radius-card); box-shadow: 0 10px 30px #0003; overflow: hidden; }
 .post-modal[open] { display: flex; flex-direction: column; }
 .post-modal::backdrop { background: #0008; backdrop-filter: blur(1px); }
 .post-modal__toolbar { display: flex; align-items: center; gap: 8px; padding: 8px; flex: 0 0 auto; }
 .post-modal__toolbar h2 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 400; text-align: center; }
-.post-modal__back { border: 1px solid var(--color-ring); border-radius: 8px; padding: 5px 8px; background: var(--color-card); font-size: 12px; }
+.post-modal__back { flex: 0 0 auto; border: 1px solid var(--color-ring); border-radius: 8px; padding: 5px 8px; background: var(--color-card); font-size: 12px; }
 .post-modal__back:disabled { opacity: .4; cursor: default; }
 .post-modal__close { width: 32px; height: 32px; flex: 0 0 auto; background: #0000000d; border: 0; border-radius: 999px; font-size: 18px; line-height: 1; color: #333; }
-.post-modal__content { padding: 0 16px 16px; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.post-modal__content { display: flex; flex-direction: column; flex: 0 1 auto; padding: 0 16px 16px; overflow: hidden; min-height: 0; }
 .post-modal__content p { font-size: 14px; overflow-wrap: anywhere; }
+.post-modal .post-card--detail { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.post-card--detail > .post-top { flex: 0 0 auto; }
+.post-card--detail > .post-card__content { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.post-card--detail > .post-card__footer { flex: 0 0 auto; padding-bottom: max(6px, env(safe-area-inset-bottom)); }

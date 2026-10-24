@@ -8,6 +8,12 @@ export function PostDetailModal({controller,store,getQuote}:{controller:DetailCo
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dialog=useRef<HTMLDialogElement>(null);
   const content=useRef<HTMLDivElement>(null);
+  const positions=useRef(new Map<string,number>());
+  const remember=()=>{
+    if(state.status!=='ready'||!state.note||!content.current)return;
+    positions.current.set(state.note.id,content.current.scrollTop);
+    if(positions.current.size>32)positions.current.delete(positions.current.keys().next().value!);
+  };
   useLayoutEffect(()=>{
     if(!state.open) return;
     const element=dialog.current!;
@@ -27,8 +33,9 @@ export function PostDetailModal({controller,store,getQuote}:{controller:DetailCo
     };
   },[state.open,store]);
   useLayoutEffect(()=>{
-    if(content.current) content.current.scrollTop=0;
-  },[state.note?.id,state.status]);
+    if(!state.open)positions.current.clear();
+    if(content.current)content.current.scrollTop=state.status==='ready'&&state.note?positions.current.get(state.note.id)??0:0;
+  },[state.open,state.note?.id,state.status]);
   return <dialog ref={dialog} className="post-modal" aria-labelledby="post-modal-title"
     onCancel={event=>{event.preventDefault();controller.close();}}
     onClick={event=>{
@@ -37,13 +44,13 @@ export function PostDetailModal({controller,store,getQuote}:{controller:DetailCo
       if(event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom) controller.close();
     }}>
     <div className="post-modal__toolbar">
-      <button className="post-modal__back" onClick={controller.back} disabled={!state.canBack}>← 戻る</button>
+      <button className="post-modal__back" onClick={()=>{remember();controller.back();}} disabled={!state.canBack}>← 戻る</button>
       <h2 id="post-modal-title">{state.referenceType==='quote'?'引用元の投稿':state.referenceType==='repost'?'リポスト元の投稿':'返信先の投稿'}</h2>
       <button className="post-modal__close" aria-label="閉じる" autoFocus onClick={controller.close}>×</button>
     </div>
-    <div ref={content} className="post-modal__content" aria-busy={state.status==='loading'}>
+    <div className="post-modal__content" aria-busy={state.status==='loading'}>
       {state.status==='loading' && <p role="status">{state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}
-      {state.note && state.status==='ready' && <PostCard note={state.note} onReply={target=>controller.follow(target)} onQuote={target=>controller.follow(target,'quote')} getQuote={getQuote}/>}
+      {state.note && state.status==='ready' && <PostCard note={state.note} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} getQuote={getQuote}/>}
       {state.message && <p role="status">{state.message}</p>}
     </div>
   </dialog>;

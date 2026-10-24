@@ -3,3 +3,6 @@ html { overflow-anchor: none; }
 body { margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; color: var(--color-text); background: var(--color-page); }
 button { font: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
+
+/* Scope native iOS button text overrides to neutral controls, preserving badge colors. */
+.header-controls button, .account-panel button, .new-posts__button, .post-modal__back, .post-modal__close, .post-body__toggle { color: var(--color-text); -webkit-text-fill-color: currentColor; }

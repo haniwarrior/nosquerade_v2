@@ -56,13 +56,14 @@ async function run(){
       document.querySelector<HTMLButtonElement>('.post-modal__close')!.click();await wait(()=>!document.querySelector('dialog[open]'));check(Math.abs(window.scrollY-saved)<2,'scroll restored');
       const n=document.querySelector(`[data-event-id="${nested.id}"]`)!;n.scrollIntoView();await wait(()=>n.querySelector('.quote-card .post-body'));check(n.querySelectorAll('.quote-card').length===1,'no recursive preview');
       const fail=document.querySelector(`[data-event-id="${missing.id}"]`)!;fail.scrollIntoView();await wait(()=>fail.textContent?.includes('元投稿を取得できませんでした'));
-      const l=document.querySelector(`[data-event-id="${longRepost.id}"]`)!;l.scrollIntoView();await wait(()=>l.querySelector('.quote-card .post-body'));check(l.querySelector('.post-body')!.textContent===long.content,'long body intact');
+      const l=document.querySelector(`[data-event-id="${longRepost.id}"]`)!;l.scrollIntoView();await wait(()=>l.querySelector('.quote-card .post-body'));const longBody=l.querySelector<HTMLElement>('.post-body')!;if(longBody.dataset.bodyMode==='collapsed'){longBody.querySelector<HTMLButtonElement>('button')!.click();await wait(()=>longBody.dataset.bodyMode==='expanded');}check([...longBody.querySelectorAll('[data-body-token]')].map(n=>n.textContent).join('')===long.content,'long body intact');
       status.textContent='UI検証成功：バッジ・表示専用カード・文字選択・埋め込みREQなし・Reply/戻る・Quote整形・1段表示・失敗状態・長文・スクロール復元';
       window.scrollTo(0,0);
     }catch(e){status.textContent='UI検証失敗：'+String(e);}
   }
   const ui=createRoot(document.getElementById('root')!);
   ui.render(<StrictMode><App store={store} getEvent={repository.get} getQuote={repository.getPreview}/><aside style={{position:'fixed',bottom:0,background:'white',zIndex:30,fontSize:11}}><button onClick={()=>void test()}>UI自動検証</button><span id="result">通信しないRepost検証</span></aside></StrictMode>);
+  if(new URLSearchParams(location.search).has('run'))setTimeout(()=>void test(),500);
   if(import.meta.hot)import.meta.hot.dispose(()=>{ui.unmount();repository.dispose();});
 }
 void run();

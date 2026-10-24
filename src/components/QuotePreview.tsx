@@ -5,7 +5,7 @@ import type {EventReference} from '../post/reply';
 import type {Note} from '../timeline/store';
 import {quoteDisplayContent} from '../post/quote';
 import {localTime} from '../post/time';
-export function QuotePreview({reference,lookup,enabled,label='引用元'}:{reference:EventReference;lookup?:Lookup;enabled:boolean;label?:string}){
+export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元'}:{reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string}){
   const element=useRef<HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note}>({id:reference.id,status:'idle'});
   useEffect(()=>{
@@ -26,6 +26,6 @@ export function QuotePreview({reference,lookup,enabled,label='引用元'}:{refer
   },[reference.id,reference.relayHint,reference.embeddedEvent,lookup,enabled]);
   const note=state.id===reference.id?state.note:undefined;
   return <div ref={element} className="quote-card">
-    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><PostBody note={note} content={quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><PostBody key={note.id} note={note} truncate={truncate} content={quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
   </div>;
 }
