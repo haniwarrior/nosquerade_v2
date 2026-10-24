@@ -1,4 +1,5 @@
 import {PostBody} from './PostBody';
+import {PostFooter} from './PostFooter';
 import { memo, type Ref } from 'react';
 import type { Note } from '../timeline/store';
 import type { EventReference } from '../post/reply';
@@ -28,6 +29,7 @@ export const PostCard = memo(function PostCard({ note, onReply, onQuote, onRepos
         onClick={()=>onReply(presentation.reply!,note.id)}>↩︎ Reply</button>}
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={()=>onQuote(quote.target!,note.id)}>“ ” Quote</button>}{presentation.mention&&<span className="mention-badge">💬 Mention</span>}</span>
     </div>
-    {detail?<><div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}>{body}</div><div className="post-card__footer" aria-hidden="true"/></>:body}
+    {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}>{body}</div>:body}
+    <PostFooter/>
   </article>;
 });
