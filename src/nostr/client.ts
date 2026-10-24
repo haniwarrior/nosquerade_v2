@@ -1,3 +1,6 @@
+import {ProfileRepository} from '../profile/repository';
+import {profileQuery} from '../profile/query';
+import {RelayHintBudget} from './relayHint';
 import { createRxNostr, type RxNostrConfig } from 'rx-nostr';
 import {verifiedEvent} from './validation';
 import { Subscription } from 'rxjs';
@@ -25,7 +28,9 @@ export function createTimelineClient(store: TimelineStore, options: {
     // No authenticator: AUTH challenges never invoke NIP-07.
   });
   rx.setDefaultRelays((options.relays ?? DEFAULT_RELAYS).map(url => ({url, read: true, write: true})));
-  const repository = new EventRepository(store.findEvent, eventLookup(rx));
+  const hintBudget=new RelayHintBudget();
+  const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget));
+  const profiles=new ProfileRepository(profileQuery(rx,hintBudget));
   const subscriptions = new Subscription();
   let stopped=false,owner:string|undefined,authors:readonly string[]=[],target='';
   let endSubscription:(()=>void)|undefined;
@@ -46,12 +51,12 @@ export function createTimelineClient(store: TimelineStore, options: {
     const fingerprint=JSON.stringify([nextOwner,nextAuthors]);if(target===fingerprint)return;
     const changedOwner=owner!==nextOwner;
     target=fingerprint;owner=nextOwner;authors=nextAuthors;endTimeline();store.reset();
-    if(changedOwner)repository.clear();
+    if(changedOwner){repository.clear();profiles.clear();}
     startTimeline();
   };
   const stop=()=>{
     if(stopped)return;stopped=true;endTimeline();
-    repository.dispose();subscriptions.unsubscribe();rx.dispose();
+    profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
   };
   let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));
   const setRelays=(relays:RelaySetting[])=>{
@@ -59,11 +64,11 @@ export function createTimelineClient(store: TimelineStore, options: {
     const next=JSON.stringify(relays);if(next===fingerprint)return;fingerprint=next;
     const nextRead=[...new Set(relays.filter(r=>r.read).map(r=>new URL(r.url).href))].sort();
     const changedRead=JSON.stringify(nextRead)!==JSON.stringify(readUrls);
-    if(changedRead)endTimeline();
+    if(changedRead){endTimeline();profiles.clear();}
     store.setRelayUrls(relays.filter(r=>r.read).map(r=>r.url),changedRead);
     rx.setDefaultRelays(relays);readUrls=nextRead;
     if(changedRead)startTimeline();
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {getProfile:profiles.get, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
 }

@@ -1,20 +1,14 @@
 import { createRxBackwardReq, type RxNostr } from 'rx-nostr';
 import { Subscription } from 'rxjs';
-import { safeRelayHint } from './relayHint';
+import { RelayHintBudget } from './relayHint';
 import { LookupError, aborted, type Lookup } from './repository';
 
 /** One ID-limited backward query, sharing the timeline's rx-nostr pool. */
-export function eventLookup(rx: RxNostr, timeoutMs=8000): Lookup {
-  const hints=new Set<string>();
+export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudget()): Lookup {
   return (reference,signal) => new Promise((resolve,reject)=>{
     if(signal.aborted) {reject(aborted());return;}
     const defaults=Object.keys(rx.getDefaultRelays({filter:'read-all'}));
-    let hint=safeRelayHint(reference.relayHint);
-    if(hint && !defaults.some(url=>url.replace(/\/$/,'')===hint)) {
-      if(!hints.has(hint) && hints.size>=8) hint=undefined;
-      else hints.add(hint);
-    }
-    const candidates=[...new Set([...defaults,...(hint?[hint]:[])].map(url=>new URL(url).href))];
+    const candidates=budget.candidates(defaults,reference.relayHint);
     if(!candidates.length) {reject(new LookupError('network'));return;}
     const req=createRxBackwardReq();
     const subscriptions=new Subscription();

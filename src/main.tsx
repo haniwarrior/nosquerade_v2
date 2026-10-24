@@ -1,3 +1,4 @@
+import type {ProfileLookup} from './profile/query';
 import {createDiagnostics} from './diagnostics';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -36,8 +37,9 @@ window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
 const getQuote:Lookup=(reference,signal)=>stop.getQuote(reference,signal);
+const getProfile:ProfileLookup=(reference,signal)=>stop.getProfile(reference,signal);
 const root = createRoot(document.getElementById('root')!);
-root.render(<StrictMode><App store={store} getEvent={getEvent} getQuote={getQuote} account={account}/></StrictMode>);
+root.render(<StrictMode><App store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);

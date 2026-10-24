@@ -1,3 +1,4 @@
+import {PostBody} from './PostBody';
 import {useEffect,useRef,useState} from 'react';
 import type {Lookup} from '../nostr/repository';
 import type {EventReference} from '../post/reply';
@@ -25,6 +26,6 @@ export function QuotePreview({reference,lookup,enabled,label='引用元'}:{refer
   },[reference.id,reference.relayHint,reference.embeddedEvent,lookup,enabled]);
   const note=state.id===reference.id?state.note:undefined;
   return <div ref={element} className="quote-card">
-    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><span className="post-body">{quoteDisplayContent(note)}</span></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><PostBody note={note} content={quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
   </div>;
 }

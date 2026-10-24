@@ -1,3 +1,4 @@
+import {PostBody} from './PostBody';
 import { memo } from 'react';
 import type { Note } from '../timeline/store';
 import type { EventReference } from '../post/reply';
@@ -22,7 +23,7 @@ export const PostCard = memo(function PostCard({ note, onReply, onQuote, onRepos
         onClick={()=>onReply(presentation.reply!,note.id)}>↩ Reply</button>}
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={()=>onQuote(quote.target!,note.id)}>❝ ❞ Quote</button>}</span>
     </div>
-    {note.kind!==6&&<div className="post-body">{quote.target&&onQuote?quote.content:note.content}</div>}
+    {note.kind!==6&&<PostBody note={note} content={quote.target&&onQuote?quote.content:note.content} enabled={quoteEnabled}/>}
     {note.kind===6&&(repost?<QuotePreview reference={repost} lookup={getQuote} enabled={quoteEnabled} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} enabled={quoteEnabled}/>}
   </article>;

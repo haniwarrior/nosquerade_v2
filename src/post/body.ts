@@ -1,0 +1,92 @@
+import {bech32} from '@scure/base';
+import {safeRelayHint} from '../nostr/relayHint';
+import {npub} from '../account/nip07';
+export interface ProfileReference {pubkey:string;relayHint?:string}
+export type BodyToken={type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string}|{type:'emoji';shortcode:string;url:string};
+export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
+export function decodeProfile(uri:string):ProfileReference|undefined{
+  try{
+    const raw=uri.replace(/^nostr:/i,'');if(raw.length>5000)return;
+    const decoded=bech32.decode(raw as `${string}1${string}`,5000);if(decoded.prefix!=='nprofile')return;
+    const bytes=bech32.fromWords(decoded.words);let pubkey:string|undefined,relayHint:string|undefined;
+    for(let i=0;i<bytes.length;){
+      if(i+2>bytes.length)return;const type=bytes[i++],length=bytes[i++];if(i+length>bytes.length)return;
+      const value=bytes.slice(i,i+length);i+=length;
+      if(type===0){if(pubkey||length!==32)return;pubkey=Array.from(value,b=>b.toString(16).padStart(2,'0')).join('');}
+      if(type===1&&!relayHint){try{relayHint=safeRelayHint(new TextDecoder('utf-8',{fatal:true}).decode(value));}catch{/* Ignore a malformed optional hint. */}}
+    }
+    return pubkey?{pubkey,...(relayHint?{relayHint}:{})}:undefined;
+  }catch{return;}
+}
+export function shortNpub(pubkey:string):string{const encoded=npub(pubkey);return '@'+encoded.slice(0,13)+'…'+encoded.slice(-6);}
+export function shortenedUrl(raw:string):{url:string;text:string}|undefined{
+  try{
+    if(raw.length>8192||/[\\\u0000-\u0020\u007f]/.test(raw))return;
+    const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||!u.hostname||u.username||u.password)return;
+    const ext=/\.([a-z0-9]+)$/i.exec(u.pathname)?.[1].toLowerCase();
+    const image=!!ext&&['jpg','jpeg','png','gif','webp','avif','bmp','svg'].includes(ext);
+    const video=!!ext&&['mp4','webm','mov','m4v','ogv'].includes(ext);
+    let tail=u.pathname.split('/').filter(Boolean).at(-1)??'';
+    try{tail=decodeURIComponent(tail);}catch{/* Keep malformed percent sequences readable. */}
+    tail=tail.replace(/[\u0000-\u0020\u007f]/g,'');
+    if([...tail].length>24)tail=[...tail].slice(0,16).join('')+'…'+[...tail].slice(-6).join('');
+    return {url:raw,text:`${image?'🖼️':video?'🎥':'🔗'} ${u.host}${image||video?'/...'+ext:tail?'/...'+tail:''}`};
+  }catch{return;}
+}
+/** HTTPS public hosts only; no credentials, local addresses or alternate schemes. */
+export function safeEmojiUrl(value:unknown):string|undefined{
+  if(typeof value!=='string'||value.length>2048)return;
+  try{const u=new URL(value);if(u.protocol!=='https:')return;
+    if(!safeRelayHint('wss:'+value.slice(value.indexOf(':')+1)))return;
+    return u.href;
+  }catch{return;}
+}
+function emojiTags(tags:unknown):Map<string,string>{
+  const candidates=new Map<string,Set<string>>();
+  if(!Array.isArray(tags))return new Map();
+  for(const t of tags){
+    if(!Array.isArray(t)||t[0]!=='emoji'||typeof t[1]!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(t[1])||!t.every(v=>typeof v==='string'))continue;
+    const url=safeEmojiUrl(t[2]);if(!url)continue;
+    const values=candidates.get(t[1])??new Set<string>();values.add(url);candidates.set(t[1],values);
+  }
+  return new Map([...candidates].filter(([,urls])=>urls.size===1).map(([code,urls])=>[code,[...urls][0]]));
+}
+function trimUrlEnd(raw:string):string{
+  const pairs:Record<string,string>={')':'(',']':'[','}':'{','）':'（','］':'［','｝':'｛'};
+  const counts=new Map<string,number>();
+  for(const char of raw)counts.set(char,(counts.get(char)??0)+1);
+  let end=raw.length;
+  while(end){
+    const char=raw[end-1];
+    if(/[.,!?;。、！？…]/.test(char)){end--;continue;}
+    const open=pairs[char];
+    if(open&&(counts.get(char)??0)>(counts.get(open)??0)){counts.set(char,counts.get(char)!-1);end--;continue;}
+    break;
+  }
+  return raw.slice(0,end);
+}
+const parsed=new WeakMap<object,Map<string,readonly BodyToken[]>>();
+/** Token boundaries protect URLs from shortcode parsing. Never mutates the source. */
+export function bodyTokens(event:{content:string;tags:unknown},text=event.content):readonly BodyToken[]{
+  const cached=parsed.get(event)?.get(text);if(cached)return cached;
+  const tokens:BodyToken[]=[],emojis=emojiTags(event.tags);let end=0,emojiCount=0,profileCount=0;
+  const add=(value:string)=>{if(!value)return;const last=tokens.at(-1);if(last?.type==='text')last.text+=value;else tokens.push({type:'text',text:value});};
+  const pattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|:[A-Za-z0-9_-]{1,100}:/gi;
+  for(const match of text.matchAll(pattern)){
+    if(tokens.length>=MAX_BODY_TOKENS-3)break;
+    add(text.slice(end,match.index));const raw=match[0];end=match.index+raw.length;
+    if(/^nostr:/i.test(raw)){
+      const reference=profileCount<MAX_BODY_PROFILES?decodeProfile(raw):undefined;
+      if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
+    }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
+      const clean=trimUrlEnd(raw),url=shortenedUrl(clean);
+      if(url){tokens.push({type:'url',...url});add(raw.slice(clean.length));}else add(raw);
+    }else{
+      const code=raw.slice(1,-1),url=emojis.get(code);
+      if(url&&emojiCount<MAX_BODY_EMOJI){tokens.push({type:'emoji',shortcode:code,url});emojiCount++;}else add(raw);
+    }
+  }
+  add(text.slice(end));const variants=parsed.get(event)??new Map();
+  if(variants.size>=3)variants.delete(variants.keys().next().value!);variants.set(text,tokens);parsed.set(event,variants);
+  return tokens;
+}

@@ -1,3 +1,5 @@
+import {ProfileContext} from './components/PostBody';
+import type {ProfileLookup} from './profile/query';
 import './styles/account.css';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { TimelineStore } from './timeline/store';
@@ -14,7 +16,7 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, account }: { store: TimelineStore; getEvent?:Lookup;getQuote?:Lookup; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, account }: { store: TimelineStore; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup; account?:AccountController }) {
   const accountState=useSyncExternalStore(account?.subscribe??noSubscribe,account?.getSnapshot??noAccount);
   const feed=accountState?followTimeline(accountState):undefined;
   const active=!feed||feed.status==='ready';
@@ -55,7 +57,7 @@ export function App({ store, getEvent=unavailable, getQuote, account }: { store:
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <>
+  return <ProfileContext.Provider value={getProfile}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
@@ -70,5 +72,5 @@ export function App({ store, getEvent=unavailable, getQuote, account }: { store:
       </div>
     </main>
     <PostDetailModal controller={detail} store={store} getQuote={getQuote}/>
-  </>;
+  </ProfileContext.Provider>;
 }

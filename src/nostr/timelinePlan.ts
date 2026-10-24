@@ -11,14 +11,14 @@ export const reqBytes=(subId:string,part:TimelinePart)=>new TextEncoder().encode
 export function planTimeline(authors:readonly string[],limits:RelayLimits={}):TimelinePlan {
   const maxBytes=Math.min(nonnegative(limits.max_message_length)??FALLBACK_REQ_BYTES,MAX_REQ_BYTES);
   const subscriptions=nonnegative(limits.max_subscriptions);
-  const capacity=Math.min(MAX_TIMELINE_SUBSCRIPTIONS,subscriptions===undefined?MAX_TIMELINE_SUBSCRIPTIONS:Math.max(0,subscriptions-2));
+  const capacity=Math.min(MAX_TIMELINE_SUBSCRIPTIONS,subscriptions===undefined?MAX_TIMELINE_SUBSCRIPTIONS:Math.max(0,subscriptions-3));
   // All keys are validated 64-character ASCII hex. Reserve more subId bytes than we use.
   const emptyBytes=reqBytes('f'.repeat(24)+':0',{authors:[],limit:HISTORY_LIMIT});
   const perPart=Math.floor((maxBytes-emptyBytes+1)/67);
   if(!authors.length)return {parts:[],maxBytes,capacity};
   if(perPart<1)return {parts:[],maxBytes,capacity,error:`REQサイズ上限${maxBytes}バイトに公開鍵を格納できません。全${authors.length}人がこのリレーでは未購読です。`};
   const count=Math.ceil(authors.length/perPart);
-  if(count>capacity)return {parts:[],maxBytes,capacity,error:`全${authors.length}人に${count}購読が必要ですが、利用可能枠は${capacity}です（リレー上限${subscriptions??'未公表'}、アプリ上限32、個別取得用に2枠確保）。このリレーでは全員が未購読です。`};
+  if(count>capacity)return {parts:[],maxBytes,capacity,error:`全${authors.length}人に${count}購読が必要ですが、利用可能枠は${capacity}です（リレー上限${subscriptions??'未公表'}、アプリ上限32、個別取得・プロフィール用に3枠確保）。このリレーでは全員が未購読です。`};
   const parts:TimelinePart[]=[];
   for(let i=0;i<count;i++)parts.push({authors:authors.slice(i*perPart,(i+1)*perPart),limit:Math.min(Math.floor(HISTORY_LIMIT/count)+(i<HISTORY_LIMIT%count?1:0),nonnegative(limits.max_limit)??HISTORY_LIMIT)});
   return {parts,maxBytes,capacity};

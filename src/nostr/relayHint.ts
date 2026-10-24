@@ -12,3 +12,16 @@ export function safeRelayHint(input: unknown): string | undefined {
     return url.pathname === '/' && !url.search ? url.href.slice(0,-1) : url.href;
   } catch { return; }
 }
+
+/** Shared lifetime budget for temporary post/profile hint destinations. */
+export class RelayHintBudget {
+  private hints=new Set<string>();
+  candidates(defaults:readonly string[],input?:string):string[]{
+    let hint=safeRelayHint(input);
+    const normal=new Set(defaults.map(url=>new URL(url).href));
+    if(hint&&!normal.has(new URL(hint).href)){
+      if(!this.hints.has(hint)&&this.hints.size>=8)hint=undefined;else this.hints.add(hint);
+    }
+    return [...new Set([...normal,...(hint?[new URL(hint).href]:[])])];
+  }
+}
