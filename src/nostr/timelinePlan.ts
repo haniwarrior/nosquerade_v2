@@ -7,7 +7,7 @@ export const MAX_TIMELINE_SUBSCRIPTIONS=32;
 export const FALLBACK_REQ_BYTES=64*1024;
 export const MAX_REQ_BYTES=512*1024;
 const nonnegative=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0?n:undefined;
-export const reqBytes=(subId:string,part:TimelinePart)=>new TextEncoder().encode(JSON.stringify(['REQ',subId,{kinds:[1],authors:part.authors,limit:part.limit}])).length;
+export const reqBytes=(subId:string,part:TimelinePart)=>new TextEncoder().encode(JSON.stringify(['REQ',subId,{kinds:[1,6],authors:part.authors,limit:part.limit}])).length;
 export function planTimeline(authors:readonly string[],limits:RelayLimits={}):TimelinePlan {
   const maxBytes=Math.min(nonnegative(limits.max_message_length)??FALLBACK_REQ_BYTES,MAX_REQ_BYTES);
   const subscriptions=nonnegative(limits.max_subscriptions);

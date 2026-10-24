@@ -2,7 +2,7 @@ import type { Note } from '../timeline/store';
 import type { EventReference } from '../post/reply';
 import { LookupError, type Lookup } from '../nostr/repository';
 export interface DetailState {
-  referenceType?:'reply'|'quote';
+  referenceType?:'reply'|'quote'|'repost';
   open: boolean;
   status: 'loading'|'ready'|'error';
   note?: Note;
@@ -13,7 +13,7 @@ const initial: DetailState={open:false,status:'loading',canBack:false};
 export class DetailController {
   private state=initial;
   private listeners=new Set<()=>void>();
-  private trail: (EventReference&{referenceType:'reply'|'quote'})[]=[];
+  private trail: (EventReference&{referenceType:'reply'|'quote'|'repost'})[]=[];
   private origin='';
   private abort?:AbortController;
   private revision=0;
@@ -21,10 +21,10 @@ export class DetailController {
   getSnapshot=()=>this.state;
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
   private publish(state: DetailState) {this.state=state;this.listeners.forEach(fn=>fn());}
-  open=(target:EventReference,origin:string,referenceType:'reply'|'quote'='reply')=>{
+  open=(target:EventReference,origin:string,referenceType:'reply'|'quote'|'repost'='reply')=>{
     this.origin=origin;this.trail=[{...target,referenceType}];this.load(this.trail[0]);
   };
-  follow=(target:EventReference,referenceType:'reply'|'quote'='reply')=>{
+  follow=(target:EventReference,referenceType:'reply'|'quote'|'repost'='reply')=>{
     if(this.state.status!=='ready') return;
     if(target.id===this.origin || this.trail.some(ref=>ref.id===target.id)) {
       this.publish({...this.state,message:'循環した参照のため、これ以上さかのぼれません。'});return;
@@ -42,7 +42,7 @@ export class DetailController {
     this.revision++;this.abort?.abort();this.abort=undefined;
     this.trail=[];this.publish(initial);
   };
-  private load(target:EventReference&{referenceType:'reply'|'quote'}) {
+  private load(target:EventReference&{referenceType:'reply'|'quote'|'repost'}) {
     this.abort?.abort();const controller=new AbortController();this.abort=controller;
     const revision=++this.revision;
     // Join a visible Quote's in-flight lookup before hiding/aborting background previews.
@@ -53,7 +53,7 @@ export class DetailController {
       this.publish({open:true,referenceType:target.referenceType,status:'ready',note,canBack:this.trail.length>1});
     },error=>{
       if(revision!==this.revision || controller.signal.aborted) return;
-      const label=target.referenceType==='quote'?'引用元':'返信先';
+      const label=target.referenceType==='quote'?'引用元':target.referenceType==='repost'?'元投稿':'返信先';
       const message=error instanceof LookupError && error.code==='not-found' ? `${label}の投稿が見つかりませんでした。`
         : error instanceof LookupError && error.code==='timeout' ? `${label}の取得がタイムアウトしました。`
         : `${label}の取得に失敗しました。接続先での閲覧制限や通信状態を確認してください。`;

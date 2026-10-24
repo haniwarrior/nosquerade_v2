@@ -1,7 +1,7 @@
 import { createRxNostr, type RxNostrConfig } from 'rx-nostr';
-import { verifier } from '@rx-nostr/crypto';
+import {verifiedEvent} from './validation';
 import { Subscription } from 'rxjs';
-import { DEFAULT_RELAYS, MAX_EVENT_BYTES } from './config';
+import { DEFAULT_RELAYS } from './config';
 import {subscribeTimeline} from './timelineSubscription';
 import type {Diagnostic} from '../diagnostics';
 import {validKey} from '../account/preferences';
@@ -17,11 +17,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   const rx = createRxNostr({
     websocketCtor: options.websocketCtor,
     // Reject oversized/invalid payloads before expensive cryptographic work.
-    verifier: async event => {
-      if (!Number.isSafeInteger(event.created_at) || event.created_at < 0 || event.created_at > Math.floor(Date.now()/1000) + 600) return false;
-      if (new TextEncoder().encode(JSON.stringify(event)).length > (event.kind === 3 ? 512*1024 : MAX_EVENT_BYTES)) return false;
-      try { return await verifier(event); } catch { return false; }
-    },
+    verifier: verifiedEvent,
     signer: { getPublicKey: async () => { throw new Error('Read-only client'); }, signEvent: async () => { throw new Error('Read-only client'); } },
     connectionStrategy: 'lazy',
     disconnectTimeout: 100,

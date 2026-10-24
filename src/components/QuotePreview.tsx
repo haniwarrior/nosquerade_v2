@@ -4,8 +4,8 @@ import type {EventReference} from '../post/reply';
 import type {Note} from '../timeline/store';
 import {quoteDisplayContent} from '../post/quote';
 import {localTime} from '../post/time';
-export function QuotePreview({reference,lookup,enabled,onOpen}:{reference:EventReference;lookup?:Lookup;enabled:boolean;onOpen:()=>void}){
-  const element=useRef<HTMLButtonElement>(null),finished=useRef('');
+export function QuotePreview({reference,lookup,enabled,label='引用元'}:{reference:EventReference;lookup?:Lookup;enabled:boolean;label?:string}){
+  const element=useRef<HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note}>({id:reference.id,status:'idle'});
   useEffect(()=>{
     if(!enabled||!lookup||finished.current===reference.id||!element.current||typeof IntersectionObserver==='undefined')return;
@@ -22,9 +22,9 @@ export function QuotePreview({reference,lookup,enabled,onOpen}:{reference:EventR
     },{rootMargin:'0px',threshold:0});
     observer.observe(element.current);
     return ()=>{alive=false;observer.disconnect();request?.abort();};
-  },[reference.id,reference.relayHint,lookup,enabled]);
+  },[reference.id,reference.relayHint,reference.embeddedEvent,lookup,enabled]);
   const note=state.id===reference.id?state.note:undefined;
-  return <button ref={element} type="button" className="quote-card" aria-label="引用元の投稿を表示" onClick={onOpen}>
-    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><span className="post-body">{quoteDisplayContent(note)}</span></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?'引用元を取得できませんでした。押すと詳細を確認できます。':!lookup||typeof IntersectionObserver==='undefined'?'押すと引用元の投稿を表示します。':'引用元を読み込んでいます…'}</span>}
-  </button>;
+  return <div ref={element} className="quote-card">
+    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><span className="post-body">{quoteDisplayContent(note)}</span></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+  </div>;
 }

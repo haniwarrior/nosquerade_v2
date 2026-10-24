@@ -1,3 +1,4 @@
+import {embeddedNote} from './validation';
 import {PreviewQueue} from './previewQueue';
 import type { Note } from '../timeline/store';
 import { isEventId, type EventReference } from '../post/reply';
@@ -29,13 +30,17 @@ export class EventRepository {
     if(this.disposed) return Promise.reject(new LookupError('network'));
     if(signal.aborted) return Promise.reject(aborted());
     if(!isEventId(reference.id)) return Promise.reject(new LookupError('invalid'));
-    const held=this.held(reference.id) ?? this.cache.get(reference.id)?.event;
+    const candidate=this.held(reference.id);
+    const held=(candidate?.kind===1?candidate:undefined) ?? this.cache.get(reference.id)?.event;
     if(held) {this.remember(held); return Promise.resolve(held);}
     let operation=this.operations.get(reference.id);
     if(!operation||operation.controller.signal.aborted){
       const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(reference.id,current);
-      current.promise=Promise.resolve().then(()=>{
-        if(controller.signal.aborted)throw aborted();return this.lookup(reference,controller.signal);
+      current.promise=Promise.resolve().then(async()=>{
+        if(controller.signal.aborted)throw aborted();
+        const embedded=reference.embeddedEvent?await embeddedNote(reference.id,reference.embeddedEvent):undefined;
+        if(controller.signal.aborted)throw aborted();
+        return embedded??this.lookup(reference,controller.signal);
       }).then(event=>{
         if(controller.signal.aborted)throw aborted();
         if(event.id!==reference.id||event.kind!==1)throw new LookupError('invalid');this.remember(event);return event;

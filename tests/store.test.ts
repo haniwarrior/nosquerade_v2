@@ -12,7 +12,7 @@ test('three relay histories merge into newest 50; stable descending order and fu
 });
 test('duplicates, wrong kinds and reconnect replay do not grow the list', () => {
   const store = new TimelineStore(100, []);
-  store.receive(note(1)); store.receive(note(1)); store.receive({...note(2),kind:6});
+  store.receive(note(1)); store.receive(note(1)); store.receive({...note(2),kind:16});
   assert.equal(store.getSnapshot().notes.length,1);
 });
 test('reading freezes visible array; queues deduplicate and explicit reveal sorts', () => {

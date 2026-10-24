@@ -60,7 +60,7 @@ export class TimelineStore {
     if (value && !this.paused && this.pending.length > 0) this.revealPending();
   };
   receive = (event: Note) => {
-    if (event.kind !== 1 || this.seen.has(event.id) ||
+    if ((event.kind !== 1 && event.kind !== 6) || this.seen.has(event.id) ||
         this.snapshot.notes.some(n => n.id === event.id) || this.pending.some(n => n.id === event.id)) return;
     this.seen.add(event.id);
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);

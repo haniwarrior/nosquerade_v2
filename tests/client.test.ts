@@ -18,7 +18,7 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
   const signer=seckeySigner('1'.repeat(64));
   const old=await signer.signEvent({kind:1,created_at:Math.floor(Date.now()/1000)-10,content:'履歴',tags:[]});
   const live=await signer.signEvent({kind:1,created_at:Math.floor(Date.now()/1000),content:'リアルタイム',tags:[]});
-  const other=await signer.signEvent({kind:6,created_at:live.created_at,content:'対象外',tags:[]});
+  const other=await signer.signEvent({kind:16,created_at:live.created_at,content:'対象外',tags:[]});
   let connections=0; let requests=0; let closes=0; let socket: WebSocket; let subId='';
   const outgoing: string[]=[];
   wss.on('connection',ws=>{
@@ -28,7 +28,7 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
       if(msg[0]==='CLOSE') closes++;
       if(msg[0]==='REQ') {
         if(msg[2].ids) { ws.send(JSON.stringify(['CLOSED',msg[1],'blocked'])); return; }
-        requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1],authors:[old.pubkey],limit:50});
+        requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1,6],authors:[old.pubkey],limit:50});
         ws.send(JSON.stringify(['EVENT',subId,old])); ws.send(JSON.stringify(['EVENT',subId,old]));
         ws.send(JSON.stringify(['EVENT',subId,other]));
         ws.send(JSON.stringify(['EVENT',subId,{...live,sig:'0'.repeat(128)}]));

@@ -66,7 +66,7 @@ export function App({ store, getEvent=unavailable, getQuote, account }: { store:
         <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
       {feed&&feed.status!=='ready'&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。タイムラインは購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
       {active&&notes.length===0&&<p className="empty">{!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
-      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} onReply={openReply} onQuote={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'quote');}} getQuote={getQuote} quoteEnabled={!panel&&!detailState.open}/>)}</section>
+      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} onReply={openReply} onQuote={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} quoteEnabled={!panel&&!detailState.open}/>)}</section>
       </div>
     </main>
     <PostDetailModal controller={detail} store={store} getQuote={getQuote}/>
