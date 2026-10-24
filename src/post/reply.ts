@@ -1,4 +1,4 @@
-export interface EventReference { id: string; relayHint?: string; embeddedEvent?: string }
+export interface EventReference { id: string; relayHint?: string; embeddedEvent?: string; expectedAuthor?: string }
 export const isEventId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 /** NIP-10 marked tags take precedence; malformed/ambiguous parents never fall back. */

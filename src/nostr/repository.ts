@@ -8,6 +8,9 @@ export class LookupError extends Error {
 }
 export const aborted = () => new DOMException('Aborted', 'AbortError');
 export class EventRepository {
+  private listeners=new Set<()=>void>();
+  subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
+  peek=(id:string):Note|undefined=>{const held=this.held(id);return held?.kind===1?held:this.cache.get(id)?.event;};
   private cache = new Map<string, {event: Note; size: number}>();
   private size = 0;
   private disposed = false;
@@ -22,6 +25,7 @@ export class EventRepository {
     const previous=this.cache.get(event.id);
     if(previous) { this.size-=previous.size;this.cache.delete(event.id); }
     this.cache.set(event.id,{event,size});this.size+=size;
+    if(previous?.event!==event)this.listeners.forEach(listener=>listener());
     while(this.cache.size>this.maxCount || this.size>this.maxBytes) {
       const key=this.cache.keys().next().value!;this.size-=this.cache.get(key)!.size;this.cache.delete(key);
     }
@@ -67,5 +71,5 @@ export class EventRepository {
     return this.previews.get(reference,signal);
   };
   clear = () => {this.detail?.controller.abort();this.detail=undefined;this.previews.clear();for(const op of this.operations.values())op.controller.abort();this.operations.clear();this.cache.clear();this.size=0;};
-  dispose = () => {this.disposed=true;this.previews.dispose();this.clear();};
+  dispose = () => {this.disposed=true;this.previews.dispose();this.clear();this.listeners.clear();};
 }

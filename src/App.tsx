@@ -16,10 +16,10 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, getProfile, account }: { store: TimelineStore; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, getKnownEvent, account }: { store: TimelineStore; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const accountState=useSyncExternalStore(account?.subscribe??noSubscribe,account?.getSnapshot??noAccount);
   const feed=accountState?followTimeline(accountState):undefined;
-  const active=!feed||feed.status==='ready';
+  const active=!feed||!!accountState?.pubkey;
   const [panel,setPanel]=useState<AccountPanelKind>();
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
   const timelineScroll=useRef(0);
@@ -41,7 +41,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, account
   function openReply(reference:EventReference,origin:string) {
     store.pause(true);detail.open(reference,origin);
   }
-  const {notes, pendingCount, pendingOverflow, relays, revision, timelineReports} = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const {notes, pendingCount, pendingOverflow, relays, revision, timelineReports, reactionReports} = useSyncExternalStore(store.subscribe, store.getSnapshot);
   useLayoutEffect(()=>{
     timelineScroll.current=0;
     if(!panel&&!detail.getSnapshot().open){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
@@ -66,11 +66,12 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, account
       <div hidden={!!panel}>
       <div className="new-posts" aria-live="polite">{active && pendingCount > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
-      {feed&&feed.status!=='ready'&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。タイムラインは購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
-      {active&&notes.length===0&&<p className="empty">{!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
-      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} onReply={openReply} onQuote={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} quoteEnabled={!panel&&!detailState.open}/>)}</section>
+      {feed&&feed.status!=='ready'&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
+      {reactionReports.some(r=>r.message)&&<p className="empty" role="status">{reactionReports.filter(r=>r.message).map(r=>`${r.url}：${r.message}`).join(' / ')}</p>}
+      {active&&(!feed||feed.status==='ready')&&notes.length===0&&<p className="empty">{!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
+      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin)=>{store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} quoteEnabled={!panel&&!detailState.open}/>)}</section>
       </div>
     </main>
-    <PostDetailModal controller={detail} store={store} getQuote={getQuote}/>
+    <PostDetailModal controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
   </ProfileContext.Provider>;
 }

@@ -35,3 +35,6 @@ Reply作成・Repost送信・Quote作成・Like送信・リアクション選択
 `npm test` 93件成功、`npm run build` 成功、`git diff --check` 成功。Mac Safariの828×724pxと320×500pxで表示・操作検証成功。5つの高さ24px、左4つの等間隔、右端配置、各要素がカード内に収まること、外側のみの表示、クリック無反応、詳細モーダルでの固定と末尾スクロール、戻る・閉じる・背景位置復元を確認した。PC画面は添付画像と同じ白系の角丸枠・控えめな影を目視確認。実機iOSは未確認。
 
 変更ファイル：`src/components/PostFooter.tsx`（追加）、`src/components/PostCard.tsx`、`src/styles/post-card.css`、`tests/footer.test.ts`（追加）、`tests/quote.test.ts`、`tests/layout.tsx`、`README.md`、本記録。旧版とWayne's Noteは変更していない。commit・pushなし。
+
+
+後続のReaction対応ではkind:7のカードのみフッター対象外。kind:1／kind:6とその詳細の表示仕様は維持する。設計は `directed-reactions.md` を参照。

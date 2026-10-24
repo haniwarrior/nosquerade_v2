@@ -4,7 +4,7 @@ import type { DetailController } from '../detail/controller';
 import type { TimelineStore } from '../timeline/store';
 import { PostCard } from './PostCard';
 import '../styles/post-detail.css';
-export function PostDetailModal({controller,store,getQuote}:{controller:DetailController;store:TimelineStore;getQuote?:Lookup}) {
+export function PostDetailModal({controller,store,getQuote,viewer,getKnownEvent}:{controller:DetailController;store:TimelineStore;getQuote?:Lookup;viewer?:string;getKnownEvent?:(id:string)=>import('../timeline/store').Note|undefined}) {
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dialog=useRef<HTMLDialogElement>(null);
   const content=useRef<HTMLDivElement>(null);
@@ -45,12 +45,12 @@ export function PostDetailModal({controller,store,getQuote}:{controller:DetailCo
     }}>
     <div className="post-modal__toolbar">
       <button className="post-modal__back" onClick={()=>{remember();controller.back();}} disabled={!state.canBack}>← 戻る</button>
-      <h2 id="post-modal-title">{state.referenceType==='quote'?'引用元の投稿':state.referenceType==='repost'?'リポスト元の投稿':'返信先の投稿'}</h2>
+      <h2 id="post-modal-title">{state.referenceType==='reaction'?'リアクション対象の投稿':state.referenceType==='quote'?'引用元の投稿':state.referenceType==='repost'?'リポスト元の投稿':'返信先の投稿'}</h2>
       <button className="post-modal__close" aria-label="閉じる" autoFocus onClick={controller.close}>×</button>
     </div>
     <div className="post-modal__content" aria-busy={state.status==='loading'}>
-      {state.status==='loading' && <p role="status">{state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}
-      {state.note && state.status==='ready' && <PostCard note={state.note} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} getQuote={getQuote}/>}
+      {state.status==='loading' && <p role="status">{state.referenceType==='reaction'?'リアクション対象を読み込んでいます…':state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}
+      {state.note && state.status==='ready' && <PostCard viewer={viewer} getKnownEvent={getKnownEvent} note={state.note} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} getQuote={getQuote}/>}
       {state.message && <p role="status">{state.message}</p>}
     </div>
   </dialog>;

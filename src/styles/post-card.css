@@ -34,3 +34,11 @@
 .post-action { display: flex; align-items: center; justify-content: center; min-width: 0; height: 24px; padding: 0; border: 1px solid #e6e6e9; border-radius: 8px; background: #fff; color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 14px; line-height: 1; letter-spacing: .02em; white-space: nowrap; cursor: default; box-shadow: 2px 2px 3px -1px #0002; }
 .post-action--right { grid-column: 6; }
 @media (max-width: 420px) { .post-actions { --action-gap: 6px; } }
+
+.post-top[data-state="directed"] { --post-header-bg: var(--color-directed, #fff7ed); }
+.reaction-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #e11d48; background: #fff1f2; box-shadow: 2px 2px 4px -1px #0003; -webkit-text-fill-color: currentColor; }
+.reaction-badge:disabled { cursor: default; opacity: .65; }
+.reaction-badge:not(:disabled):hover { background: #ffe4e6; }
+.reaction-badge:not(:disabled):active { box-shadow: none; }
+.reaction-body { padding: 12px 0; text-align: center; font-size: 32px; line-height: 1.5; overflow-wrap: anywhere; }
+.reaction-body .post-body { font-size: inherit; text-align: inherit; }

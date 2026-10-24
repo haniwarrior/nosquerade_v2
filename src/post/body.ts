@@ -77,15 +77,17 @@ function eventProfile(event:object,raw:string){
   return entries.get(raw);
 }
 const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|:[A-Za-z0-9_-]{1,100}:/gi;
-const profilePresence=new WeakMap<object,boolean>();
-/** Original text only, without display token/profile limits or any network work. */
-export function hasProfileReference(event:{content:string}):boolean{
-  const known=profilePresence.get(event);if(known!==undefined)return known;
+const profileKeys=new WeakMap<object,ReadonlySet<string>>();
+/** Original text only, without rendering limits or network work. */
+export function profileReferenceKeys(event:{content:string}):ReadonlySet<string>{
+  const known=profileKeys.get(event);if(known)return known;
+  const keys=new Set<string>();
   for(const match of event.content.matchAll(bodyPattern)){
-    if(/^nostr:/i.test(match[0])&&eventProfile(event,match[0])){profilePresence.set(event,true);return true;}
+    if(/^nostr:/i.test(match[0])){const ref=eventProfile(event,match[0]);if(ref)keys.add(ref.pubkey);}
   }
-  profilePresence.set(event,false);return false;
+  profileKeys.set(event,keys);return keys;
 }
+export const hasProfileReference=(event:{content:string})=>profileReferenceKeys(event).size>0;
 const parsed=new WeakMap<object,Map<string,readonly BodyToken[]>>();
 /** Token boundaries protect URLs from shortcode parsing. Never mutates the source. */
 export function bodyTokens(event:{content:string;tags:unknown},text=event.content):readonly BodyToken[]{

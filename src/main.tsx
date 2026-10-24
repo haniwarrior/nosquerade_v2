@@ -26,7 +26,7 @@ const account=new AccountController({diagnostic,
   setRelays:relays=>stop.setRelays(relays),
   query:(key,kind,signal)=>stop.queryAccount(key,kind,signal),
 });
-const timelineBinding=watchFollowTimeline(account,(owner,authors)=>stop.setTimeline(owner,authors));
+const timelineBinding=watchFollowTimeline(account,(owner,authors)=>stop.setTimeline(owner,authors),owner=>stop.setReactionAccount(owner));
 const restore=()=>{void account.restore();};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
@@ -37,9 +37,10 @@ window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
 const getQuote:Lookup=(reference,signal)=>stop.getQuote(reference,signal);
+const getKnownEvent=(id:string)=>stop.peekEvent(id)??store.findEvent(id);
 const getProfile:ProfileLookup=(reference,signal)=>stop.getProfile(reference,signal);
 const root = createRoot(document.getElementById('root')!);
-root.render(<StrictMode><App store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} account={account}/></StrictMode>);
+root.render(<StrictMode><App store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);

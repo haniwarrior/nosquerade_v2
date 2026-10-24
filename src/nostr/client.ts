@@ -1,3 +1,4 @@
+import {subscribeReactions} from './reactions';
 import {ProfileRepository} from '../profile/repository';
 import {profileQuery} from '../profile/query';
 import {RelayHintBudget} from './relayHint';
@@ -33,6 +34,17 @@ export function createTimelineClient(store: TimelineStore, options: {
   const profiles=new ProfileRepository(profileQuery(rx,hintBudget));
   const subscriptions = new Subscription();
   let stopped=false,owner:string|undefined,authors:readonly string[]=[],target='';
+  let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
+  const known=(id:string)=>store.findEvent(id)??repository.peek(id);
+  subscriptions.add(repository.subscribe(store.revalidateReactions));
+  const stopReactions=()=>{endReactions?.();endReactions=undefined;};
+  const startReactions=()=>{
+    stopReactions();if(reactionOwner&&readUrls.length&&!stopped)endReactions=subscribeReactions(rx,store,reactionOwner,authors,readUrls,known,options.diagnostic);
+  };
+  const setReactionAccount=(key:string|undefined)=>{
+    if(stopped)return;const next=key&&key===owner&&validKey(key)?key:undefined;
+    if(next===reactionOwner)return;stopReactions();reactionOwner=next;store.setReactionOwner(next,known);startReactions();
+  };
   let endSubscription:(()=>void)|undefined;
   subscriptions.add(rx.createConnectionStateObservable().subscribe(({from,state})=>{
     store.connection(from,state);options.diagnostic?.('relay.connection',{relay:from,state});
@@ -50,12 +62,13 @@ export function createTimelineClient(store: TimelineStore, options: {
     const nextAuthors=nextOwner&&validKey(nextOwner)&&values.every(validKey)?[...new Set(values)].sort():[];
     const fingerprint=JSON.stringify([nextOwner,nextAuthors]);if(target===fingerprint)return;
     const changedOwner=owner!==nextOwner;
-    target=fingerprint;owner=nextOwner;authors=nextAuthors;endTimeline();store.reset();
+    if(changedOwner)setReactionAccount(undefined);
+    target=fingerprint;owner=nextOwner;authors=nextAuthors;endTimeline();if(reactionOwner)stopReactions();store.reset(!changedOwner);
     if(changedOwner){repository.clear();profiles.clear();}
-    startTimeline();
+    startTimeline();if(reactionOwner)startReactions();
   };
   const stop=()=>{
-    if(stopped)return;stopped=true;endTimeline();
+    if(stopped)return;stopped=true;endTimeline();stopReactions();store.setReactionOwner(undefined);
     profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
   };
   let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));
@@ -64,11 +77,11 @@ export function createTimelineClient(store: TimelineStore, options: {
     const next=JSON.stringify(relays);if(next===fingerprint)return;fingerprint=next;
     const nextRead=[...new Set(relays.filter(r=>r.read).map(r=>new URL(r.url).href))].sort();
     const changedRead=JSON.stringify(nextRead)!==JSON.stringify(readUrls);
-    if(changedRead){endTimeline();profiles.clear();}
+    if(changedRead){endTimeline();stopReactions();profiles.clear();}
     store.setRelayUrls(relays.filter(r=>r.read).map(r=>r.url),changedRead);
     rx.setDefaultRelays(relays);readUrls=nextRead;
-    if(changedRead)startTimeline();
+    if(changedRead){startTimeline();if(reactionOwner)startReactions();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {getProfile:profiles.get, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {setReactionAccount, peekEvent:repository.peek, getProfile:profiles.get, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
 }

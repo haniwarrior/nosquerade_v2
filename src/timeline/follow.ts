@@ -14,7 +14,7 @@ export function followTimeline(state:AccountState):FollowTimeline {
   return {owner,authors:follow.keys,status:follow.keys.length?'ready':'empty',message:follow.status==='error'?'フォローリストの再取得に失敗しました。前回取得したリストで受信を続けています。':follow.partial?'一部のリレーを確認できませんでした。取得できたフォローリストを使用しています。':undefined};
 }
 /** Network ownership stays outside React. Publishing unrelated account UI state is a no-op in the client. */
-export function watchFollowTimeline(account:AccountController,setTarget:(owner:string|undefined,authors:readonly string[])=>void) {
-  const sync=()=>{const target=followTimeline(account.getSnapshot());setTarget(target.owner,target.authors);};
+export function watchFollowTimeline(account:AccountController,setTarget:(owner:string|undefined,authors:readonly string[])=>void,setReactionAccount?:(owner:string|undefined)=>void) {
+  const sync=()=>{const target=followTimeline(account.getSnapshot());setTarget(target.owner,target.authors);setReactionAccount?.(target.status==='loading'?undefined:target.owner);};
   const unsubscribe=account.subscribe(sync);sync();return {sync,unsubscribe};
 }

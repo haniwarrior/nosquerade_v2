@@ -1,9 +1,12 @@
+import {reactionTarget,type KnownEvent} from '../post/reaction';
 import type { EventPacket, ConnectionState } from 'rx-nostr';
 import { HISTORY_LIMIT, VISIBLE_LIMIT, PENDING_LIMIT, SEEN_LIMIT, LIST_BYTES } from '../nostr/config';
 export type Note = EventPacket['event'];
 export type RelayView = { url: string; state: ConnectionState; closed: boolean };
 export interface TimelineReport {url:string;totalAuthors:number;parts:number;sent:number;confirmed:number;failedAuthors:number;waitingAuthors:number;error?:string}
+export interface ReactionReport {url:string;status:'planning'|'sent'|'live'|'skipped'|'closed'|'error';message?:string}
 export interface TimelineSnapshot {
+  reactionReports:readonly ReactionReport[];
   timelineReports:readonly TimelineReport[];
   revision: number;
   notes: readonly Note[];
@@ -26,6 +29,8 @@ export class TimelineStore {
   private listeners = new Set<() => void>();
   private seen = new Set<string>();
   private pending: Note[] = [];
+  private reactionOwner?:string;
+  private knownReactionTarget?:KnownEvent;
   private atTop = true;
   private paused = false;
   pause = (value: boolean) => {this.paused=value;};
@@ -37,14 +42,28 @@ export class TimelineStore {
   };
   findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id);
   constructor(private startedAt: number, urls: readonly string[]) {
-    this.snapshot = { timelineReports:[], revision: 0, notes: [], pendingCount: 0, pendingOverflow: false,
+    this.snapshot = { reactionReports:[], timelineReports:[], revision: 0, notes: [], pendingCount: 0, pendingOverflow: false,
       relays: urls.map(url => ({ url, state: 'initialized', closed: false })) };
   }
   setTimelineReports = (timelineReports:readonly TimelineReport[]) => this.publish({timelineReports});
-  reset = () => {
+  setReactionReports=(reactionReports:readonly ReactionReport[])=>this.publish({reactionReports});
+  setReactionOwner=(owner:string|undefined,known?:KnownEvent)=>{
+    this.knownReactionTarget=known;if(this.reactionOwner===owner)return;this.reactionOwner=owner;
+    const removed=[...this.snapshot.notes,...this.pending].filter(n=>n.kind===7);for(const note of removed)this.seen.delete(note.id);
+    this.pending=this.pending.filter(n=>n.kind!==7);
+    if(removed.length)this.publish({notes:this.snapshot.notes.filter(n=>n.kind!==7),pendingCount:this.pending.length,pendingOverflow:this.pending.length>0&&this.snapshot.pendingOverflow});
+  };
+  revalidateReactions=()=>{
+    const valid=(n:Note)=>n.kind!==7||!!reactionTarget(n,this.reactionOwner,this.knownReactionTarget??this.findEvent);
+    const notes=this.snapshot.notes.filter(valid),pending=this.pending.filter(valid);
+    if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
+  };
+  reset = (keepReactions=false) => {
     this.startedAt=Math.floor(Date.now()/1000);
-    this.pending=[];this.seen.clear();
-    this.publish({revision:this.snapshot.revision+1,notes:[],pendingCount:0,pendingOverflow:false,relays:this.snapshot.relays.map(r=>({...r,closed:false}))});
+    this.pending=keepReactions?this.pending.filter(n=>n.kind===7):[];this.seen.clear();
+    const notes=keepReactions?this.snapshot.notes.filter(n=>n.kind===7):[];
+    for(const n of [...notes,...this.pending])this.seen.add(n.id);
+    this.publish({revision:this.snapshot.revision+1,notes,pendingCount:this.pending.length,pendingOverflow:keepReactions&&this.pending.length>0&&this.snapshot.pendingOverflow,relays:this.snapshot.relays.map(r=>({...r,closed:false}))});
   };
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
@@ -60,8 +79,9 @@ export class TimelineStore {
     if (value && !this.paused && this.pending.length > 0) this.revealPending();
   };
   receive = (event: Note) => {
-    if ((event.kind !== 1 && event.kind !== 6) || this.seen.has(event.id) ||
+    if ((event.kind !== 1 && event.kind !== 6 && event.kind!==7) || this.seen.has(event.id) ||
         this.snapshot.notes.some(n => n.id === event.id) || this.pending.some(n => n.id === event.id)) return;
+    if(event.kind===7&&!reactionTarget(event,this.reactionOwner,this.knownReactionTarget??this.findEvent))return;
     this.seen.add(event.id);
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
@@ -70,13 +90,17 @@ export class TimelineStore {
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,
         pendingOverflow: this.snapshot.pendingOverflow || this.pending.length < combined.length });
+      if(event.kind===1)this.revalidateReactions();
       return;
     }
-    // All relays may each return 50 historical events. Keep only the newest 50
-    // across relays initially; future events can grow the window to 200.
-    const limit = event.created_at < this.startedAt
-      ? Math.max(HISTORY_LIMIT, this.snapshot.notes.length) : VISIBLE_LIMIT;
-    this.publish({ notes: bounded([...this.snapshot.notes, event], limit) });
+    // Keep newest 50 initial events per stream across relays. Both streams
+    // still share the original total 200-event / LIST_BYTES retention budget.
+    const reaction=event.kind===7;
+    const channel=this.snapshot.notes.filter(n=>(n.kind===7)===reaction),other=this.snapshot.notes.filter(n=>(n.kind===7)!==reaction);
+    const limit=event.created_at<this.startedAt?Math.max(HISTORY_LIMIT,channel.length):VISIBLE_LIMIT;
+    const selected=[...channel,event].sort(compare).slice(0,limit);
+    this.publish({notes:bounded([...other,...selected],VISIBLE_LIMIT)});
+    if(event.kind===1)this.revalidateReactions();
   };
   revealPending = () => {
     this.atTop = true;

@@ -1,16 +1,17 @@
-import {hasProfileReference} from './body';
+import {profileReferenceKeys} from './body';
 import {validKey} from '../account/preferences';
 interface MentionEvent {kind:number;content:string;tags:unknown}
-const results=new WeakMap<object,boolean>();
-/** Explicit user references in source content, independent of Reply/Quote or profiles. */
-export function hasMention(event:MentionEvent):boolean{
-  if(event.kind!==1)return false;
-  const known=results.get(event);if(known!==undefined)return known;
-  let found=hasProfileReference(event);
-  if(!found&&Array.isArray(event.tags))for(const match of event.content.matchAll(/#\[(\d+)\]/g)){
+const results=new WeakMap<object,ReadonlySet<string>>();
+/** Explicit user targets from source content, never notification p tags alone. */
+export function mentionTargets(event:MentionEvent):ReadonlySet<string>{
+  if(event.kind!==1)return new Set();
+  const known=results.get(event);if(known)return known;
+  const keys=new Set(profileReferenceKeys(event));
+  if(Array.isArray(event.tags))for(const match of event.content.matchAll(/#\[(\d+)\]/g)){
     const index=Number(match[1]);if(!Number.isSafeInteger(index)||index>=event.tags.length)continue;
     const tag=event.tags[index];
-    if(Array.isArray(tag)&&tag[0]==='p'&&validKey(tag[1])&&tag.every(v=>typeof v==='string')){found=true;break;}
+    if(Array.isArray(tag)&&tag[0]==='p'&&validKey(tag[1])&&tag.every(v=>typeof v==='string'))keys.add(tag[1]);
   }
-  results.set(event,found);return found;
+  results.set(event,keys);return keys;
 }
+export const hasMention=(event:MentionEvent)=>mentionTargets(event).size>0;
