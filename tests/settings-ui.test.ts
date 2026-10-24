@@ -29,3 +29,9 @@ test('settings pause buffers new events without changing visible timeline; resum
   store.pause(false);store.setAtTop(false);assert.equal(store.getSnapshot().notes,visible);
   store.setAtTop(true);assert.equal(store.getSnapshot().notes.length,2);
 });
+test('large relay editor paginates without truncation and keeps diagnostic detail inside settings',()=>{
+  const snapshot=state();snapshot.relays=Array.from({length:40},(_,i)=>({url:`wss://r${i}.example`,read:true,write:false}));
+  const html=renderToStaticMarkup(createElement(AccountArea,{controller:controller(snapshot),panel:'settings',openPanel:()=>{},close:()=>{},connections:[],reports:[{url:'wss://r0.example/',totalAuthors:10,parts:1,sent:0,confirmed:0,failedAuthors:10,waitingAuthors:0,error:'rate-limited: retained diagnostic'}]}));
+  assert.match(html,/使用中の接続先（40件）/);assert.match(html,/次のリレー/);assert.match(html,/rate-limited: retained diagnostic/);assert.doesNotMatch(html,/最大8件|8件以下/);
+  assert.equal((html.match(/type="url"/g)??[]).length,20);
+});

@@ -69,5 +69,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead)startTimeline();
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {getEvent: repository.get, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
 }

@@ -35,8 +35,9 @@ const show = (event: PageTransitionEvent) => { if (event.persisted) {stop = crea
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
+const getQuote:Lookup=(reference,signal)=>stop.getQuote(reference,signal);
 const root = createRoot(document.getElementById('root')!);
-root.render(<StrictMode><App store={store} getEvent={getEvent} account={account}/></StrictMode>);
+root.render(<StrictMode><App store={store} getEvent={getEvent} getQuote={getQuote} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);

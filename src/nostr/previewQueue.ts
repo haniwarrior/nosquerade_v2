@@ -1,0 +1,33 @@
+import {aborted,LookupError,type Lookup} from './repository';
+import type {EventReference} from '../post/reply';
+import type {Note} from '../timeline/store';
+interface Job {reference:EventReference;controller:AbortController;users:number;promise:Promise<Note>;resolve:(n:Note)=>void;reject:(e:unknown)=>void}
+/** One background operation, bounded waiting IDs, shared consumers, no retry loop. */
+export class PreviewQueue {
+  private jobs=new Map<string,Job>();private waiting:Job[]=[];private active?:Job;private disposed=false;
+  constructor(private lookup:Lookup,private maxWaiting=32){}
+  get:Lookup=(reference,signal)=>{
+    if(this.disposed||signal.aborted)return Promise.reject(aborted());
+    let job=this.jobs.get(reference.id);
+    if(!job){
+      if(this.waiting.length>=this.maxWaiting)return Promise.reject(new LookupError('busy'));
+      let resolve!:(n:Note)=>void,reject!:(e:unknown)=>void;
+      const promise=new Promise<Note>((a,b)=>{resolve=a;reject=b;});
+      job={reference,controller:new AbortController(),users:0,promise,resolve,reject};this.jobs.set(reference.id,job);this.waiting.push(job);
+    }
+    const operation=job;operation.users++;
+    const result=new Promise<Note>((resolve,reject)=>{
+      let done=false;
+      const finish=(fn:()=>void)=>{if(done)return;done=true;signal.removeEventListener('abort',cancel);operation.users--;if(!operation.users){operation.controller.abort();if(this.active!==operation){this.waiting=this.waiting.filter(j=>j!==operation);this.jobs.delete(reference.id);operation.reject(aborted());}}fn();};
+      const cancel=()=>finish(()=>reject(aborted()));signal.addEventListener('abort',cancel,{once:true});
+      operation.promise.then(note=>finish(()=>resolve(note)),error=>finish(()=>reject(error)));
+    });
+    this.drain();return result;
+  };
+  private drain(){
+    if(this.active||this.disposed)return;const job=this.waiting.shift();if(!job)return;this.active=job;
+    Promise.resolve().then(()=>{if(job.controller.signal.aborted)throw aborted();return this.lookup(job.reference,job.controller.signal);}).then(job.resolve,job.reject).finally(()=>{if(this.jobs.get(job.reference.id)===job)this.jobs.delete(job.reference.id);if(this.active===job)this.active=undefined;this.drain();});
+  }
+  clear(){for(const job of this.jobs.values()){job.controller.abort();job.reject(aborted());}this.waiting=[];this.jobs.clear();}
+  dispose(){this.disposed=true;this.clear();}
+}

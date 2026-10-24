@@ -1,15 +1,18 @@
+import {PreviewQueue} from './previewQueue';
 import type { Note } from '../timeline/store';
 import { isEventId, type EventReference } from '../post/reply';
 export type Lookup = (reference: EventReference, signal: AbortSignal) => Promise<Note>;
 export class LookupError extends Error {
-  constructor(public code: 'not-found' | 'network' | 'timeout' | 'invalid') { super(code); }
+  constructor(public code: 'not-found' | 'network' | 'timeout' | 'invalid' | 'busy') { super(code); }
 }
 export const aborted = () => new DOMException('Aborted', 'AbortError');
 export class EventRepository {
   private cache = new Map<string, {event: Note; size: number}>();
   private size = 0;
   private disposed = false;
-  private active?: {id:string; controller:AbortController; promise:Promise<Note>; users:number};
+  private operations=new Map<string,{controller:AbortController;promise:Promise<Note>;users:number}>();
+  private detail?:{id:string;controller:AbortController};
+  private previews=new PreviewQueue((reference,signal)=>this.acquire(reference,signal));
   constructor(private held: (id:string)=>Note|undefined, private lookup: Lookup,
     private maxCount=50, private maxBytes=2*1024*1024) {}
   private remember(event: Note) {
@@ -22,27 +25,22 @@ export class EventRepository {
       const key=this.cache.keys().next().value!;this.size-=this.cache.get(key)!.size;this.cache.delete(key);
     }
   }
-  get = (reference: EventReference, signal: AbortSignal): Promise<Note> => {
+  private acquire = (reference: EventReference, signal: AbortSignal): Promise<Note> => {
     if(this.disposed) return Promise.reject(new LookupError('network'));
     if(signal.aborted) return Promise.reject(aborted());
     if(!isEventId(reference.id)) return Promise.reject(new LookupError('invalid'));
     const held=this.held(reference.id) ?? this.cache.get(reference.id)?.event;
     if(held) {this.remember(held); return Promise.resolve(held);}
-    if(this.active?.id!==reference.id || this.active.controller.signal.aborted) {
-      this.active?.controller.abort();
-      const controller=new AbortController();
-      const operation={id:reference.id,controller,promise:undefined as unknown as Promise<Note>,users:0};
-      this.active=operation;
-      operation.promise=Promise.resolve().then(()=>{
-        if(controller.signal.aborted) throw aborted();
-        return this.lookup(reference,controller.signal);
+    let operation=this.operations.get(reference.id);
+    if(!operation||operation.controller.signal.aborted){
+      const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(reference.id,current);
+      current.promise=Promise.resolve().then(()=>{
+        if(controller.signal.aborted)throw aborted();return this.lookup(reference,controller.signal);
       }).then(event=>{
-        if(controller.signal.aborted) throw aborted();
-        if(event.id!==reference.id || event.kind!==1) throw new LookupError('invalid');
-        this.remember(event);return event;
-      }).finally(()=>{if(this.active===operation) this.active=undefined;});
+        if(controller.signal.aborted)throw aborted();
+        if(event.id!==reference.id||event.kind!==1)throw new LookupError('invalid');this.remember(event);return event;
+      }).finally(()=>{if(this.operations.get(reference.id)===current)this.operations.delete(reference.id);});
     }
-    const operation=this.active;
     operation.users++;
     return new Promise((resolve,reject)=>{
       let done=false;
@@ -55,6 +53,14 @@ export class EventRepository {
       operation.promise.then(value=>finish(()=>resolve(value)),error=>finish(()=>reject(error)));
     });
   };
-  clear = () => {this.active?.controller.abort();this.active=undefined;this.cache.clear();this.size=0;};
-  dispose = () => {this.disposed=true;this.clear();};
+  get:Lookup=(reference,signal)=>{
+    if(this.detail?.id!==reference.id||this.detail.controller.signal.aborted){this.detail?.controller.abort();this.detail={id:reference.id,controller:new AbortController()};}
+    return this.acquire(reference,AbortSignal.any([signal,this.detail.controller.signal]));
+  };
+  getPreview:Lookup=(reference,signal)=>{
+    if(this.held(reference.id)||this.cache.has(reference.id))return this.acquire(reference,signal);
+    return this.previews.get(reference,signal);
+  };
+  clear = () => {this.detail?.controller.abort();this.detail=undefined;this.previews.clear();for(const op of this.operations.values())op.controller.abort();this.operations.clear();this.cache.clear();this.size=0;};
+  dispose = () => {this.disposed=true;this.previews.dispose();this.clear();};
 }
