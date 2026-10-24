@@ -2,7 +2,7 @@ import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 import {npub} from '../account/nip07';
 export interface ProfileReference {pubkey:string;relayHint?:string}
-export type BodyToken={type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string}|{type:'emoji';shortcode:string;url:string};
+export type BodyToken={type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
 export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
 export function decodeProfile(uri:string):ProfileReference|undefined{
   try{
@@ -22,7 +22,7 @@ export function decodeProfile(uri:string):ProfileReference|undefined{
   }catch{return;}
 }
 export function shortNpub(pubkey:string):string{const encoded=npub(pubkey);return '@'+encoded.slice(0,13)+'…'+encoded.slice(-6);}
-export function shortenedUrl(raw:string):{url:string;text:string}|undefined{
+export function shortenedUrl(raw:string):{url:string;text:string;category:'web'|'image'|'video'}|undefined{
   try{
     if(raw.length>8192||/[\\\u0000-\u0020\u007f]/.test(raw))return;
     const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||!u.hostname||u.username||u.password)return;
@@ -33,7 +33,7 @@ export function shortenedUrl(raw:string):{url:string;text:string}|undefined{
     try{tail=decodeURIComponent(tail);}catch{/* Keep malformed percent sequences readable. */}
     tail=tail.replace(/[\u0000-\u0020\u007f]/g,'');
     if([...tail].length>24)tail=[...tail].slice(0,16).join('')+'…'+[...tail].slice(-6).join('');
-    return {url:raw,text:`${image?'🖼️':video?'🎥':'🔗'} ${u.host}${image||video?'/...'+ext:tail?'/...'+tail:''}`};
+    return {url:raw,category:image?'image':video?'video':'web',text:`${image?'🖼️':video?'🎥':'🔗'} ${u.host}${image||video?'/...'+ext:tail?'/...'+tail:''}`};
   }catch{return;}
 }
 /** HTTPS public hosts only; no credentials, local addresses or alternate schemes. */

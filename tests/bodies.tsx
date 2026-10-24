@@ -23,8 +23,8 @@ const events=new EventRepository(store.findEvent,async(ref)=>{const event=notes.
 const wait=async(fn:()=>unknown)=>{for(let i=0;i<300;i++){if(fn())return;await new Promise(r=>setTimeout(r,20));}throw Error('timeout');};
 async function setup(){
   const icon='https://github.githubassets.com/favicons/favicon.png';
-  const original=await signer.signEvent({kind:1,created_at:1,content:`内側の本文\n${uri(1)} :cat: https://example.org/inner.WEBP?x=1`,tags:[['emoji','cat',icon]]});notes.set(original.id,original);
-  const root=await signer.signEvent({kind:1,created_at:2,content:`返信元 ${uri(2)} :root: https://example.org/video.mp4`,tags:[['emoji','root',icon]]});notes.set(root.id,root);
+  const original=await signer.signEvent({kind:1,created_at:1,content:`内側の本文\n${uri(1)} :cat: https://example.org/inner.WEBP?x=1 https://example.org/inner/article?full=1#section`,tags:[['emoji','cat',icon]]});notes.set(original.id,original);
+  const root=await signer.signEvent({kind:1,created_at:2,content:`返信元 ${uri(2)} :root: https://example.org/video.mp4 https://example.org/detail/article?full=1`,tags:[['emoji','root',icon]]});notes.set(root.id,root);
   const mixed=await signer.signEvent({kind:1,created_at:1000,content:`先頭  <b>HTMLではない</b>\n${uri(1)} ${uri(1)}\nhttps://aaa.com/photo.JPG?secret=1\nhttp://bbb.net/movie.mp4#x\nhttps://example.org/article/12345\nhttps://${'sub'.repeat(20)}.example.org/${'long'.repeat(30)}\n:cat: :missing: :Fail:\n${uri(2)}\n${uri(3)}`,tags:[['emoji','cat',icon],['emoji','Fail',icon+'?failure=1']]});
   const noteURI='nostr:'+bech32.encode('note',bech32.toWords(Uint8Array.from(original.id.match(/../g)!.map(v=>parseInt(v,16)))));
   const quote=await signer.signEvent({kind:1,created_at:999,content:'引用元のタグを使う\n'+noteURI,tags:[['q',original.id],['emoji','cat','https://other.example/WRONG.png']]});
@@ -46,24 +46,27 @@ async function setup(){
       released=true;unblock?.();await wait(()=>article.textContent?.includes('@alice'));
       article.querySelectorAll('.post-profile')[2]?.scrollIntoView({block:'center'});
       await wait(()=>article.textContent?.includes('@<img src=x onerror=alert(1)>'));
-      check(!article.querySelector('a, .post-body button:not(.post-body__toggle)'),'body must not have links/buttons');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
+      check(article.querySelectorAll('a.post-url').length===2&&!article.querySelector('.post-body button:not(.post-body__toggle)'),'only web URLs link');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
       check(article.textContent?.includes(shortNpub(key(3))),'failure must show short npub');check(article.querySelector('.mention-badge')?.textContent==='💬 Mention','Mention survives failed profile');
       check(article.textContent?.includes('🖼️ aaa.com/...jpg')&&article.textContent?.includes('🎥 bbb.net/...mp4')&&article.textContent?.includes('🔗 example.org/...12345'),'URL classes');
+      const links=[...article.querySelectorAll<HTMLAnchorElement>('a.post-url')];for(const link of links){check(link.target==='_blank'&&link.rel==='noopener noreferrer','safe link attributes');check(link.textContent?.startsWith('🔗 '),'only web anchors');}
+      const cancelledClick=(link:HTMLAnchorElement)=>{const stop=(event:MouseEvent)=>event.preventDefault();link.addEventListener('click',stop,{once:true});link.click();};
+      check(links[0].href==='https://example.org/article/12345','full href');cancelledClick(links[0]);check(!document.querySelector('dialog[open]'),'web click does not open detail');
       check(!article.textContent?.includes('secret=1')&&article.textContent?.includes('先頭  <b>HTMLではない</b>\n'),'text and newlines');
       check(counts.get(key(1))===1,'same pubkey dedup');
       check(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,'no horizontal overflow');
       const emoji=article.querySelector<HTMLImageElement>('img[alt=":Fail:"]')!;check(emoji?.loading==='lazy','emoji lazy');emoji.dispatchEvent(new Event('error'));await wait(()=>!article.querySelector('img[alt=":Fail:"]'));check(article.textContent?.includes(':Fail:'),'failed image must return shortcode');
       const q=document.querySelector(`[data-event-id="${quote.id}"]`)!;q.scrollIntoView();await wait(()=>q.querySelector('.quote-card .post-body'));
       check(q.querySelector('.quote-card img')?.getAttribute('alt')===':cat:','inner own tags');
-      const inner=q.querySelector<HTMLElement>('.quote-card')!;check(inner.tagName==='DIV','display only');inner.click();check(!document.querySelector('dialog[open]'),'no click');
+      const inner=q.querySelector<HTMLElement>('.quote-card')!;const innerLink=inner.querySelector<HTMLAnchorElement>('a.post-url')!;check(innerLink?.href==='https://example.org/inner/article?full=1#section','quote original href');cancelledClick(innerLink);check(!document.querySelector('dialog[open]'),'quote link no detail');check(inner.tagName==='DIV','display only');inner.click();check(!document.querySelector('dialog[open]'),'no click');
       const selection=window.getSelection()!,range=document.createRange();range.selectNodeContents(inner);selection.removeAllRanges();selection.addRange(range);check(selection.toString().includes('内側の本文'),'text selectable');selection.removeAllRanges();
-      const r=document.querySelector(`[data-event-id="${repost.id}"]`)!;r.scrollIntoView();await wait(()=>r.querySelector('.quote-card .post-body'));check(r.querySelector('.quote-card .post-url')?.textContent==='🖼️ example.org/...webp','repost shared renderer');
+      const r=document.querySelector(`[data-event-id="${repost.id}"]`)!;r.scrollIntoView();await wait(()=>r.querySelector('.quote-card .post-body'));check(r.querySelector('.quote-card .post-url')?.textContent==='🖼️ example.org/...webp','repost shared renderer');const repostLink=r.querySelector<HTMLAnchorElement>('.quote-card a.post-url')!;check(repostLink?.href===innerLink.href,'repost web link');cancelledClick(repostLink);check(!document.querySelector('dialog[open]'),'repost link no detail');
       const p=document.querySelector(`[data-event-id="${reply.id}"]`)!;p.scrollIntoView();const y=window.scrollY;p.querySelector<HTMLButtonElement>('.reply-badge')!.click();await wait(()=>document.querySelector('dialog .post-profile')?.textContent?.includes('@<img'));
-      check(document.querySelector('dialog .post-url')?.textContent==='🎥 example.org/...mp4','reply detail renderer');
+      check(document.querySelector('dialog .post-url')?.textContent==='🎥 example.org/...mp4','reply detail renderer');check(document.querySelector<HTMLAnchorElement>('dialog a.post-url')?.href==='https://example.org/detail/article?full=1','detail web link');
       document.querySelector<HTMLButtonElement>('.post-modal__close')!.click();await wait(()=>!document.querySelector('dialog[open]'));check(Math.abs(window.scrollY-y)<2,'scroll restored');
       const off=document.querySelector(`[data-event-id="${far.id}"]`)!;off.scrollIntoView();await wait(()=>counts.get(key(9))===1);
       check(off.textContent?.includes('@alice'),'visible profile resolves');window.scrollTo(0,0);
-      result.textContent='UI検証成功：名前・npub・失敗・HTML安全・URL分類・絵文字代替・元投稿タグ・表示専用・文字選択・Reply詳細・画面外抑制・スクロール保持';
+      result.textContent='UI検証成功：名前・npub・失敗・HTML安全・Webリンク/安全属性/元URL/内側/詳細・URL分類・絵文字代替・元投稿タグ・表示専用・文字選択・Reply詳細・画面外抑制・スクロール保持';
     }catch(e){result.textContent='UI検証失敗：'+String(e);}
   }
   const rootUI=createRoot(document.getElementById('root')!);

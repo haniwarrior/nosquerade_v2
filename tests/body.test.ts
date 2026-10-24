@@ -33,7 +33,7 @@ test('profile names use username/name then displayName/display_name, skip blanks
   for(const v of [null,[],{},'text',{name:'  '}])assert.equal(name(v),undefined);assert.equal(profileName(note('{')),undefined);
 });
 test('URLs classify pathname case-insensitively, hide queries/fragments and preserve originals without network',()=>{
-  assert.deepEqual(shortenedUrl('https://aaa.com/images/photo.JPG?x=1#xx'),{url:'https://aaa.com/images/photo.JPG?x=1#xx',text:'🖼️ aaa.com/...jpg'});
+  assert.deepEqual(shortenedUrl('https://aaa.com/images/photo.JPG?x=1#xx'),{url:'https://aaa.com/images/photo.JPG?x=1#xx',category:'image',text:'🖼️ aaa.com/...jpg'});
   for(const ext of ['jpg','jpeg','png','gif','webp','avif','bmp','svg'])assert.match(shortenedUrl(`https://aaa.com/${ext}.${ext}`)!.text,/^🖼️/);
   for(const ext of ['mp4','webm','mov','m4v','ogv'])assert.match(shortenedUrl(`http://bbb.net:8080/path/f.${ext}?photo.jpg`)!.text,/^🎥 bbb.net:8080/);
   assert.equal(shortenedUrl('https://example.org/article/12345?x=y#z')?.text,'🔗 example.org/...12345');
@@ -106,4 +106,18 @@ test('invalid npub checksum, mixed case or wrong byte length stays unchanged; un
     'nostr:'+bech32.encode('nsec',bech32.toWords(bytes)),
   ];
   for(const content of invalid){assert.equal(decodeProfile(content),undefined);assert.equal(visibleText(bodyTokens(note(content))),content);}
+});
+
+
+test('only classified web URLs link to complete originals with safe new-tab attributes, media/profiles/invalid schemes remain spans or text',()=>{
+  const web='https://example.org/article/12345?secret=1&x=2#section',http='http://example.org/plain?q=yes';
+  const original=note(`${web} ${http} https://e.org/photo.JPG?x=1 https://e.org/movie.mp4 ${profile} ${'nostr:'+bech32.encode('npub',bech32.toWords(bytes))} javascript:alert(1) data:text/html,x ftp://e.org/file https://user:pass@e.org/ https://`);
+  const before=JSON.stringify(original),html=renderToStaticMarkup(createElement(PostBody,{note:original,truncate:false}));
+  const anchors=html.match(/<a .*?<\/a>/g)??[];assert.equal(anchors.length,2);
+  assert.match(anchors[0],/href="https:\/\/example.org\/article\/12345\?secret=1&amp;x=2#section"/);
+  assert.match(anchors[0],/>🔗 example.org\/\.\.\.12345<\/a>/);assert.match(anchors[1],/>🔗 example.org\/\.\.\.plain<\/a>/);
+  for(const anchor of anchors){assert.match(anchor,/target="_blank"/);assert.match(anchor,/rel="noopener noreferrer"/);assert.doesNotMatch(anchor,/onclick|nostr:|🖼️|🎥/);}
+  assert.match(html,/<span class="post-url">🖼️ e.org\/\.\.\.jpg<\/span>/);assert.match(html,/<span class="post-url">🎥 e.org\/\.\.\.mp4<\/span>/);
+  assert.equal(shortenedUrl(web)?.category,'web');assert.equal(shortenedUrl(http)?.category,'web');assert.equal(shortenedUrl('https://e.org/video.mp4')?.category,'video');
+  assert.equal(JSON.stringify(original),before);
 });

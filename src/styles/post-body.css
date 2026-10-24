@@ -9,3 +9,7 @@
 .post-body__toggle span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .post-body__toggle strong { flex: 0 0 auto; font-weight: 400; }
 .post-body__toggle:hover { background: #eeeff1; }
+
+a.post-url { color: inherit; text-decoration: underline; text-decoration-color: #8888; text-underline-offset: .15em; }
+a.post-url:hover { text-decoration-color: currentColor; }
+a.post-url:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; border-radius: 2px; }

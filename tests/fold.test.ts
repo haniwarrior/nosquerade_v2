@@ -14,7 +14,7 @@ test('fold thresholds use actual height, strictly greater than half; controls sh
   const tiny=foldBudget(500,60)!;assert.equal(tiny.head,0);assert.equal(tiny.tail,0);
 });
 test('token slicing preserves exact text and atomic profile/URL/emoji data, without modifying source',()=>{
-  const tokens:BodyToken[]=[{type:'text',text:'先頭\n日本語🙂末尾'},{type:'profile',reference:{pubkey:'a'.repeat(64)},fallback:'@npub'},{type:'url',url:'https://e.org/?x=1',text:'🔗 e.org'},{type:'emoji',shortcode:'cat',url:'https://e.org/cat.png'},{type:'text',text:'last\n'}];
+  const tokens:BodyToken[]=[{type:'text',text:'先頭\n日本語🙂末尾'},{type:'profile',reference:{pubkey:'a'.repeat(64)},fallback:'@npub'},{type:'url',url:'https://e.org/?x=1',text:'🔗 e.org',category:'web'},{type:'emoji',shortcode:'cat',url:'https://e.org/cat.png'},{type:'text',text:'last\n'}];
   const original=JSON.stringify(tokens);
   const head=bodyPieces(tokens,{index:0,offset:0},{index:0,offset:3});assert.equal(head[0].text,'先頭\n');
   const tail=bodyPieces(tokens,{index:1,offset:0});assert.equal(tail.length,4);assert.equal(tail[0].token,tokens[1]);assert.equal(tail[1].token,tokens[2]);assert.equal(tail[2].token,tokens[3]);

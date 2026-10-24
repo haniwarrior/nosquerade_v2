@@ -101,3 +101,5 @@ note/neventなどプロフィール以外の本文識別子の名前置換、本
 
 
 長文省略・詳細モーダル固定領域・URL改行・中立ボタン色の後続変更は [body-fold-and-modal.md](body-fold-and-modal.md) を参照。本文トークン解析とプロフィール取得仕様は維持している。
+
+後続変更：WebページURLのみの外部リンク対応は [web-page-links.md](web-page-links.md) を参照。画像・動画・Nostrユーザー参照の表示専用仕様は維持する。
