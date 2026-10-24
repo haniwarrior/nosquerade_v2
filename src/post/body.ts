@@ -7,8 +7,11 @@ export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
 export function decodeProfile(uri:string):ProfileReference|undefined{
   try{
     const raw=uri.replace(/^nostr:/i,'');if(raw.length>5000)return;
-    const decoded=bech32.decode(raw as `${string}1${string}`,5000);if(decoded.prefix!=='nprofile')return;
-    const bytes=bech32.fromWords(decoded.words);let pubkey:string|undefined,relayHint:string|undefined;
+    const decoded=bech32.decode(raw as `${string}1${string}`,5000);
+    const bytes=bech32.fromWords(decoded.words);
+    if(decoded.prefix==='npub')return bytes.length===32?{pubkey:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}:undefined;
+    if(decoded.prefix!=='nprofile')return;
+    let pubkey:string|undefined,relayHint:string|undefined;
     for(let i=0;i<bytes.length;){
       if(i+2>bytes.length)return;const type=bytes[i++],length=bytes[i++];if(i+length>bytes.length)return;
       const value=bytes.slice(i,i+length);i+=length;

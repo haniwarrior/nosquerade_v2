@@ -13,13 +13,13 @@ const uri=(fields:number[])=>'nostr:'+bech32.encode('nprofile',bech32.toWords(Ui
 const profile=uri([0,32,...bytes]);
 const note=(content:string,tags:string[][]=[]):Note=>({id:'b'.repeat(64),kind:1,pubkey:key,created_at:1,sig:'c'.repeat(128),content,tags});
 const visibleText=(tokens:ReturnType<typeof bodyTokens>)=>tokens.map(t=>t.type==='text'?t.text:t.type==='profile'?t.fallback:t.type==='emoji'?`:${t.shortcode}:`:t.text).join('');
-test('NIP19 nprofile TLVs validate pubkey/checksum and bound safe optional hints; only nprofile converts',()=>{
+test('NIP19 nprofile TLVs validate pubkey/checksum and bound safe optional hints; nprofile converts safely',()=>{
   assert.deepEqual(decodeProfile(profile),{pubkey:key});
   const hint=new TextEncoder().encode('wss://relay.example');assert.equal(decodeProfile(uri([0,32,...bytes,1,hint.length,...hint]))?.relayHint,'wss://relay.example');
   const unsafe=new TextEncoder().encode('ws://127.0.0.1');assert.deepEqual(decodeProfile(uri([0,32,...bytes,1,unsafe.length,...unsafe])),{pubkey:key});
   assert.equal(decodeProfile(uri([9,1,7,0,32,...bytes]))?.pubkey,key);
   for(const raw of [profile.slice(0,-1)+'x',uri([0,31,...bytes.slice(1)]),uri([0,32,...bytes,0,32,...bytes]),uri([0,32,...bytes,1,2,0]),uri([1,0]),'nostr:nprofile1invalid'])assert.equal(decodeProfile(raw),undefined);
-  const npub='nostr:'+bech32.encode('npub',bech32.toWords(bytes));assert.equal(bodyTokens(note(npub))[0].type,'text');
+  const npub='nostr:'+bech32.encode('npub',bech32.toWords(bytes));assert.equal(bodyTokens(note(npub))[0].type,'profile');
   assert.match(shortNpub(key),/^@npub1[a-z0-9]{8}…[a-z0-9]{6}$/);
 });
 test('profile names use username/name then displayName/display_name, skip blanks/invalid fields, remain plain bounded strings',()=>{
@@ -77,4 +77,33 @@ test('token/emoji/profile budgets bound DOM without dropping remaining content; 
 test('many unmatched closing brackets remain text without expanding the token budget',()=>{
   const tail=')'.repeat(12000),tokens=bodyTokens(note('https://e.org/a'+tail));
   assert.equal(tokens.length,2);assert.equal(visibleText(tokens),'🔗 e.org/...a'+tail);
+});
+
+test('all three reported npubs become shared profile references without relay hints',()=>{
+  const keys=[
+    '21ac29561b5de90cdc21995fc0707525cd78c8a52d87721ab681d3d609d1e2df',
+    'a19caaa8404721584746fb0e174cf971a94e0f51baaf4c4e8c6e54fa88985eaf',
+    '26bb2ebed6c552d670c804b0d655267b3c662b21e026d6e48ac93a6070530958',
+  ];
+  for(const pubkey of keys){
+    const data=Uint8Array.from(pubkey.match(/../g)!.map(v=>parseInt(v,16)));
+    const raw='nostr:'+bech32.encode('npub',bech32.toWords(data));
+    const original=note(`前  ${raw}\n後`),before=JSON.stringify(original);
+    const tokens=bodyTokens(original),profiles=tokens.filter(t=>t.type==='profile');
+    assert.equal(profiles.length,1);assert.deepEqual(profiles[0].reference,{pubkey});assert.equal(profiles[0].fallback,shortNpub(pubkey));
+    assert.deepEqual(decodeProfile(uri([0,32,...data])),decodeProfile(raw));
+    assert.equal(visibleText(tokens),`前  ${shortNpub(pubkey)}\n後`);assert.equal(JSON.stringify(original),before);
+    const html=renderToStaticMarkup(createElement(PostBody,{note:original}));assert.match(html,/@npub/);assert.doesNotMatch(html,/<a |<button|nostr:npub/);
+  }
+});
+test('invalid npub checksum, mixed case or wrong byte length stays unchanged; unrelated identifiers stay text',()=>{
+  const valid='nostr:'+bech32.encode('npub',bech32.toWords(bytes));
+  const wrongChecksum=valid.slice(0,-1)+(valid.endsWith('q')?'p':'q');
+  const invalid=[wrongChecksum,valid.replace('npub','Npub'),'nostr:npub1invalid',
+    'nostr:'+bech32.encode('npub',bech32.toWords(bytes.slice(1))),
+    'nostr:'+bech32.encode('npub',bech32.toWords(Uint8Array.from([...bytes,0]))),
+    'nostr:'+bech32.encode('note',bech32.toWords(bytes)),
+    'nostr:'+bech32.encode('nsec',bech32.toWords(bytes)),
+  ];
+  for(const content of invalid){assert.equal(decodeProfile(content),undefined);assert.equal(visibleText(bodyTokens(note(content))),content);}
 });

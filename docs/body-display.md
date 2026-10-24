@@ -19,9 +19,9 @@
 
 通常の空白・改行・文は保持する。Reactが文字列をエスケープし、dangerouslySetInnerHTML、HTML/Markdown解釈、本文内のa/button/onClickは使わない。同一イベントオブジェクト＋表示本文をWeakMapへ保持し、名前更新や再レンダリングで繰り返し解析しない。表示本文のバリエーションは1イベント最大3つ。
 
-## nprofileと名前
+## nprofile/npubと名前
 
-NIP-19に従ってbech32を復号。長さ5000文字以下、チェックサム、nprofile prefix、TLV範囲、type0が唯一かつ32バイトであることを確認する。未対応TLVは無視し、安全でない/壊れた任意ヒントは使わない。TLV切断や公開鍵の欠落・重複は原文を残す。
+NIP-19に従ってbech32を復号。長さ5000文字以下、チェックサムを検証する。nprofileはTLV範囲とtype0が唯一かつ32バイトであること、npubは復号したデータが32バイトであることを確認する。npubはヒントなしの同じプロフィール参照へ変換し、現在のreadリレーを使用する。未対応TLVは無視し、安全でない/壊れた任意ヒントは使わない。TLV切断や公開鍵の欠落・重複は原文を残す。
 
 名前は`username`→`name`→`displayName`→`display_name`。文字列以外・空白だけ・制御文字を含む候補を飛ばす。採用文字列をtrimし128 Unicodeコードポイント以内に制限して@を付ける。未取得・失敗・名前なしはnpub先頭13文字と末尾6文字を残して`@npub1xxxxxxxx…xxxxxx`と表示する。名前はテキストのみで、プロフィール画面やリンクはない。
 
@@ -57,7 +57,7 @@ HTTPSかつ公開DNS名だけを許可。javascript/data/HTTP、認証情報、I
 
 画面内へ入ってからimgへsrcを付け、loading=lazy、decoding=async、referrerPolicy=no-referrerを使用。表示済みのsrcは保持し、モーダル切替だけで不要な再取得を起こさない。高さ1.25em、幅auto、最大幅3em、object-fit=containで比率を守る。失敗したimgはショートコードに置き換える。GIF/WebPアニメーションは通常のimgに任せ、フレーム加工をしない。
 
-1本文の生成トークン128、絵文字画像48、nprofile16参照まで。超過分の文は削除せず原文として表示する。画面外の画像へ最初からsrcを与えず、共有Observerは最後の要素が解除された時点でdisconnectする。絵文字のNostr追加REQはない。
+1本文の生成トークン128、絵文字画像48、nprofile/npub合計16参照まで。超過分の文は削除せず原文として表示する。画面外の画像へ最初からsrcを与えず、共有Observerは最後の要素が解除された時点でdisconnectする。絵文字のNostr追加REQはない。
 
 ## 変更箇所
 
@@ -80,7 +80,7 @@ UIの名前取得は制御可能な模擬サービス、イベント参照は模
 
 ## 未対応・未確認
 
-npub/note/neventなどnprofile以外の本文識別子の名前置換、本文リンク操作、プロフィール画面、メディア自動埋込、HTML/Markdown、送信・絵文字ピッカーは対象外。未対応のURIは既存Quote除去の対象を除き原文を残す。
+note/neventなどプロフィール以外の本文識別子の名前置換、本文リンク操作、プロフィール画面、メディア自動埋込、HTML/Markdown、送信・絵文字ピッカーは対象外。未対応のURIは既存Quote除去の対象を除き原文を残す。
 
 公開リレー＋実NIP-07アカウントでのプロフィール解決の通し操作、スマートフォン実機、GIF/WebPの実アニメーションの目視・全画像形式の実デコードは未確認。画像のリダイレクト先やDNS解決先、画像のデコード負荷はブラウザーの処理に依存する。画像取得できない場合はショートコードへ戻る。
 
@@ -89,3 +89,12 @@ npub/note/neventなどnprofile以外の本文識別子の名前置換、本文�
 - [NIP-19](https://github.com/nostr-protocol/nips/blob/master/19.md)：nprofileの公開鍵・任意ヒントのTLV、bech32。
 - [NIP-30](https://github.com/nostr-protocol/nips/blob/master/30.md)：emojiタグと大小文字を区別するショートコード。
 - [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md)：kind:0の置換可能イベントと最新イベントの選択。
+
+
+## npub互換対応（2026-10-24追記）
+
+`decodeProfile`でnpub prefixと32バイトの公開鍵を認識し、nprofileと同じprofileトークンを返すようにした。変更は本文復号のみで、PostBody・名前の優先順位・kind:0取得・公開鍵別LRU・同時取得上限・表示範囲判定は既存処理を共用する。通常投稿・詳細・Quote/Repost内側へ同じ経路で適用。リンクやクリック操作は追加しない。
+
+指定された公開鍵3件をnpubへエンコードして照合する回帰テストを追加。復号結果・ヒントなし・短縮npub・前後の改行/空白・元イベント不変・非リンク表示を確認する。チェックサム不正、混在ケース、データ長31/33バイト、他prefixは原文を維持。nprofileとnpubが同じ公開鍵の場合、同時要求・キャッシュを共有して取得1回となることも検証。
+
+実リレー上での指定3アカウントの表示名取得は未検証。通信処理は変更せず、既存のローカルWebSocket統合テストを含む全82テスト、`npm run build`、`git diff --check`が成功した。commit・pushは行っていない。

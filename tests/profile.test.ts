@@ -1,3 +1,5 @@
+import {bech32} from '@scure/base';
+import {bodyTokens} from '../src/post/body';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ProfileRepository} from '../src/profile/repository';
@@ -42,4 +44,15 @@ test('profile TTL expires only on demand, with no polling; one cancelled key can
   const repo2=new ProfileRepository((_r,s)=>new Promise((resolve,reject)=>{if(s.aborted)reject(new DOMException('Aborted','AbortError'));else {s.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));setImmediate(()=>resolve('name'));}}));
   const abort=new AbortController(),first=repo2.get({pubkey:key(1)},abort.signal);abort.abort();await assert.rejects(first,{name:'AbortError'});
   assert.equal(await repo2.get({pubkey:key(1)},signal()),'name');repo2.dispose();
+});
+
+test('npub and nprofile for the same public key share one metadata request and cache',async()=>{
+  const pubkey=key(10),bytes=Uint8Array.from(pubkey.match(/../g)!.map(v=>parseInt(v,16)));
+  const encoded='nostr:'+bech32.encode('npub',bech32.toWords(bytes));
+  const profile='nostr:'+bech32.encode('nprofile',bech32.toWords(Uint8Array.from([0,32,...bytes])));
+  const tokens=bodyTokens({content:encoded+' '+profile,tags:[]}).filter(t=>t.type==='profile');assert.equal(tokens.length,2);
+  let calls=0;const repo=new ProfileRepository(async()=>{calls++;await tick();return 'alice';});
+  try{assert.deepEqual(await Promise.all(tokens.map(t=>repo.get(t.reference,signal()))),['alice','alice']);assert.equal(calls,1);
+    assert.equal(await repo.get(tokens[0].reference,signal()),'alice');assert.equal(calls,1);
+  }finally{repo.dispose();}
 });
