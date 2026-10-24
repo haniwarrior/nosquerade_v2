@@ -68,18 +68,35 @@ function trimUrlEnd(raw:string):string{
   }
   return raw.slice(0,end);
 }
+// Share decoding between original-content classification and display variants.
+// Weak ownership keeps entries tied to the already retained event, not a new global LRU.
+const decodedProfiles=new WeakMap<object,Map<string,ProfileReference|undefined>>();
+function eventProfile(event:object,raw:string){
+  const entries=decodedProfiles.get(event)??new Map<string,ProfileReference|undefined>();
+  if(!entries.has(raw))entries.set(raw,decodeProfile(raw));decodedProfiles.set(event,entries);
+  return entries.get(raw);
+}
+const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|:[A-Za-z0-9_-]{1,100}:/gi;
+const profilePresence=new WeakMap<object,boolean>();
+/** Original text only, without display token/profile limits or any network work. */
+export function hasProfileReference(event:{content:string}):boolean{
+  const known=profilePresence.get(event);if(known!==undefined)return known;
+  for(const match of event.content.matchAll(bodyPattern)){
+    if(/^nostr:/i.test(match[0])&&eventProfile(event,match[0])){profilePresence.set(event,true);return true;}
+  }
+  profilePresence.set(event,false);return false;
+}
 const parsed=new WeakMap<object,Map<string,readonly BodyToken[]>>();
 /** Token boundaries protect URLs from shortcode parsing. Never mutates the source. */
 export function bodyTokens(event:{content:string;tags:unknown},text=event.content):readonly BodyToken[]{
   const cached=parsed.get(event)?.get(text);if(cached)return cached;
   const tokens:BodyToken[]=[],emojis=emojiTags(event.tags);let end=0,emojiCount=0,profileCount=0;
   const add=(value:string)=>{if(!value)return;const last=tokens.at(-1);if(last?.type==='text')last.text+=value;else tokens.push({type:'text',text:value});};
-  const pattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|:[A-Za-z0-9_-]{1,100}:/gi;
-  for(const match of text.matchAll(pattern)){
+  for(const match of text.matchAll(bodyPattern)){
     if(tokens.length>=MAX_BODY_TOKENS-3)break;
     add(text.slice(end,match.index));const raw=match[0];end=match.index+raw.length;
     if(/^nostr:/i.test(raw)){
-      const reference=profileCount<MAX_BODY_PROFILES?decodeProfile(raw):undefined;
+      const reference=profileCount<MAX_BODY_PROFILES?eventProfile(event,raw):undefined;
       if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
     }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
       const clean=trimUrlEnd(raw),url=shortenedUrl(clean);

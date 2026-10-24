@@ -10,7 +10,7 @@
 .reply-badge:hover { background: #e3eeff; }
 .reply-badge:active { background: #d9e6ff; box-shadow: none; }
 .post-top { flex-wrap: wrap; }
-.post-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.post-badges { min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .quote-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #dc2626; background: #fef2f2; box-shadow: 2px 2px 4px -1px #0003; }
 .quote-badge:hover { background: #fee2e2; }
 .quote-badge:active { box-shadow: none; }
@@ -25,3 +25,5 @@
 .repost-badge:disabled { cursor: default; opacity: .65; }
 
 .reply-badge, .quote-badge, .repost-badge { -webkit-text-fill-color: currentColor; }
+
+.mention-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #059669; background: #ecfdf5; box-shadow: 2px 2px 4px -1px #0003; cursor: default; -webkit-text-fill-color: currentColor; }

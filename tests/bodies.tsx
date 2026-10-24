@@ -47,7 +47,7 @@ async function setup(){
       article.querySelectorAll('.post-profile')[2]?.scrollIntoView({block:'center'});
       await wait(()=>article.textContent?.includes('@<img src=x onerror=alert(1)>'));
       check(!article.querySelector('a, .post-body button:not(.post-body__toggle)'),'body must not have links/buttons');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
-      check(article.textContent?.includes(shortNpub(key(3))),'failure must show short npub');
+      check(article.textContent?.includes(shortNpub(key(3))),'failure must show short npub');check(article.querySelector('.mention-badge')?.textContent==='💬 Mention','Mention survives failed profile');
       check(article.textContent?.includes('🖼️ aaa.com/...jpg')&&article.textContent?.includes('🎥 bbb.net/...mp4')&&article.textContent?.includes('🔗 example.org/...12345'),'URL classes');
       check(!article.textContent?.includes('secret=1')&&article.textContent?.includes('先頭  <b>HTMLではない</b>\n'),'text and newlines');
       check(counts.get(key(1))===1,'same pubkey dedup');
