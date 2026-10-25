@@ -1,3 +1,4 @@
+import {eventPublisher} from './publish';
 import {subscribeReactions} from './reactions';
 import {ProfileRepository} from '../profile/repository';
 import {profileInfoQuery} from '../profile/query';
@@ -16,7 +17,7 @@ import { eventLookup } from './lookup';
 import { TimelineStore } from '../timeline/store';
 
 export function createTimelineClient(store: TimelineStore, options: {
-  diagnostic?:Diagnostic; relays?: readonly string[]; websocketCtor?: RxNostrConfig['websocketCtor'];
+  publishTimeoutMs?:number;diagnostic?:Diagnostic; relays?: readonly string[]; websocketCtor?: RxNostrConfig['websocketCtor'];
 } = {}) {
   const rx = createRxNostr({
     websocketCtor: options.websocketCtor,
@@ -83,5 +84,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead){startTimeline();if(reactionOwner)startReactions();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {setReactionAccount, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {publish:eventPublisher(rx,options.publishTimeoutMs??8000), setReactionAccount, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
 }

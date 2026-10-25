@@ -17,6 +17,7 @@ test('header exposes settings and authentication only; timeline has no account n
 test('settings home shows account and whole-row menu; guest menus disabled',()=>{
   const html=render('home');assert.match(html,/現在のアカウント/);assert.match(html,/npub1/);assert.match(html,/aria-label="設定メニュー"/);assert.match(html,/タイムラインへ戻る/);
   const guest=render('home',false);assert.match(guest,/ログインすると/);assert.equal((guest.match(/disabled=""/g)??[]).length,2);assert.doesNotMatch(guest,/npub1/);
+  assert.match(html,/>リレー設定<\/span>/);assert.match(html,/<section hidden="" class="account-panel" aria-label="リレー設定">/);
   assert.match(render('settings'),/<section class="account-panel" aria-label="リレー設定">/);
   assert.match(render('follows'),/<section class="account-panel" aria-label="フォローリスト">/);
 });
@@ -34,4 +35,11 @@ test('large relay editor paginates without truncation and keeps diagnostic detai
   const html=renderToStaticMarkup(createElement(AccountArea,{controller:controller(snapshot),panel:'settings',openPanel:()=>{},close:()=>{},connections:[],reports:[{url:'wss://r0.example/',totalAuthors:10,parts:1,sent:0,confirmed:0,failedAuthors:10,waitingAuthors:0,error:'rate-limited: retained diagnostic'}]}));
   assert.match(html,/使用中の接続先（40件）/);assert.match(html,/次のリレー/);assert.match(html,/rate-limited: retained diagnostic/);assert.doesNotMatch(html,/最大8件|8件以下/);
   assert.equal((html.match(/type="url"/g)??[]).length,20);
+});
+
+test('image preferences stay on home while relay editor has its own return navigation',()=>{
+ const composer={getSnapshot:()=>({images:{server:'https://cdn.nostrcheck.me',quality:2},owner:key}),subscribe:()=>()=>{}} as unknown as import('../src/compose/controller').ComposerController;
+ const home=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'home',openPanel:()=>{},close:()=>{},connections:[]}));
+ assert.match(home,/aria-label="画像アップロード先"/);assert.match(home,/aria-label="画像縮小"/);assert.equal((home.match(/<option /g)??[]).length,3);
+ const relay=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'settings',openPanel:()=>{},close:()=>{},connections:[]}));assert.doesNotMatch(relay,/aria-label="画像縮小"/);assert.match(relay,/← 設定へ戻る/);assert.match(relay,/設定を保存して適用/);
 });

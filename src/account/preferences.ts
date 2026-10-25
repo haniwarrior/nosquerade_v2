@@ -1,3 +1,4 @@
+import {imageSettings,type ImageSettings} from '../upload/settings';
 import {validateSettings,type RelaySetting} from './relays';
 export interface PreferencesStorage {getItem(key:string):string|null;setItem(key:string,value:string):void;removeItem(key:string):void}
 export const SESSION_KEY='nosquerade:session';
@@ -5,6 +6,8 @@ export const RELAY_PREFIX='nosquerade:relays:';
 export const validKey=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 export class Preferences {
   constructor(private storage:PreferencesStorage){}
+  images(pubkey:string):ImageSettings {try{return imageSettings(JSON.parse(this.storage.getItem('nosquerade:images:'+pubkey)??'null'));}catch{return imageSettings(null);}}
+  saveImages(pubkey:string,value:ImageSettings){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:images:'+pubkey,JSON.stringify(imageSettings(value)));}
   session():string|undefined {try{const v=JSON.parse(this.storage.getItem(SESSION_KEY)??'null');return v?.continueLogin===true&&validKey(v.pubkey)?v.pubkey:undefined;}catch{return;}}
   saveSession(pubkey:string){this.storage.setItem(SESSION_KEY,JSON.stringify({pubkey,continueLogin:true}));}
   clearSession(){this.storage.removeItem(SESSION_KEY);}

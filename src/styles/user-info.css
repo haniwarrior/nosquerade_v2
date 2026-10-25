@@ -1,7 +1,7 @@
 .user-info { position: fixed; inset: 0; margin: auto; padding: 0; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); width: min(420px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: 80vh; max-height: min(80dvh, calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)))); background: var(--color-card); color: var(--color-text); box-shadow: 0 8px 28px #0003; overflow: hidden; }
 .user-info[open] { display: flex; flex-direction: column; }
 .user-info::backdrop { background: #0008; }
-.user-info__header { display: flex; justify-content: flex-end; padding: 8px 8px 0; flex: 0 0 auto; }
+.user-info__header { display: grid; grid-template-columns: 28px minmax(0,1fr) 28px; align-items: center; gap: 8px; padding: 8px; flex: 0 0 auto; }
 .user-info__close { width: 28px; height: 28px; border: 0; border-radius: 999px; background: #0000000d; color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 18px; line-height: 1; }
 .user-info__list { list-style: none; margin: 0; padding: 8px 16px 16px; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .user-info__row { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 0; }
@@ -19,5 +19,5 @@
 button.post-action--right:not(:disabled) { cursor: pointer; }
 button.post-action--right:not(:disabled):hover { background: #fafafa; }
 
-/* Only a pointer-restored user-info trigger: keep focus, suppress Safari's inherited ring. */
-.mention-badge[data-user-focus="pointer"]:focus, .post-action--right[data-user-focus="pointer"]:focus { outline: none; }
+.user-info__header::before { content: ''; }
+.user-info__header h2 { margin: 0; min-width: 0; text-align: center; font-size: 14px; font-weight: 400; }

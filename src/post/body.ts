@@ -54,6 +54,15 @@ function emojiTags(tags:unknown):Map<string,string>{
   }
   return new Map([...candidates].filter(([,urls])=>urls.size===1).map(([code,urls])=>[code,[...urls][0]]));
 }
+/** Only exact URL/MIME pairs declared by the event; never infer from a host or hash alone. */
+function imageMetadata(tags:unknown):Set<string>{
+ const candidates=new Map<string,Set<string>>();if(!Array.isArray(tags))return new Set();
+ for(const tag of tags){if(!Array.isArray(tag)||tag[0]!=='imeta'||!tag.every(v=>typeof v==='string'))continue;
+  const urls=tag.slice(1).filter((s:string)=>s.startsWith('url ')).map((s:string)=>s.slice(4));const types=tag.slice(1).filter((s:string)=>s.startsWith('m ')).map((s:string)=>s.slice(2));if(urls.length!==1||types.length!==1||!shortenedUrl(urls[0]))continue;
+  const known=candidates.get(urls[0])??new Set<string>();known.add(types[0]);candidates.set(urls[0],known);
+ }
+ return new Set([...candidates].filter(([,types])=>types.size===1&&['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes([...types][0])).map(([url])=>url));
+}
 function trimUrlEnd(raw:string):string{
   const pairs:Record<string,string>={')':'(',']':'[','}':'{','）':'（','］':'［','｝':'｛'};
   const counts=new Map<string,number>();
@@ -97,7 +106,7 @@ const parsed=new WeakMap<object,Map<string,readonly BodyToken[]>>();
 /** Token boundaries protect URLs from shortcode parsing. Never mutates the source. */
 export function bodyTokens(event:{content:string;tags:unknown},text=event.content):readonly BodyToken[]{
   const cached=parsed.get(event)?.get(text);if(cached)return cached;
-  const tokens:BodyToken[]=[],emojis=emojiTags(event.tags);let end=0,emojiCount=0,profileCount=0;
+  const tokens:BodyToken[]=[],emojis=emojiTags(event.tags),imageUrls=imageMetadata(event.tags);let end=0,emojiCount=0,profileCount=0;
   const add=(value:string)=>{if(!value)return;const last=tokens.at(-1);if(last?.type==='text')last.text+=value;else tokens.push({type:'text',text:value});};
   for(const match of text.matchAll(bodyPattern)){
     if(tokens.length>=MAX_BODY_TOKENS-3)break;
@@ -107,7 +116,7 @@ export function bodyTokens(event:{content:string;tags:unknown},text=event.conten
       if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
     }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
       const clean=trimUrlEnd(raw),url=shortenedUrl(clean);
-      if(url){tokens.push({type:'url',...url});add(raw.slice(clean.length));}else add(raw);
+      if(url){if(url.category==='web'&&imageUrls.has(url.url)){url.category='image';url.text=url.text.replace(/^🔗/,'🖼️');}tokens.push({type:'url',...url});add(raw.slice(clean.length));}else add(raw);
     }else{
       const code=raw.slice(1,-1),url=emojis.get(code);
       if(url&&emojiCount<MAX_BODY_EMOJI){tokens.push({type:'emoji',shortcode:code,url});emojiCount++;}else add(raw);

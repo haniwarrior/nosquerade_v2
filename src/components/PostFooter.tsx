@@ -12,6 +12,6 @@ const actions=[
 export function PostFooter({pubkey}:{pubkey?:string}){
   const openUsers=useContext(UserInfoContext);
   return <footer className="post-card__footer"><div className="post-actions" role="group" aria-label="投稿操作">
-    {actions.map((action,index)=>index===4?<button key={action.id} type="button" className="post-action post-action--right" data-post-action={action.id} aria-label="投稿者の情報を表示" aria-haspopup="dialog" disabled={!openUsers||!validKey(pubkey)} onClick={event=>pubkey&&openUsers?.([{pubkey}],event.currentTarget,event.detail===0)}>{action.symbol}</button>:<span key={action.id} className="post-action" data-post-action={action.id} role="img" aria-label={`${action.label}（未実装）`}>{action.symbol}</span>)}
+    {actions.map((action,index)=>index===4?<button key={action.id} type="button" className="post-action post-action--right" data-post-action={action.id} aria-label="投稿者の情報を表示" aria-haspopup="dialog" disabled={!openUsers||!validKey(pubkey)} onClick={event=>pubkey&&openUsers?.([{pubkey}],event.currentTarget,event.detail===0,'author')}>{action.symbol}</button>:<span key={action.id} className="post-action" data-post-action={action.id} role="img" aria-label={`${action.label}（未実装）`}>{action.symbol}</span>)}
   </div></footer>;
 }

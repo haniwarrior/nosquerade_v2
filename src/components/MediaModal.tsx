@@ -1,3 +1,4 @@
+import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
 import {useLayoutEffect,useRef,useState} from 'react';
 import type {MediaTarget} from '../media/context';
 import '../styles/media-modal.css';
@@ -7,6 +8,7 @@ export function MediaModal({target,opener,onClose,onAcquire,onRelease}:{target:M
   const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
   useLayoutEffect(()=>{
     const element=dialog.current!,player=video.current;
+    const input=modalFocusInput(element,currentKeyboard());
     onAcquire();
     if(player&&player.getAttribute('src')!==target.url)player.src=target.url;
     const focus=opener??(document.activeElement instanceof HTMLElement?document.activeElement:null);
@@ -17,9 +19,9 @@ export function MediaModal({target,opener,onClose,onAcquire,onRelease}:{target:M
     element.showModal();surface.current?.focus({preventScroll:true});
     return ()=>{
       if(player){player.pause();player.removeAttribute('src');player.load();}
-      element.close();
+      input.dispose();element.close();
       if(ownsLock){Object.assign(document.body.style,original);window.scrollTo({top:y,behavior:'instant'});}
-      if(focus?.isConnected)focus.focus({preventScroll:true});
+      if(focus?.isConnected)focusForInput(focus,input.keyboard());
       onRelease();
     };
   },[opener,onAcquire,onRelease,target.url]);

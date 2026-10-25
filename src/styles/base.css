@@ -6,3 +6,6 @@ button:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
 
 /* Scope native iOS button text overrides to neutral controls, preserving badge colors. */
 .header-controls button, .account-panel button, .new-posts__button, .post-modal__back, .post-modal__close, .post-body__toggle { color: var(--color-text); -webkit-text-fill-color: currentColor; }
+
+/* Only programmatically focused controls marked for a pointer interaction. */
+button[data-user-focus="pointer"]:focus { outline: none; }

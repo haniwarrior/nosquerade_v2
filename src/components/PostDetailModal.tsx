@@ -1,12 +1,14 @@
+import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type {Lookup} from '../nostr/repository';
 import type { DetailController } from '../detail/controller';
 import type { TimelineStore } from '../timeline/store';
 import { PostCard } from './PostCard';
 import '../styles/post-detail.css';
-export function PostDetailModal({controller,store,getQuote,viewer,getKnownEvent}:{controller:DetailController;store:TimelineStore;getQuote?:Lookup;viewer?:string;getKnownEvent?:(id:string)=>import('../timeline/store').Note|undefined}) {
+export function PostDetailModal({controller,store,getQuote,viewer,getKnownEvent,opener}:{controller:DetailController;store:TimelineStore;opener?:HTMLElement;getQuote?:Lookup;viewer?:string;getKnownEvent?:(id:string)=>import('../timeline/store').Note|undefined}) {
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dialog=useRef<HTMLDialogElement>(null);
+  const close=useRef<HTMLButtonElement>(null);
   const content=useRef<HTMLDivElement>(null);
   const positions=useRef(new Map<string,number>());
   const remember=()=>{
@@ -17,27 +19,28 @@ export function PostDetailModal({controller,store,getQuote,viewer,getKnownEvent}
   useLayoutEffect(()=>{
     if(!state.open) return;
     const element=dialog.current!;
-    const focus=document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const input=modalFocusInput(element,currentKeyboard());
+    const focus=opener??(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const y=window.scrollY;
     const original={position:document.body.style.position,top:document.body.style.top,width:document.body.style.width,overflow:document.body.style.overflow};
     store.pause(true);
     document.body.style.position='fixed';document.body.style.top=`-${y}px`;
     document.body.style.width='100%';document.body.style.overflow='hidden';
-    element.showModal();
+    element.showModal();if(close.current)focusForInput(close.current,input.keyboard());
     return ()=>{
-      element.close();Object.assign(document.body.style,original);
-      focus?.focus({preventScroll:true});window.scrollTo({top:y,behavior:'instant'});
+      input.dispose();element.close();Object.assign(document.body.style,original);
+      if(focus?.isConnected)focusForInput(focus,input.keyboard());window.scrollTo({top:y,behavior:'instant'});
       store.setAtTop(y<=8);store.pause(false);
       // Defer any top-of-feed merge until after scroll restoration.
       store.setAtTop(y<=8);
     };
-  },[state.open,store]);
+  },[state.open,store,opener]);
   useLayoutEffect(()=>{
     if(!state.open)positions.current.clear();
     if(content.current)content.current.scrollTop=state.status==='ready'&&state.note?positions.current.get(state.note.id)??0:0;
   },[state.open,state.note?.id,state.status]);
   return <dialog ref={dialog} className="post-modal" aria-labelledby="post-modal-title"
-    onCancel={event=>{event.preventDefault();controller.close();}}
+    onCancel={event=>{event.preventDefault();event.stopPropagation();controller.close();}}
     onClick={event=>{
       if(event.target!==event.currentTarget) return;
       const rect=event.currentTarget.getBoundingClientRect();
@@ -46,7 +49,7 @@ export function PostDetailModal({controller,store,getQuote,viewer,getKnownEvent}
     <div className="post-modal__toolbar">
       <button className="post-modal__back" onClick={()=>{remember();controller.back();}} disabled={!state.canBack}>← 戻る</button>
       <h2 id="post-modal-title">{state.referenceType==='reaction'?'リアクション対象の投稿':state.referenceType==='quote'?'引用元の投稿':state.referenceType==='repost'?'リポスト元の投稿':'返信先の投稿'}</h2>
-      <button className="post-modal__close" aria-label="閉じる" autoFocus onClick={controller.close}>×</button>
+      <button className="post-modal__close" aria-label="閉じる" ref={close} onClick={controller.close}>×</button>
     </div>
     <div className="post-modal__content" aria-busy={state.status==='loading'}>
       {state.status==='loading' && <p role="status">{state.referenceType==='reaction'?'リアクション対象を読み込んでいます…':state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}

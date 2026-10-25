@@ -17,8 +17,8 @@ async function test(){
  try{
   await wait(()=>document.querySelector('.mention-badge'));
   for(const selector of ['[data-post-action="reaction"]','.mention-badge'])for(const background of [false,true]){
-   const opener=document.querySelector<HTMLButtonElement>(selector)!;opener.click();await wait(()=>document.querySelector('.user-info[open]'));
-   const dialog=document.querySelector<HTMLDialogElement>('.user-info[open]')!;
+   const opener=document.querySelector<HTMLButtonElement>(selector)!;opener.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));opener.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));await wait(()=>document.querySelector('.user-info[open]'));
+   const dialog=document.querySelector<HTMLDialogElement>('.user-info[open]')!;check(getComputedStyle(dialog.querySelector('button')!).outlineStyle==='none','initial pointer close ring suppressed');
    if(background){const rect=dialog.getBoundingClientRect();dialog.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));dialog.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:rect.left-1,clientY:rect.top-1}));}
    else{const close=dialog.querySelector<HTMLButtonElement>('.user-info__close')!;close.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));close.click();}
    await wait(()=>!document.querySelector('.user-info[open]'));check(document.activeElement===opener,'focus restored');check(getComputedStyle(opener).outlineStyle==='none','pointer ring suppressed');

@@ -1,0 +1,24 @@
+import type {RxNostr} from 'rx-nostr';
+import {Subscription} from 'rxjs';
+import type {Note} from '../timeline/store';
+import {verifiedEvent} from './validation';
+import {aborted} from './repository';
+export interface PublishResult {accepted:boolean;relays:{url:string;status:'accepted'|'rejected'|'timeout'|'unconfirmed'|'network'}[]}
+export type Publish=(event:Note,urls:readonly string[],signal:AbortSignal)=>Promise<PublishResult>;
+/** Same pool, one already verified event, finite OK wait; no AUTH signer or extra REQ. */
+export function eventPublisher(rx:RxNostr,timeoutMs=8000):Publish{
+ return async(event,urls,signal)=>{
+  if(signal.aborted)throw aborted();if(event.kind!==1||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(signal.aborted)throw aborted();
+  const targets=[...new Set(urls.map(url=>new URL(url).href))];if(!targets.length)throw Error('write有効リレーがありません。');
+  return new Promise((resolve,reject)=>{
+   const group=new Subscription(),statuses=new Map(targets.map(url=>[url,'unconfirmed' as PublishResult['relays'][number]['status']]));let done=false;
+   const finish=(failure?:unknown)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);group.unsubscribe();if(failure)reject(failure);else resolve({accepted:[...statuses.values()].includes('accepted'),relays:[...statuses].map(([url,status])=>({url,status}))});};
+   const cancel=()=>finish(aborted());const timer=setTimeout(()=>{for(const [url,state]of statuses)if(state==='unconfirmed')statuses.set(url,'timeout');finish();},timeoutMs);
+   signal.addEventListener('abort',cancel,{once:true});
+   try{group.add(rx.send(event,{on:{relays:targets},signer:{getPublicKey:async()=>event.pubkey,signEvent:async <K extends number>()=>event as Note & {kind:K}},completeOn:'all-ok'}).subscribe({
+    next:packet=>{const from=new URL(packet.from).href;if(packet.eventId!==event.id||!statuses.has(from))return;if(packet.ok){statuses.set(from,'accepted');finish();}else if(packet.done){statuses.set(from,'rejected');if([...statuses.values()].every(v=>v==='rejected'))finish();}},
+    complete:()=>finish(),error:()=>{for(const [url,state]of statuses)if(state==='unconfirmed')statuses.set(url,'network');finish();},
+   }));}catch(error){finish(error);}
+  });
+ };
+}

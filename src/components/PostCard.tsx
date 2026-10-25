@@ -14,7 +14,7 @@ import {ReactionBody} from './ReactionBody';
 import {reactionReference,type KnownEvent} from '../post/reaction';
 import {QuotePreview} from './QuotePreview';
 export const PostCard = memo(function PostCard({ note, onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
-  note: Note;onReaction?:(reference:EventReference,origin:string)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:EventReference,origin:string)=>void;onReply?: (reference: EventReference, origin:string)=>void; displayState?:PostDisplayState;
+  note: Note;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
 }) {
   const openUsers=useContext(UserInfoContext);
   const date = new Date(note.created_at * 1000);
@@ -33,9 +33,9 @@ export const PostCard = memo(function PostCard({ note, onReply, onQuote, onRepos
   return <article className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id}>
     <div className="post-top" data-state={state.header}>
       <time dateTime={date.toISOString()} title={date.toISOString()}>{localTime(note.created_at)}</time>
-      <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={()=>reaction&&onReaction?.(reaction,note.id)}>❤︎ Reaction</button>}{note.kind===6&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={()=>repost&&onRepost?.(repost,note.id)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"
-        onClick={()=>onReply(presentation.reply!,note.id)}>↩︎ Reply</button>}
-      {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={()=>onQuote(quote.target!,note.id)}>“ ” Quote</button>}{presentation.mention&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentionReferences(note),event.currentTarget,event.detail===0)}>💬 Mention</button>}</span>
+      <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>❤︎ Reaction</button>}{note.kind===6&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"
+        onClick={event=>onReply(presentation.reply!,note.id,event.currentTarget)}>↩︎ Reply</button>}
+      {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{presentation.mention&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentionReferences(note),event.currentTarget,event.detail===0,'mention')}>💬 Mention</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}>{body}</div>:body}
     {note.kind!==7&&<PostFooter pubkey={note.pubkey}/>}
