@@ -46,7 +46,7 @@ async function setup(){
       released=true;unblock?.();await wait(()=>article.textContent?.includes('@alice'));
       article.querySelectorAll('.post-profile')[2]?.scrollIntoView({block:'center'});
       await wait(()=>article.textContent?.includes('@<img src=x onerror=alert(1)>'));
-      check(article.querySelectorAll('a.post-url').length===2&&!article.querySelector('.post-body button:not(.post-body__toggle)'),'only web URLs link');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
+      check(article.querySelectorAll('a.post-url').length===2&&article.querySelectorAll('button.post-url--media').length===2,'only web URLs link');check(!article.querySelector('b,script,img[src="x"]'),'HTML must be plain text');
       check(article.textContent?.includes(shortNpub(key(3))),'failure must show short npub');check(article.querySelector('.mention-badge')?.textContent==='💬 Mention','Mention survives failed profile');
       check(article.textContent?.includes('🖼️ aaa.com/...jpg')&&article.textContent?.includes('🎥 bbb.net/...mp4')&&article.textContent?.includes('🔗 example.org/...12345'),'URL classes');
       const links=[...article.querySelectorAll<HTMLAnchorElement>('a.post-url')];for(const link of links){check(link.target==='_blank'&&link.rel==='noopener noreferrer','safe link attributes');check(link.textContent?.startsWith('🔗 '),'only web anchors');}

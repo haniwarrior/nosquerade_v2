@@ -3,6 +3,7 @@ import type {Note} from '../timeline/store';
 import {bodyTokens,type BodyToken,type ProfileReference} from '../post/body';
 import {bodyPieces,foldBudget,lineCut,type BodyCut,type BodyPiece} from '../post/fold';
 import type {ProfileLookup} from '../profile/query';
+import {MediaContext} from '../media/context';
 import {useVisible} from './visibility';
 import {observeBodyWidth,observeViewport,viewportHeight} from './bodyObservers';
 export const ProfileContext=createContext<ProfileLookup|undefined>(undefined);
@@ -21,6 +22,7 @@ function CustomEmoji({token,enabled,measuring,state,changed}:{token:Extract<Body
 interface FoldLayout {head:BodyCut;tail:BodyCut;max:number;headHeight:number;tailHeight:number}
 /** One live token tree; measurement replaces it briefly, never keeps a hidden full copy. */
 export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean}){
+  const openMedia=useContext(MediaContext);
   const lookup=useContext(ProfileContext),pending=useRef(new Map<string,AbortController>());
   const tokens=bodyTokens(note,content),root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);
   const [names,setNames]=useState<Record<string,{name?:string}>>({}),[images,setImages]=useState<Record<string,ImageState>>({});
@@ -54,7 +56,7 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
     lastHeight.current=root.current?.getBoundingClientRect().height??0;
   });
   const measuringNow=truncate&&!expanded&&measuring,folded=!!layout&&!expanded&&truncate;
-  const render=(pieces:BodyPiece[])=>pieces.map(({token,index,text})=><span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>);
+  const render=(pieces:BodyPiece[])=>pieces.map(({token,index,text})=><span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>);
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
   const style=measuringNow?{height:lastHeight.current,position:'relative'} as CSSProperties:undefined;
   return <div ref={root} className="post-body" data-body-mode={measuringNow?'measuring':folded?'collapsed':expanded&&truncate?'expanded':'full'} style={style}>

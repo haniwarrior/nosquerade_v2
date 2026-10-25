@@ -13,3 +13,7 @@
 a.post-url { color: inherit; text-decoration: underline; text-decoration-color: #8888; text-underline-offset: .15em; }
 a.post-url:hover { text-decoration-color: currentColor; }
 a.post-url:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; border-radius: 2px; }
+
+button.post-url--media { padding: 0; border: 0; border-radius: 0; background: transparent; font: inherit; line-height: inherit; color: inherit; -webkit-text-fill-color: currentColor; text-align: start; text-decoration: underline; text-decoration-color: #8888; text-underline-offset: .15em; }
+button.post-url--media:hover { text-decoration-color: currentColor; }
+button.post-url--media:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
