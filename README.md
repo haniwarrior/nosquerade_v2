@@ -17,7 +17,7 @@ npm run build
 npm test
 ```
 
-Node.js 24.3.0で検証。依存バージョンはpackage-lock.jsonに固定。rx-nostr 3.7.8 / @rx-nostr/crypto 3.1.6を使用。
+Node.js 24.22.1を使用。`nvm use` で切り替えてください。依存バージョンはpackage-lock.jsonに固定。rx-nostr 3.7.8 / @rx-nostr/crypto 3.1.6を使用。
 
 ## 通信と保持
 
