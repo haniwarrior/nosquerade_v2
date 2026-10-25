@@ -1,5 +1,7 @@
 # 第1段階 実装・検証記録
 
+現在の初回履歴はkind1/6/7合算の最新100件です。以下の当時の件数記録とは区別し、取得予算・遅延・新着の現行仕様は [focus-history-video.md](focus-history-video.md) を参照してください。
+
 実施日：2026-10-21（日本時間）。アプリ名はnosquerade。実装先は `/Users/haniwar/nosquerade_v2/`。
 
 ## 実装前の調査

@@ -41,7 +41,7 @@ export class TimelineStore {
     })});
   };
   findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id);
-  constructor(private startedAt: number, urls: readonly string[]) {
+  constructor(private readonly startedAt: number, urls: readonly string[]) {
     this.snapshot = { reactionReports:[], timelineReports:[], revision: 0, notes: [], pendingCount: 0, pendingOverflow: false,
       relays: urls.map(url => ({ url, state: 'initialized', closed: false })) };
   }
@@ -59,7 +59,6 @@ export class TimelineStore {
     if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
   };
   reset = (keepReactions=false) => {
-    this.startedAt=Math.floor(Date.now()/1000);
     this.pending=keepReactions?this.pending.filter(n=>n.kind===7):[];this.seen.clear();
     const notes=keepReactions?this.snapshot.notes.filter(n=>n.kind===7):[];
     for(const n of [...notes,...this.pending])this.seen.add(n.id);
@@ -78,6 +77,11 @@ export class TimelineStore {
     this.atTop = value;
     if (value && !this.paused && this.pending.length > 0) this.revealPending();
   };
+  /** History stays capped across all kinds, independently of EOSE and arrival order. */
+  private select(notes:Note[],count:number){
+    const history=notes.filter(n=>n.created_at<=this.startedAt).sort(compare).slice(0,HISTORY_LIMIT);
+    return bounded([...history,...notes.filter(n=>n.created_at>this.startedAt)],count);
+  }
   receive = (event: Note) => {
     if ((event.kind !== 1 && event.kind !== 6 && event.kind!==7) || this.seen.has(event.id) ||
         this.snapshot.notes.some(n => n.id === event.id) || this.pending.some(n => n.id === event.id)) return;
@@ -86,25 +90,20 @@ export class TimelineStore {
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
     if (!this.atTop || this.paused) {
-      const combined = [...this.pending, event];
+      const history=new Set([...this.snapshot.notes,...this.pending,event].filter(n=>n.created_at<=this.startedAt).sort(compare).slice(0,HISTORY_LIMIT).map(n=>n.id));
+      const combined = [...this.pending, event].filter(n=>n.created_at>this.startedAt||history.has(n.id));
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,
         pendingOverflow: this.snapshot.pendingOverflow || this.pending.length < combined.length });
       if(event.kind===1)this.revalidateReactions();
       return;
     }
-    // Keep newest 50 initial events per stream across relays. Both streams
-    // still share the original total 200-event / LIST_BYTES retention budget.
-    const reaction=event.kind===7;
-    const channel=this.snapshot.notes.filter(n=>(n.kind===7)===reaction),other=this.snapshot.notes.filter(n=>(n.kind===7)!==reaction);
-    const limit=event.created_at<this.startedAt?Math.max(HISTORY_LIMIT,channel.length):VISIBLE_LIMIT;
-    const selected=[...channel,event].sort(compare).slice(0,limit);
-    this.publish({notes:bounded([...other,...selected],VISIBLE_LIMIT)});
+    this.publish({notes:this.select([...this.snapshot.notes,event],VISIBLE_LIMIT)});
     if(event.kind===1)this.revalidateReactions();
   };
   revealPending = () => {
     this.atTop = true;
-    const notes = bounded([...this.snapshot.notes, ...this.pending], VISIBLE_LIMIT);
+    const notes = this.select([...this.snapshot.notes, ...this.pending], VISIBLE_LIMIT);
     this.pending = [];
     this.publish({ notes, pendingCount: 0, pendingOverflow: false });
   };

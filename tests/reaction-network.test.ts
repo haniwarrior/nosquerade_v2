@@ -38,7 +38,7 @@ test('recipient REQ shares socket with author feed, verified outsiders merge/ded
     await settle();assert.equal(r.requests.length,0);
     client.setTimeline(self,[author]);client.setReactionAccount(self);await wait(()=>r.requests.length===2);
     const feed=r.requests.find(q=>q.filter.kinds[0]===1)!,reaction=r.requests.find(q=>q.filter.kinds[0]===7)!;
-    assert.deepEqual(feed.filter,{kinds:[1,6],authors:[author],limit:50});assert.deepEqual(reaction.filter,{kinds:[7],'#p':[self],limit:50});assert.equal(r.stats().connections,1);assert.equal(r.stats().infoRequests,1);assert.equal(r.stats().peak,2);
+    assert.deepEqual(feed.filter,{kinds:[1,6],authors:[author],limit:100});assert.deepEqual(reaction.filter,{kinds:[7],'#p':[self],limit:100});assert.equal(r.stats().connections,1);assert.equal(r.stats().infoRequests,1);assert.equal(r.stats().peak,2);
     send(feed,post);send(reaction,react);send(reaction,react);await wait(()=>store.getSnapshot().notes.length===2);assert.deepEqual(store.getSnapshot().notes.map(n=>n.kind),[7,1]);assert.notEqual(react.pubkey,author);
     const badTags=[['e',target.id],['p',self],['p',other]];
     for(const tags of [badTags,[['e',target.id],['p',self],['k','6']],[['e','bad'],['p',self]]])send(reaction,await outsider.signEvent({kind:7,created_at:now()+2,content:'+',tags}));
@@ -97,6 +97,22 @@ test('large follow plans keep every author and original history budget when Reac
   const self=await viewer.getPublicKey(),authors=Array.from({length:1000},(_,i)=>(i+1).toString(16).padStart(64,'0'));
   try{
     client.setTimeline(self,authors);client.setReactionAccount(self);await wait(()=>store.getSnapshot().reactionReports[0]?.status==='skipped'&&r.requests.length===5);
-    assert.deepEqual(r.requests.flatMap(q=>q.filter.authors).sort(),authors);assert.equal(r.requests.reduce((sum,q)=>sum+q.filter.limit,0),50);assert.equal(r.stats().connections,1);assert.equal(r.stats().peak,5);
+    assert.deepEqual(r.requests.flatMap(q=>q.filter.authors).sort(),authors);assert.equal(r.requests.reduce((sum,q)=>sum+q.filter.limit,0),100);assert.equal(r.stats().connections,1);assert.equal(r.stats().peak,5);
   }finally{client();await r.close();}
+});
+
+test('real sockets: two bounded 100-candidate streams merge into newest 100 even after EOSE; live and pending stay distinct',async()=>{
+ const r=await relay({max_subscriptions:5}),boot=now(),store=new TimelineStore(boot,[r.url]),client=createTimelineClient(store,{relays:[r.url],websocketCtor:WebSocket});
+ const self=await viewer.getPublicKey(),author=await follow.getPublicKey(),target='e'.repeat(64);
+ const posts=await Promise.all(Array.from({length:100},(_,i)=>follow.signEvent({kind:i%2?1:6,created_at:boot-200+i,content:'history '+i,tags:[]})));
+ const reactions=await Promise.all(Array.from({length:100},(_,i)=>outsider.signEvent({kind:7,created_at:i<90?boot-2000+i:boot-100+i,content:'+',tags:[['e',target],['p',self],['k','1']]})));
+ try{
+  client.setTimeline(self,[author]);client.setReactionAccount(self);await wait(()=>r.requests.length===2);const feed=r.requests.find(q=>q.filter.kinds[0]===1)!,rx=r.requests.find(q=>q.filter.kinds[0]===7)!;
+  assert.equal(feed.filter.limit,100);assert.equal(rx.filter.limit,100);for(const post of posts)send(feed,post);await wait(()=>store.getSnapshot().notes.length===100);
+  for(const reaction of reactions){send(rx,reaction);send(rx,reaction);}await wait(()=>store.getSnapshot().notes.filter(e=>e.kind===7).length===10);
+  const expected=[...posts,...reactions].sort((a,b)=>b.created_at-a.created_at||a.id.localeCompare(b.id)).slice(0,100);assert.deepEqual(store.getSnapshot().notes.map(e=>e.id),expected.map(e=>e.id));
+  const live=await follow.signEvent({kind:1,created_at:boot+1,content:'live',tags:[]});send(feed,live);await wait(()=>store.getSnapshot().notes.length===101);store.setAtTop(false);const frozen=store.getSnapshot().notes;
+  const delayed=await outsider.signEvent({kind:7,created_at:boot-1,content:'-',tags:[['e',target],['p',self],['k','1']]});send(rx,delayed);await wait(()=>store.getSnapshot().pendingCount===1);assert.equal(store.getSnapshot().notes,frozen);store.revealPending();assert.equal(store.getSnapshot().notes.length,101);assert.equal(store.getSnapshot().notes.filter(e=>e.created_at<boot).length,100);
+  assert.equal(r.requests.length,2);assert.equal(r.stats().connections,1);assert.equal(r.stats().peak,2);assert.ok(!r.outgoing.includes('EVENT')&&!r.outgoing.includes('AUTH'));
+ }finally{client();await r.close();}
 });

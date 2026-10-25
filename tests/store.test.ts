@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { TimelineStore, type Note } from '../src/timeline/store';
 import { LIST_BYTES } from '../src/nostr/config';
 const note = (n: number, created_at = n): Note => ({id: n.toString(16).padStart(64,'0'), kind:1, pubkey:'a'.repeat(64), created_at, content:`投稿${n}`, tags:[['p','b'.repeat(64)]], sig:'c'.repeat(128)});
-test('three relay histories merge into newest 50; stable descending order and full fields', () => {
+test('three relay histories merge into newest 100; stable descending order and full fields', () => {
   const store = new TimelineStore(1000, []);
   for (let i=150;i>=1;i--) store.receive(note(i));
   const notes = store.getSnapshot().notes;
-  assert.equal(notes.length,50); assert.equal(notes[0].created_at,150); assert.equal(notes[49].created_at,101);
+  assert.equal(notes.length,100); assert.equal(notes[0].created_at,150); assert.equal(notes[99].created_at,51);
   assert.deepEqual(notes[0].tags,[['p','b'.repeat(64)]]);
 });
 test('duplicates, wrong kinds and reconnect replay do not grow the list', () => {

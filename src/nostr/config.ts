@@ -4,7 +4,7 @@ export const DEFAULT_RELAYS = [
   'wss://nos.lol',
   'wss://relay.nostr.wirednet.jp',
 ] as const;
-export const HISTORY_LIMIT = 50;
+export const HISTORY_LIMIT = 100;
 export const VISIBLE_LIMIT = 200;
 export const PENDING_LIMIT = 200;
 export const SEEN_LIMIT = 2000;

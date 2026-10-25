@@ -1,5 +1,7 @@
 # 第2段階：リプライ表示機能
 
+現在の初回履歴はkind1/6/7合算の最新100件です。以下の当時の件数記録とは区別し、取得予算・遅延・新着の現行仕様は [focus-history-video.md](focus-history-video.md) を参照してください。
+
 実施日：2026-10-22（日本時間）。開発先 `/Users/haniwar/nosquerade_v2/`。
 
 ## 調査と実装方針

@@ -4,7 +4,7 @@
 
 ## 取得・保持・判定
 
-`src/nostr/timelineSubscription.ts`の既存forward REQを`kinds:[1,6]`に変更。著者集合の確認も両kindへ適用。`timelinePlan.ts`のバイト計算を同じフィルターへ更新した。接続数、分割上限32、リレーのNIP-11制約、分割合計履歴50件を維持。Repost専用の常時購読は作らない。
+`src/nostr/timelineSubscription.ts`の既存forward REQを`kinds:[1,6]`に変更。著者集合の確認も両kindへ適用。`timelinePlan.ts`のバイト計算を同じフィルターへ更新した。接続数、分割上限32、リレーのNIP-11制約、分割合計履歴100件を維持。Repost専用の常時購読は作らない。
 
 `src/timeline/store.ts`はkind:1/6を同じ配列・保留・件数/バイト上限・重複排除で扱う。RepostのID・created_atで時系列へ配置。元投稿はフォロー対象外の著者でも参照として閲覧可能だが、通常のタイムラインへ挿入しない。
 
@@ -39,7 +39,7 @@
 ## 検証
 
 - `npm test`：全63テスト成功（既存57＋追加6）。NIP-18参照の一意性、悪いID/JSON/kind/署名/ハッシュ/日時/サイズ/期限、キャッシュ共有、中止、時系列・重複・保留、非ボタン描画を確認。
-- ローカルHTTP/WebSocket＋実rx-nostr＋署名イベントで、REQ `[1,6]`/authors/limit50、接続1本、埋め込み時追加REQなし、署名不正埋め込みのID検索へのフォールバック、同ID共有、CLOSE後にタイムライン1購読だけ残ることを確認。非フォローRepostと不正外側イベントは除外。リアルタイムRepostの保留とlogout解放も確認。
+- ローカルHTTP/WebSocket＋実rx-nostr＋署名イベントで、REQ `[1,6]`/authors/limit100、接続1本、埋め込み時追加REQなし、署名不正埋め込みのID検索へのフォールバック、同ID共有、CLOSE後にタイムライン1購読だけ残ることを確認。非フォローRepostと不正外側イベントは除外。リアルタイムRepostの保留とlogout解放も確認。
 - 既存の多人数分割、リレー制約・切替、キャッシュ上限・ヒント・バックグラウンド取得制限、Quote/Primal/Reply、アカウント状態、スクロール保留のテストを維持。
 - SafariのPCと320×740で`/tests/reposts.html`のUI自動検証成功。Repost/Quoteの内側クリックで開かない、本文選択、バッジから元投稿、Reply→戻る、Quote本文整形・1段表示、短文高さ、失敗表示、長文、スクロール復元を検証した。
 - `npm run build`、`git diff --check`：成功。
@@ -53,3 +53,5 @@ kind:16、リポスト送信・取消、プロフィール、多段埋め込み�
 commit・pushは行っていない。
 
 仕様：[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)。rx-nostrのNIP-40判定とcrypto検証はインストール済みパッケージの現行ソースを確認した。
+
+初回履歴は現在、kind1/6/7を合算して最新100件。フォロー分割合計の候補予算100件と表示上限を分離する。詳細は [focus-history-video.md](focus-history-video.md)。

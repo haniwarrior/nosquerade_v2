@@ -2,6 +2,8 @@
 
 調査・実装日：2026-10-23。旧版・Wayne's Noteは変更していない。commit・pushなし。
 
+現在の履歴候補予算は分割合計100件（Reaction候補は別途最大100件）、最終保持はkind横断の最新100件です。[最新仕様](focus-history-video.md)。以下の計測表の50件・REQバイト数は2026-10-23当時の測定記録です。
+
 ## 1. 調査と変更範囲
 
 従来の人数上限は`src/nostr/config.ts`のMAX_TIMELINE_AUTHORS、`src/timeline/follow.ts`のlimit状態、`src/nostr/client.ts`のvalues.length検査にあった。すべて撤去した。201人・数千人でも全公開鍵を正規化・重複排除・整列し、購読計画へ渡す。自分自身の自動追加・全投稿へのフォールバックはない。

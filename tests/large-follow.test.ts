@@ -28,8 +28,8 @@ test('byte-based plans cover all 200/201/500/1000/5000 authors, minimize parts a
   for(const size of [200,201,500,1000,5000])for(const bytes of [16*1024,64*1024,512*1024]){
     const authors=keys(size),plan=planTimeline(authors,{max_message_length:bytes,max_subscriptions:300});
     assert.equal(plan.error,undefined);assert.deepEqual(plan.parts.flatMap(p=>p.authors),authors);
-    assert.ok(plan.parts.every(p=>reqBytes('f000:0',p)<=bytes));assert.equal(plan.parts.reduce((n,p)=>n+p.limit,0),50);
-    if(plan.parts.length>1){const both={authors:[...plan.parts[0].authors,plan.parts[1].authors[0]],limit:50};assert.ok(reqBytes('f'.repeat(24)+':0',both)>bytes);}
+    assert.ok(plan.parts.every(p=>reqBytes('f000:0',p)<=bytes));assert.equal(plan.parts.reduce((n,p)=>n+p.limit,0),100);
+    if(plan.parts.length>1){const both={authors:[...plan.parts[0].authors,plan.parts[1].authors[0]],limit:100};assert.ok(reqBytes('f'.repeat(24)+':0',both)>bytes);}
   }
   assert.equal(planTimeline(keys(5000),{max_message_length:512*1024}).parts.length,1);
   const reduced=planTimeline(keys(500),{max_message_length:16384,max_subscriptions:4});assert.equal(reduced.parts.length,0);assert.match(reduced.error!,/全500人.*3購読/);
@@ -46,13 +46,13 @@ test('actual WebSocket REQs cover thousands with one socket, bounded bytes/histo
       await wait(()=>r.requests.length===before+plan.parts.length);
       const batch=r.requests.slice(before),filters=batch.map(v=>v.message[2]);
       assert.deepEqual(filters.flatMap(f=>f.authors).sort(),authors);
-      assert.ok(batch.every(v=>Buffer.byteLength(JSON.stringify(v.message))<=16384));assert.equal(filters.reduce((n,f)=>n+f.limit,0),50);
+      assert.ok(batch.every(v=>Buffer.byteLength(JSON.stringify(v.message))<=16384));assert.equal(filters.reduce((n,f)=>n+f.limit,0),100);
       await wait(()=>store.getSnapshot().timelineReports[0]?.confirmed===plan.parts.length);
       const target=batch.find(v=>v.message[2].authors.includes(key))!;
       for(let n=0;n<2;n++)target.ws.send(JSON.stringify(['EVENT',target.message[1],note]));
       await wait(()=>store.getSnapshot().notes.length===1);
       client.setTimeline(owner,[...authors].reverse());await new Promise(r=>setTimeout(r,20));assert.equal(r.requests.length,before+plan.parts.length);
-      t.diagnostic(JSON.stringify({authors:size,parts:batch.length,maxBytes:Math.max(...batch.map(v=>Buffer.byteLength(JSON.stringify(v.message)))),history:50}));
+      t.diagnostic(JSON.stringify({authors:size,parts:batch.length,maxBytes:Math.max(...batch.map(v=>Buffer.byteLength(JSON.stringify(v.message)))),history:100}));
       client.setTimeline(undefined,[]);await wait(()=>[...r.active.values()].every(ids=>ids.size===0));assert.equal(store.getSnapshot().notes.length,0);
     }
     assert.equal(r.stats().connections,1);assert.ok(r.stats().peak<=32);assert.equal(r.stats().closes,r.requests.length);

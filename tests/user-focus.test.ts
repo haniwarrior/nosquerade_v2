@@ -16,3 +16,14 @@ test('modal input follows the last pointer/keyboard interaction and releases its
  input.dispose();dialog.dispatchEvent(new Event('pointerdown'));assert.equal(input.keyboard(),true);
  const next=userFocusInput(dialog,true);assert.equal(next.keyboard(),true);next.dispose();
 });
+
+test('app-wide pointer/touch and navigation modality share only two ref-counted listeners and clean up',async()=>{
+ const {trackModalInput,currentKeyboard}=await import('../src/detail/focus');const previous=globalThis.document;
+ const root={dataset:{} as Record<string,string>},doc=Object.assign(new EventTarget(),{documentElement:root});globalThis.document=doc as unknown as Document;
+ try{
+  const first=trackModalInput(),second=trackModalInput();doc.dispatchEvent(new Event('pointerdown'));assert.equal(root.dataset.inputModality,'pointer');assert.equal(currentKeyboard(),false);
+  doc.dispatchEvent(key('a'));assert.equal(root.dataset.inputModality,'pointer','typing does not add rings after pointer focus');doc.dispatchEvent(key('Tab'));assert.equal(root.dataset.inputModality,'keyboard');
+  first();doc.dispatchEvent(new Event('pointerdown'));assert.equal(root.dataset.inputModality,'pointer');doc.dispatchEvent(key('Escape'));assert.equal(root.dataset.inputModality,'keyboard');
+  second();assert.equal(root.dataset.inputModality,undefined);doc.dispatchEvent(new Event('pointerdown'));assert.equal(root.dataset.inputModality,undefined);
+ }finally{globalThis.document=previous;}
+});

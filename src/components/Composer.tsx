@@ -1,3 +1,4 @@
+import {MEDIA_ACCEPT} from '../upload/media';
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore,type RefObject} from 'react';
 import type {ComposerController,ComposerState} from '../compose/controller';
 import {observeComposer} from '../compose/floating';
@@ -7,8 +8,8 @@ export function ComposerForm({controller,state}:{controller:ComposerController;s
  const picker=useRef<HTMLInputElement>(null),pickerOwner=useRef<string|undefined>(undefined);const locked=state.busy||!!state.uploading||!state.owner;
  return <form className="composer" aria-label="新規投稿" aria-busy={state.busy||!!state.uploading} onSubmit={event=>{event.preventDefault();void controller.send();}}>
   <textarea className="composer__input" aria-label="投稿本文" placeholder="いまどうしてる？" value={state.draft} disabled={state.busy||!state.owner} onChange={event=>controller.setDraft(event.currentTarget.value)}/>
-  <div className="composer__buttons"><button type="submit" className="composer__btn" aria-label="投稿する" disabled={locked||!state.draft.trim()}>📮</button><button type="button" className="composer__btn" aria-label="画像を選択してアップロード" disabled={locked} onClick={()=>{pickerOwner.current=state.owner;try{picker.current?.click();}catch{controller.imageSelectionError();}}}>🖼️</button><input ref={picker} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" multiple hidden onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(pickerOwner.current===state.owner)void controller.uploadFiles(files);}}/></div>
-  {state.uploading&&<p className="composer__upload" role="status">{state.uploading.current} / {state.uploading.total} 枚目をアップロード中…</p>}
+  <div className="composer__buttons"><button type="submit" className="composer__btn" aria-label="投稿する" disabled={locked||!state.draft.trim()}>📮</button><button type="button" className="composer__btn" aria-label="画像・動画を選択してアップロード" disabled={locked} onClick={()=>{pickerOwner.current=state.owner;try{picker.current?.click();}catch{controller.imageSelectionError();}}}>🖼️</button><input ref={picker} type="file" accept={MEDIA_ACCEPT} multiple hidden onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(pickerOwner.current===state.owner)void controller.uploadFiles(files);}}/></div>
+  {state.uploading&&<p className="composer__upload" role="status">{state.uploading.current} / {state.uploading.total} 件目をアップロード中…</p>}
   {!!state.uploadErrors?.length&&<ul className="composer__error" role="alert">{state.uploadErrors.map((error,index)=><li key={index}>{error}</li>)}</ul>}
   {state.error&&<p className="composer__error" role="alert">{state.error}</p>}
  </form>;

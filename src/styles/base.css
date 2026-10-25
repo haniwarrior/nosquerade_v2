@@ -2,10 +2,16 @@
 html { overflow-anchor: none; }
 body { margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; color: var(--color-text); background: var(--color-page); }
 button { font: inherit; cursor: pointer; }
-button:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
+:is(button, a[href], input, select, textarea, video):focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
 
 /* Scope native iOS button text overrides to neutral controls, preserving badge colors. */
 .header-controls button, .account-panel button, .new-posts__button, .post-modal__back, .post-modal__close, .post-body__toggle { color: var(--color-text); -webkit-text-fill-color: currentColor; }
 
 /* Only programmatically focused controls marked for a pointer interaction. */
 button[data-user-focus="pointer"]:focus { outline: none; }
+
+/* Input modality is shared by the entire app, including native dialog top layers. */
+:root[data-input-modality="pointer"] :is(button, a[href], input, select, textarea, video):focus { outline: none; }
+:root[data-input-modality="keyboard"] :is(button, a[href], input, select, textarea, video):focus { outline: 2px solid #94a3b8; outline-offset: 2px; }
+/* A quiet border keeps editable text fields recognizable during pointer typing. */
+textarea:focus, input:is([type="url"], [type="text"], :not([type])):focus { border-color: #94a3b8; }

@@ -75,13 +75,13 @@ test('Reaction store shares ordering/dedup/pending/200 bounds and retains reacti
   store.setReactionOwner(other);assert.equal(store.getSnapshot().notes.length,0);assert.equal(store.getSnapshot().pendingCount,0);
   store.receive(r);assert.equal(store.getSnapshot().pendingCount,0);
 });
-test('per-stream initial history stays 50, combined lists remain byte/count bounded, late held contradictions remove reactions',()=>{
+test('combined initial history stays 100, combined lists remain byte/count bounded, late held contradictions remove reactions',()=>{
   const store=new TimelineStore(1000,[]);store.setReactionOwner(self);
   for(let n=1;n<=80;n++){
     store.receive({...note(),id:n.toString(16).padStart(64,'0'),created_at:n});
     store.receive({...reaction(),id:(n+100).toString(16).padStart(64,'0'),created_at:n});
   }
-  assert.equal(store.getSnapshot().notes.filter(n=>n.kind===1).length,50);assert.equal(store.getSnapshot().notes.filter(n=>n.kind===7).length,50);
+  assert.equal(store.getSnapshot().notes.length,100);assert.ok(store.getSnapshot().notes.every(n=>n.created_at>=31));
   store.receive({...parent,pubkey:other,created_at:999});assert.equal(store.getSnapshot().notes.some(n=>n.kind===7),false);
 });
 test('repository peek never fetches and notifying a new cached target can revalidate already held reactions',async()=>{

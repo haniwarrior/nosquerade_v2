@@ -1,5 +1,7 @@
 # フォロータイムライン
 
+現在の初回履歴はkind1/6/7合算の最新100件です。以下の当時の件数記録とは区別し、取得予算・遅延・新着の現行仕様は [focus-history-video.md](focus-history-video.md) を参照してください。
+
 実装・検証日：2026-10-23。
 
 この記録の200人上限・単一REQ仕様は実装当時のものです。現在の人数制限撤廃と分割方式は [large-follow-and-latency.md](large-follow-and-latency.md) を参照してください。

@@ -56,7 +56,7 @@ test('real REQs are author-limited and bounded; changes CLOSE old feed, reject l
     await settle();assert.equal(first.wss.clients.size,0);assert.equal(first.requests.length,0);
     client.setTimeline(a,[]);await settle();assert.equal(first.requests.length,0);
     client.setTimeline(a,[key]);await wait(()=>first.requests.length===1);
-    let request=first.requests[0];assert.deepEqual(request.message.slice(2),[{kinds:[1,6],authors:[key],limit:50}]);
+    let request=first.requests[0];assert.deepEqual(request.message.slice(2),[{kinds:[1,6],authors:[key],limit:100}]);
     send(request,two);send(request,one);send(request,one);await wait(()=>store.getSnapshot().notes.length===1);assert.equal(store.getSnapshot().notes[0].id,one.id);
     client.setTimeline(a,[key,key]);await settle();assert.equal(first.requests.length,1);
     store.setAtTop(false);const live=await signer.signEvent({kind:1,created_at:one.created_at+2,content:'new',tags:[]});send(request,live);
@@ -73,7 +73,7 @@ test('real REQs are author-limited and bounded; changes CLOSE old feed, reject l
 
     const authors=Array.from({length:200},(_,n)=>(n+1).toString(16).padStart(64,'0'));
     client.setTimeline(b,authors);await wait(()=>second.requests.length===2);
-    const large=second.requests[1].message;assert.equal(large.length,3);assert.equal(large[2].authors.length,200);assert.equal(large[2].limit,50);client.setTimeline(b,[...authors].reverse());await settle();assert.equal(second.requests.length,2);assert.ok(Buffer.byteLength(JSON.stringify(large))<16*1024);
+    const large=second.requests[1].message;assert.equal(large.length,3);assert.equal(large[2].authors.length,200);assert.equal(large[2].limit,100);client.setTimeline(b,[...authors].reverse());await settle();assert.equal(second.requests.length,2);assert.ok(Buffer.byteLength(JSON.stringify(large))<16*1024);
     assert.equal([...second.active.values()].reduce((n,ids)=>n+ids.size,0),1);
     assert.ok([...first.requests,...second.requests].every(r=>r.message[2].authors?.length>0));
   }finally{client();await first.close();await second.close();}
