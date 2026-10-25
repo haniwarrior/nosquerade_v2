@@ -42,15 +42,15 @@ test('classification scans original content beyond rendering budgets and shares 
   assert.equal(hasMention(event),true);assert.equal(bodyTokens(event),bodyTokens(event));
   assert.equal(hasMention(note(`https://example.org/${npub}`)),false,'URL token is not a standalone NIP27 reference');
 });
-test('one display-only Mention coexists with Reply and Quote, in timeline and detail without lookups',()=>{
+test('one Mention trigger coexists with Reply and Quote, in timeline and detail without lookups',()=>{
   const event=note(`${npub} ${nprofile} #[2]`,[['e',other,'','reply'],['q',other],['p',key]]);
   let requests=0;
   for(const detail of [false,true]){
     const html=renderToStaticMarkup(createElement(ProfileContext.Provider,{value:async()=>{requests++;throw Error('offline');}},createElement(PostCard,{note:event,detail,truncate:!detail,onReply:()=>{},onQuote:()=>{},getQuote:async()=>{requests++;return event;}})));
     assert.equal((html.match(/class="mention-badge"/g)??[]).length,1);
-    assert.match(html,/<span class="mention-badge">💬 Mention<\/span>/);
+    assert.match(html,/<button[^>]*class="mention-badge"[^>]*disabled=""[^>]*>💬 Mention<\/button>/);
     assert.match(html,/reply-badge/);assert.match(html,/quote-badge/);
-    assert.doesNotMatch(html,/<button[^>]*mention|tabindex|onclick/);assert.equal(requests,0);
+    assert.doesNotMatch(html,/tabindex|onclick/);assert.equal(requests,0);
     if(detail)assert.ok(html.indexOf('mention-badge')<html.indexOf('post-card__content'),'fixed header precedes scroll body');
   }
   assert.doesNotMatch(renderToStaticMarkup(createElement(PostCard,{note:note(npub,[],6)})),/mention-badge/);

@@ -36,7 +36,8 @@ test('real kind0 queries share timeline socket, wait for latest across relays, v
   try{
     // No kind0 collection simply because a timeline exists.
     client.setTimeline(pubkey,[pubkey]);await wait(()=>first.requests.length===1&&second.requests.length===1);assert.ok(first.requests.every(r=>!r[2].kinds.includes(0)));
-    const start=Date.now();const [a,b]=await Promise.all([client.getProfile({pubkey},signal()),client.getProfile({pubkey},signal())]);
+    const start=Date.now();const [a,b,info]=await Promise.all([client.getProfile({pubkey},signal()),client.getProfile({pubkey},signal()),client.getProfileInfo({pubkey},signal())]);
+    assert.equal(info?.name,'<b>new</b>');assert.equal(info?.displayName,'display');
     assert.equal(a,'<b>new</b>');assert.equal(b,a);assert.ok(Date.now()-start>=65);
     assert.equal(first.requests.length,2);assert.equal(second.requests.length,2);assert.equal(first.stats().connections,1);
     await client.getProfile({pubkey},signal());assert.equal(first.requests.length,2);await wait(()=>first.live.size===1&&second.live.size===1);assert.equal(store.getSnapshot().notes.length,0);

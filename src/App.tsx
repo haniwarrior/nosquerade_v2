@@ -1,7 +1,10 @@
+import {UserInfoContext} from './user/context';
+import {UserInfoModal} from './components/UserInfoModal';
+import type {ProfileReference} from './post/body';
 import {MediaContext,type MediaTarget} from './media/context';
 import {MediaModal} from './components/MediaModal';
 import {ProfileContext} from './components/PostBody';
-import type {ProfileLookup} from './profile/query';
+import type {ProfileInfoLookup,ProfileLookup} from './profile/query';
 import './styles/account.css';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { TimelineStore } from './timeline/store';
@@ -18,13 +21,17 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, getProfile, getKnownEvent, account }: { store: TimelineStore; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account }: { store: TimelineStore; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const accountState=useSyncExternalStore(account?.subscribe??noSubscribe,account?.getSnapshot??noAccount);
   const feed=accountState?followTimeline(accountState):undefined;
   const active=!feed||!!accountState?.pubkey;
+  const [users,setUsers]=useState<readonly ProfileReference[]>();
+  const userOpener=useRef<HTMLElement|null>(null),userKeyboard=useRef(true);
+  const openUsers=useCallback((references:readonly ProfileReference[],opener:HTMLElement,keyboard=true)=>{userKeyboard.current=keyboard;store.pause(true);userOpener.current=opener;setMedia(undefined);setUsers(references);},[store]);
+  const closeUsers=useCallback(()=>setUsers(undefined),[]);
   const [media,setMedia]=useState<MediaTarget>();
   const mediaOpener=useRef<HTMLElement|null>(null);
-  const openMedia=useCallback((target:MediaTarget,opener:HTMLElement)=>{store.pause(true);mediaOpener.current=opener;setMedia(target);},[store]);
+  const openMedia=useCallback((target:MediaTarget,opener:HTMLElement)=>{store.pause(true);mediaOpener.current=opener;setUsers(undefined);setMedia(target);},[store]);
   const holdMedia=useCallback(()=>store.pause(true),[store]);
   const closeMedia=useCallback(()=>setMedia(undefined),[]);
   const [panel,setPanel]=useState<AccountPanelKind>();
@@ -45,14 +52,14 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getKnow
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open);store.setAtTop(window.scrollY<=8);},[store,detail]);
   useEffect(()=>()=>detail.close(),[detail]);
-  useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;detail.close();setMedia(undefined);setPanel(undefined);}});},[account,detail]);
+  useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;detail.close();setMedia(undefined);setUsers(undefined);setPanel(undefined);}});},[account,detail]);
   function openReply(reference:EventReference,origin:string) {
     store.pause(true);detail.open(reference,origin);
   }
   const {notes, pendingCount, pendingOverflow, relays, revision, timelineReports, reactionReports} = useSyncExternalStore(store.subscribe, store.getSnapshot);
   useLayoutEffect(()=>{
     timelineScroll.current=0;
-    if(!panel&&!detail.getSnapshot().open&&!media){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
+    if(!panel&&!detail.getSnapshot().open&&!media&&!users){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
   },[revision,store]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
@@ -65,7 +72,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getKnow
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}>
+  return <ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
@@ -82,5 +89,6 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getKnow
     </main>
     <PostDetailModal controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </MediaContext.Provider></ProfileContext.Provider>;
+    {users&&<UserInfoModal references={users} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider>;
 }

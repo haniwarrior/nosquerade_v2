@@ -7,13 +7,14 @@ import {PostCard} from '../src/components/PostCard';
 import {QuotePreview} from '../src/components/QuotePreview';
 import type {Note} from '../src/timeline/store';
 const note=(kind=1,tags:string[][]=[]):Note=>({id:'a'.repeat(64),pubkey:'b'.repeat(64),sig:'c'.repeat(128),created_at:1,kind,tags,content:'本文'});
-test('footer uses five identifiable non-interactive symbols in legacy order, with text Reply selector',()=>{
+test('footer uses four display-only symbols and one disabled author button without a provider in legacy order, with text Reply selector',()=>{
   const html=renderToStaticMarkup(createElement(PostFooter));
   assert.deepEqual([...html.matchAll(/data-post-action="(.*?)"/g)].map(m=>m[1]),['reply','repost','quote','like','reaction']);
   for(const symbol of ['↩\uFE0E','⇄','“ ”','♡','🎭'])assert.ok(html.includes(symbol));
   assert.match(html,/post-action--right" data-post-action="reaction"/);
-  assert.doesNotMatch(html,/<button|<a\b|tabindex|onclick|onkeydown|↩\uFE0F/);
-  assert.equal((html.match(/role="img"/g)??[]).length,5);
+  assert.doesNotMatch(html,/<a\b|tabindex|onclick|onkeydown|↩\uFE0F/);
+  assert.equal((html.match(/<button/g)??[]).length,1);assert.match(html,/aria-label="投稿者の情報を表示"[^>]*disabled=""/);
+  assert.equal((html.match(/role="img"/g)??[]).length,4);
 });
 test('ordinary, Reply, Quote and Repost share one footer; detail footer follows its scroll body',()=>{
   let requests=0;

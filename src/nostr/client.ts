@@ -1,6 +1,6 @@
 import {subscribeReactions} from './reactions';
 import {ProfileRepository} from '../profile/repository';
-import {profileQuery} from '../profile/query';
+import {profileInfoQuery} from '../profile/query';
 import {RelayHintBudget} from './relayHint';
 import { createRxNostr, type RxNostrConfig } from 'rx-nostr';
 import {verifiedEvent} from './validation';
@@ -31,7 +31,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   rx.setDefaultRelays((options.relays ?? DEFAULT_RELAYS).map(url => ({url, read: true, write: true})));
   const hintBudget=new RelayHintBudget();
   const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget));
-  const profiles=new ProfileRepository(profileQuery(rx,hintBudget));
+  const profiles=new ProfileRepository(profileInfoQuery(rx,hintBudget));
   const subscriptions = new Subscription();
   let stopped=false,owner:string|undefined,authors:readonly string[]=[],target='';
   let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
@@ -83,5 +83,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead){startTimeline();if(reactionOwner)startReactions();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {setReactionAccount, peekEvent:repository.peek, getProfile:profiles.get, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {setReactionAccount, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
 }

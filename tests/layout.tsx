@@ -34,14 +34,14 @@ async function setup(){
     check(footer&&card.querySelectorAll('.post-card__footer').length===1,'one outer footer');
     const controls=[...footer.querySelectorAll<HTMLElement>('[data-post-action]')];
     check(controls.map(c=>c.dataset.postAction).join(',')==='reply,repost,quote,like,reaction','footer action order');
-    check(controls.every(c=>c.tagName==='SPAN'&&!c.hasAttribute('tabindex')&&getComputedStyle(c).cursor==='default'),'display-only footer');
+    check(controls.slice(0,4).every(c=>c.tagName==='SPAN'&&!c.hasAttribute('tabindex')&&getComputedStyle(c).cursor==='default'),'display-only footer');
     const rects=controls.map(c=>c.getBoundingClientRect()),bounds=footer.getBoundingClientRect();
     check(rects.every(r=>Math.abs(r.height-24)<1&&r.left>=bounds.left-.5&&r.right<=bounds.right+.5),'footer size and bounds');
     check(rects.every(r=>Math.abs(r.top-rects[0].top)<.5)&&Math.abs(rects[4].right-bounds.right)<1,'four left one right');
     const gaps=rects.slice(1,4).map((r,i)=>r.left-rects[i].right);check(Math.max(...gaps)-Math.min(...gaps)<1,'equal left gaps');
     check(getComputedStyle(controls[0]).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(controls[0]).boxShadow!=='none','legacy footer surface');
-    check(!footer.querySelector('button,a'),'no footer actions');
-    return controls;
+    check(footer.querySelectorAll('button').length===1&&controls[4].tagName==='BUTTON','only author button');
+    return controls.slice(0,4);
   };
 
   async function test(){
@@ -49,7 +49,7 @@ async function setup(){
     result.textContent='検証中';
     try{
       window.scrollTo(0,0);await wait(()=>body(ordinary.id)?.dataset.bodyMode==='collapsed','ordinary collapsed');
-      const mention=article(ordinary.id).querySelector<HTMLElement>('.mention-badge')!;check(mention?.tagName==='SPAN'&&mention.textContent==='💬 Mention'&&!mention.hasAttribute('tabindex'),'display only mention before profile resolution');check(getComputedStyle(mention).color==='rgb(5, 150, 105)'&&getComputedStyle(mention).backgroundColor==='rgb(236, 253, 245)'&&getComputedStyle(mention).cursor==='default','legacy mention appearance');
+      const mention=article(ordinary.id).querySelector<HTMLElement>('.mention-badge')!;check(mention?.tagName==='BUTTON'&&mention.textContent==='💬 Mention'&&!mention.hasAttribute('tabindex'),'display only mention before profile resolution');check(getComputedStyle(mention).color==='rgb(5, 150, 105)'&&getComputedStyle(mention).backgroundColor==='rgb(236, 253, 245)'&&getComputedStyle(mention).cursor==='pointer','legacy mention appearance');
       const footerRequests=eventRequests,urlBefore=location.href;for(const card of [article(short.id),article(ordinary.id)])for(const control of checkFooter(card))control.click();check(eventRequests===footerRequests&&location.href===urlBefore&&!document.querySelector('dialog[open]'),'footer click has no effects');
       check(!body(short.id).querySelector('button'),'short has no control');check(body(short.id).textContent==='短文は省略しません。','short text unchanged');
       const normal=body(ordinary.id);check(normal.getBoundingClientRect().height<=budget()+1,'collapsed fits 1/3');check(normal.textContent?.includes('BEGIN')&&normal.textContent?.includes('END'),'head and tail retained');
@@ -60,7 +60,7 @@ async function setup(){
       check(!normal.querySelector('button')&&!normal.textContent?.includes('中間部分を省略しました。')&&!normal.textContent?.includes('折りたたむ'),'expanded has no controls or message');
       check(profileRequests===beforeProfile,'pending profile not restarted');released=true;releaseProfile?.();await wait(()=>normal.textContent?.includes('@表示名'),'resolved name');
       check(normal.dataset.bodyMode==='expanded'&&!normal.querySelector('button'),'resolution retains full body');
-      check(eventRequests===beforeEvent&&profileRequests===beforeProfile,'no refetch during expansion');check(article(ordinary.id).querySelector('.mention-badge')===mention,'mention stable through expansion and profile result');mention.click();check(!document.querySelector('dialog[open]'),'mention does not open modal');
+      check(eventRequests===beforeEvent&&profileRequests===beforeProfile,'no refetch during expansion');check(article(ordinary.id).querySelector('.mention-badge')===mention,'mention stable through expansion and profile result');mention.click();await wait(()=>document.querySelector('.user-info[open]'),'mention opens user info');document.querySelector<HTMLButtonElement>('.user-info__close')!.click();await wait(()=>!document.querySelector('.user-info[open]'));
       const q=article(quote.id);q.scrollIntoView();await wait(()=>q.querySelector('.quote-card .post-body[data-body-mode="collapsed"]'),'inner quote collapsed');
       check(body(quote.id).dataset.bodyMode==='collapsed','outer quote independently collapsed');check(q.querySelectorAll(':scope > .post-top .mention-badge').length===1&&q.querySelectorAll(':scope > .post-top .post-badges > *').length===3,'Reply Quote Mention coexist');check(!q.querySelector('.quote-card .mention-badge'),'no inner quote badge');checkFooter(q);check(!q.querySelector('.quote-card .post-card__footer'),'no inner quote footer');const qb=q.querySelector<HTMLElement>('.post-badges')!;check(qb.getBoundingClientRect().right<=q.getBoundingClientRect().right&&[...qb.children].every(b=>b.getBoundingClientRect().right<=q.getBoundingClientRect().right&&b.getBoundingClientRect().left>=q.getBoundingClientRect().left),'badges do not overflow');
       const inner=q.querySelector<HTMLElement>('.quote-card .post-body')!;check(inner.getBoundingClientRect().height<=budget()+1,'quote inner fits');inner.querySelector<HTMLButtonElement>('button')!.click();await wait(()=>inner.dataset.bodyMode==='expanded');check(!inner.querySelector('button')&&!inner.textContent?.includes('折りたたむ'),'inner has no collapse control');check(!document.querySelector('dialog[open]'),'inner expands without modal');check(body(quote.id).dataset.bodyMode==='collapsed','independent state');

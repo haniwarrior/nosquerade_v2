@@ -34,3 +34,5 @@
 `npm test` 91件成功、`npm run build` 成功、`git diff --check` 成功。Mac Safariの639×736pxと320×500pxで長文UI検証成功。Mentionを含む3バッジの併存・横はみ出しなし、クリック無反応、内側非表示、展開・名前解決前後の維持、詳細ヘッダー固定、取得回数不変を確認した。320×500pxの本文UI検証も成功し、プロフィール失敗時のバッジ維持と既存のURL・絵文字・Reply・位置復元を確認した。実機iOSは未確認。
 
 変更：`src/post/mention.ts`、`src/post/body.ts`、`src/post/presentation.ts`、`src/components/PostCard.tsx`、`src/styles/post-card.css`、`tests/mention.test.ts`、`tests/layout.tsx`、`tests/bodies.tsx`、`README.md`、本記録。旧版・Wayne's Noteは変更せず、commit・pushも行っていない。
+
+後続の簡易ユーザー情報対応で、Mentionバッジのみメンション対象を開くbuttonへ変更した。外観と判定条件は維持する。詳細は [user-info.md](user-info.md)。

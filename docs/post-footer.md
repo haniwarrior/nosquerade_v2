@@ -38,3 +38,5 @@ Reply作成・Repost送信・Quote作成・Like送信・リアクション選択
 
 
 後続のReaction対応ではkind:7のカードのみフッター対象外。kind:1／kind:6とその詳細の表示仕様は維持する。設計は `directed-reactions.md` を参照。
+
+後続の簡易ユーザー情報対応で、右端🎭のみ投稿者情報を開くbuttonへ変更した。左4つは表示専用を維持する。詳細は [user-info.md](user-info.md)。

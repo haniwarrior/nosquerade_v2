@@ -1,5 +1,6 @@
+import {shortenedUrl} from '../post/body';
 import type {Note} from '../timeline/store';
-/** Keep only a bounded display string; do not retain profile images/about/HTML. */
+/** Keep the legacy bounded body label and its original field priority. */
 export function profileName(event:Note):string|undefined{
   try{
     const data=JSON.parse(event.content) as Record<string,unknown>;
@@ -11,4 +12,20 @@ export function profileName(event:Note):string|undefined{
 }
 export function validProfileContent(event:Note):boolean{
   try{const v=JSON.parse(event.content);return !!v&&typeof v==='object'&&!Array.isArray(v);}catch{return false;}
+}
+
+export interface ProfileInfo {label?:string;name?:string;displayName?:string;picture?:string}
+const text=(value:unknown)=>typeof value==='string'&&value.trim()&&!/[\u0000-\u001f\u007f]/.test(value)?value:undefined;
+/** Preserve the independent metadata strings; ellipsis belongs to CSS, not stored data. */
+export function safeProfileInfo(value:ProfileInfo|string|undefined):ProfileInfo|undefined{
+  if(typeof value==='string')return {label:text(value)?[...value.trim()].slice(0,128).join(''):undefined};
+  if(!value)return;
+  const label=text(value.label),picture=typeof value.picture==='string'?shortenedUrl(value.picture)?.url:undefined;
+  return {label:label?[...label.trim()].slice(0,128).join(''):undefined,name:text(value.name),displayName:text(value.displayName),picture};
+}
+export function profileInfo(event:Note):ProfileInfo|undefined{
+  try{
+    const data=JSON.parse(event.content);if(!data||typeof data!=='object'||Array.isArray(data))return;
+    return safeProfileInfo({label:profileName(event),name:text(data.name)??text(data.username),displayName:text(data.display_name)??text(data.displayName),picture:data.picture});
+  }catch{return;}
 }

@@ -77,15 +77,20 @@ function eventProfile(event:object,raw:string){
   return entries.get(raw);
 }
 const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|:[A-Za-z0-9_-]{1,100}:/gi;
+const occurrences=new WeakMap<object,readonly {index:number;reference:ProfileReference}[]>();
+/** Full original text, sharing cached NIP-19 decodes with display tokens. */
+export function profileOccurrences(event:{content:string}){
+  const known=occurrences.get(event);if(known)return known;
+  const values:{index:number;reference:ProfileReference}[]=[];
+  for(const match of event.content.matchAll(bodyPattern))if(/^nostr:/i.test(match[0])){
+    const reference=eventProfile(event,match[0]);if(reference)values.push({index:match.index,reference});
+  }
+  occurrences.set(event,values);return values;
+}
 const profileKeys=new WeakMap<object,ReadonlySet<string>>();
-/** Original text only, without rendering limits or network work. */
 export function profileReferenceKeys(event:{content:string}):ReadonlySet<string>{
   const known=profileKeys.get(event);if(known)return known;
-  const keys=new Set<string>();
-  for(const match of event.content.matchAll(bodyPattern)){
-    if(/^nostr:/i.test(match[0])){const ref=eventProfile(event,match[0]);if(ref)keys.add(ref.pubkey);}
-  }
-  profileKeys.set(event,keys);return keys;
+  const keys=new Set(profileOccurrences(event).map(value=>value.reference.pubkey));profileKeys.set(event,keys);return keys;
 }
 export const hasProfileReference=(event:{content:string})=>profileReferenceKeys(event).size>0;
 const parsed=new WeakMap<object,Map<string,readonly BodyToken[]>>();
