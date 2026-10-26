@@ -38,7 +38,7 @@ export function UserInfoModal({references,lookup,opener,keyboard=true,origin='me
   return <dialog ref={dialog} className="user-info" aria-labelledby="user-info-title" onCancel={event=>{event.preventDefault();event.stopPropagation();onClose();}} onClick={event=>{
     if(event.target!==event.currentTarget)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)onClose();
   }}>
-    <div className="user-info__header"><h2 id="user-info-title">{origin==='author'?'投稿者':'宛先'}</h2><button ref={close} className="user-info__close" aria-label="ユーザー情報を閉じる" onClick={onClose}>×</button></div>
+    <div className="user-info__header"><h2 id="user-info-title">{origin==='author'?'投稿者':'宛先'}</h2><button ref={close} className="user-info__close close-control" aria-label="ユーザー情報を閉じる" onClick={onClose}>×</button></div>
     <ul className="user-info__list">{references.map(reference=><UserInfoRow key={reference.pubkey} reference={reference} lookup={lookup}/>)}</ul>
   </dialog>;
 }

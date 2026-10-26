@@ -1,3 +1,4 @@
+import {composePayload,type ComposeTarget} from './target';
 import type {Preferences} from '../account/preferences';
 import {DEFAULT_IMAGES,imageSettings,appendImageUrl,type ImageSettings} from '../upload/settings';
 import {prepareImage} from '../upload/image';
@@ -11,39 +12,41 @@ import {verifiedEvent} from '../nostr/validation';
 import type {Publish,PublishResult} from '../nostr/publish';
 import {MAX_EVENT_BYTES} from '../nostr/config';
 export interface DraftEvent {kind:1;created_at:number;tags:string[][];content:string}
-export interface ComposerState {images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
+export interface ComposerState {target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
 export class ComposerController{
  private state:ComposerState={draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
- private cached?:{owner:string;content:string;event:Note};private config='';private unsubscribe:()=>void;
+ private cached?:{owner:string;content:string;tags:string;event:Note};private config='';private unsubscribe:()=>void;
  private uploadJob?:AbortController;private imageRunning=false;private attachments=new Map<string,UploadedMedia>();
  lastResult?:PublishResult;
  constructor(private account:Pick<AccountController,'getSnapshot'|'subscribe'>,private provider:()=>Extension|undefined,private publish:Publish,private imagePorts:{preferences?:Pick<Preferences,'images'|'saveImages'>;prepare?:typeof prepareImage;upload?:UploadMedia}={}){this.sync();this.unsubscribe=account.subscribe(()=>this.sync());}
  getSnapshot=()=>this.state;subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
  private update(value:Partial<ComposerState>){this.state={...this.state,...value};this.listeners.forEach(fn=>fn());}
  private urls=()=>this.account.getSnapshot().relays.filter(r=>r.write).map(r=>r.url).sort();
- private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.urls()]);if(config===this.config)return;this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.update({owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
+ private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.urls()]);if(config===this.config)return;this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.update({owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{target:undefined}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
  setDraft=(draft:string)=>{if(!this.state.busy&&!this.ended){if(draft!==this.state.draft)this.cached=undefined;const urls=new Set(bodyUrlOccurrences(draft));for(const url of this.attachments.keys())if(!urls.has(url))this.attachments.delete(url);this.update({draft,error:undefined});}};
+ setTarget=(target?:ComposeTarget)=>{if(this.state.busy||this.ended)return;this.cached=undefined;this.update({target,error:undefined});};
+ reportError=(error:string)=>this.update({error});
  send=async()=>{
-  if(this.state.busy||this.state.uploading||this.ended)return;const owner=this.state.owner,content=this.state.draft,urls=this.urls(),generation=this.generation;
-  if(!owner){this.update({error:'投稿にはログインが必要です。'});return;}if(!content.trim()){this.update({error:'本文を入力してください。'});return;}if(!urls.length){this.update({error:'write有効リレーがありません。'});return;}
-  if(new TextEncoder().encode(JSON.stringify({content,tags:this.attachmentTags(content)})).length>MAX_EVENT_BYTES-1024){this.update({error:'本文が送信サイズの上限を超えています。'});return;}
+  if(this.state.busy||this.state.uploading||this.ended)return;const owner=this.state.owner,draft=this.state.draft,payload=composePayload(draft,this.state.owner??'',this.state.target),content=payload.content,tags=[...payload.tags,...this.attachmentTags(draft)],urls=this.urls(),generation=this.generation;
+  if(!owner){this.update({error:'投稿にはログインが必要です。'});return;}if(!draft.trim()){this.update({error:'本文を入力してください。'});return;}if(!urls.length){this.update({error:'write有効リレーがありません。'});return;}
+  if(new TextEncoder().encode(JSON.stringify({content,tags})).length>MAX_EVENT_BYTES-1024){this.update({error:'本文が送信サイズの上限を超えています。'});return;}
   if(this.signing){this.update({error:'拡張側の署名要求への応答を待ってから再試行してください。'});return;}
   const controller=new AbortController();this.job=controller;const signal=controller.signal;this.sending=false;this.update({busy:true,error:undefined});
   const current=()=>!this.ended&&!signal.aborted&&generation===this.generation&&this.account.getSnapshot().pubkey===owner;
   try{
    const extension=this.provider();if(!extension||typeof extension.signEvent!=='function')throw Error('NIP-07の署名機能が見つかりません。');
-   let signed=this.cached?.owner===owner&&this.cached.content===content?this.cached.event:undefined;
+   let signed=this.cached?.owner===owner&&this.cached.content===content&&this.cached.tags===JSON.stringify(tags)?this.cached.event:undefined;
    if(!signed){
-    const base:DraftEvent={kind:1,created_at:Math.floor(Date.now()/1000),tags:this.attachmentTags(content),content};
+    const base:DraftEvent={kind:1,created_at:Math.floor(Date.now()/1000),tags,content};
     const value=await extensionCall(()=>{this.signing=true;const promise=Promise.resolve().then(()=>extension.signEvent!(structuredClone(base)));void promise.then(()=>{this.signing=false;},()=>{this.signing=false;});return promise;},signal);
     if(!current())return;const event=value as Note;
     if(event?.pubkey!==owner||event.kind!==1||event.content!==content||event.created_at!==base.created_at||JSON.stringify(event.tags)!==JSON.stringify(base.tags)||!await verifiedEvent(event))throw Error('署名結果の公開鍵・本文・ID・署名が一致しません。');
-    if(!current())return;signed={id:event.id,pubkey:event.pubkey,sig:event.sig,kind:1,content,tags:structuredClone(base.tags),created_at:base.created_at};this.cached={owner,content,event:signed};
+    if(!current())return;signed={id:event.id,pubkey:event.pubkey,sig:event.sig,kind:1,content,tags:structuredClone(base.tags),created_at:base.created_at};this.cached={owner,content,tags:JSON.stringify(tags),event:signed};
    }
    const key=await extensionCall(()=>extension.getPublicKey(),signal);if(!current())return;if(key!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
    this.sending=true;const result=await this.publish(signed,urls,signal);if(!current())return;this.lastResult=result;
    if(!result.accepted)throw Error('すべてのwriteリレーで投稿の受理を確認できませんでした。届いている可能性もあります。同じ投稿を再試行できます。');
-   this.cached=undefined;this.attachments.clear();this.update({draft:'',completed:this.state.completed+1});
+   this.cached=undefined;this.attachments.clear();this.update({draft:'',target:undefined,completed:this.state.completed+1});
   }catch(error){if(current())this.update({error:error instanceof Error?error.message:'投稿できませんでした。'});}
   finally{if(this.job===controller){if(current())this.update({busy:false});this.job=undefined;this.sending=false;}}
  };

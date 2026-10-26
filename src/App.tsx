@@ -1,3 +1,7 @@
+import {composePlacement,type ComposePlacement} from './compose/placement';
+import {ComposeContext} from './compose/context';
+import type {ComposeMode} from './compose/target';
+import {resolveComposeTarget} from './compose/resolve';
 import {trackModalInput} from './detail/focus';
 import {ComposerSurface} from './components/Composer';
 import type {ComposerController} from './compose/controller';
@@ -26,6 +30,23 @@ const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
 export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer }: { store: TimelineStore;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   useEffect(trackModalInput,[]);
+  const [composeError,setComposeError]=useState<string>();
+  const [composeRequest,setComposeRequest]=useState<{sequence:number;opener:HTMLElement;placement:ComposePlacement}>();
+  const composeJob=useRef<AbortController|undefined>(undefined);
+  useEffect(()=>()=>composeJob.current?.abort(),[]);
+  async function composePost(mode:ComposeMode,event:import('./timeline/store').Note,opener:HTMLElement){
+    if(!composer||composer.getSnapshot().busy)return;
+    const placement=composePlacement(opener);
+    setComposeError(undefined);composeJob.current?.abort();const job=new AbortController();composeJob.current=job;
+    const owner=composer.getSnapshot().owner;
+    if(!owner){setComposeError('返信・引用にはログインが必要です。');return;}
+    try{
+      const target=await resolveComposeTarget(event,getQuote??getEvent,job.signal);
+      if(job.signal.aborted||composer.getSnapshot().owner!==owner||composer.getSnapshot().busy)return;
+      composer.setTarget({mode,...target});
+      setComposeRequest({sequence:Date.now(),opener,placement});
+    }catch{if(!job.signal.aborted&&composer.getSnapshot().owner===owner)setComposeError('返信・引用対象を取得できませんでした。もう一度お試しください。');}
+  }
   const detailOpener=useRef<HTMLElement|undefined>(undefined);
   const accountState=useSyncExternalStore(account?.subscribe??noSubscribe,account?.getSnapshot??noAccount);
   const feed=accountState?followTimeline(accountState):undefined;
@@ -57,7 +78,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open);store.setAtTop(window.scrollY<=8);},[store,detail]);
   useEffect(()=>()=>detail.close(),[detail]);
-  useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;detail.close();setMedia(undefined);setUsers(undefined);setPanel(undefined);}});},[account,detail]);
+  useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;composeJob.current?.abort();detail.close();setMedia(undefined);setUsers(undefined);setComposeError(undefined);setComposeRequest(undefined);setPanel(undefined);}});},[account,detail]);
   function openReply(reference:EventReference,origin:string,opener?:HTMLElement) {
     detailOpener.current=opener;
     store.pause(true);detail.open(reference,origin);
@@ -78,14 +99,15 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main>
       {account&&<AccountArea composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports}/>}
       <div hidden={!!panel}>
-      {composer&&<ComposerSurface controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+      {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+      {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
       <div className="new-posts" aria-live="polite">{active && pendingCount > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
       {feed&&feed.status!=='ready'&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
@@ -94,8 +116,8 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
       <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} quoteEnabled={!panel&&!detailState.open}/>)}</section>
       </div>
     </main>
-    <PostDetailModal opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
+    <PostDetailModal operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider>;
 }

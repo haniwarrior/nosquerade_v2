@@ -1,0 +1,14 @@
+import {eventSource} from '../nostr/eventSource';
+import {isExpired} from 'rx-nostr';
+import type {Note} from '../timeline/store';
+import {repostTarget} from '../post/repost';
+import type {Lookup} from '../nostr/repository';
+import {verifiedEvent} from '../nostr/validation';
+/** Reuses the bounded repository; never targets the wrapper or starts subscriptions itself. */
+export async function resolveComposeTarget(event:Note,lookup:Lookup,signal:AbortSignal){
+ signal.throwIfAborted();const reference=repostTarget(event);
+ const target=event.kind===1?event:reference?await lookup(reference,signal):undefined;
+ signal.throwIfAborted();
+ if(!target||target.kind!==1||reference&&target.id!==reference.id||isExpired(target)||!await verifiedEvent(target))throw Error('対象の元投稿を確認できませんでした。');
+ signal.throwIfAborted();return {event:target,relayHint:eventSource(target)??reference?.relayHint};
+}

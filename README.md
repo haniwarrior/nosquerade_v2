@@ -1,6 +1,6 @@
 # nosquerade
 
-Nostrのフォロータイムライン閲覧・Reply／Quote／Repost参照・自分宛Reaction閲覧・通常投稿・NIP-07ログイン対応アプリ。React + TypeScript + Vite + rx-nostr。
+Nostrのフォロータイムライン閲覧・Reply／Quote／Repost参照・自分宛Reaction閲覧・通常／返信／引用投稿・NIP-07ログイン対応アプリ。React + TypeScript + Vite + rx-nostr。
 
 ## 起動
 
@@ -192,3 +192,5 @@ Mentionバッジは元本文中の有効なnpub／nprofile／旧#[index]のp参�
 アプリ全体で、マウス/タッチ時は不要なoutlineを抑え、Tab等のキーボード操作時は共通の2pxリングを表示する。入力位置の枠色、モーダルの初期/復元フォーカスとpreventScrollは維持する。
 
 初回履歴はkind:1/6/7を合算した最新100件。動画は既存の同じ逐次キューとBlossom認証を利用し、画像60秒/動画180秒のHTTP上限を設ける。SHA-256は1MiBずつ処理し、200MiB全体のArrayBuffer複製を避ける。アップロード先3択、画像縮小4段階、リレー/フォローの専用画面は変更しない。動画コーデックやサーバー上限で送信/再生できない場合はエラーを表示する。設計・変更ファイル・検証・制約は [docs/focus-history-video.md](docs/focus-history-video.md)。
+
+返信・引用投稿はフッターのReply／Quoteから、表示中の通常フォームまたは共通投稿オーバーレイを使用します。Repostでは元kind:1が対象です。対象解除は×／Escapeで、本文・添付は保持します。仕様・変更ファイル・検証結果は[返信・引用投稿の開発記録](docs/reply-quote-publishing.md)を参照してください。

@@ -1,3 +1,4 @@
+import {recordEventSource} from './eventSource';
 import {createRxForwardReq,Nip11Registry,type RxNostr} from 'rx-nostr';
 import {Subscription} from 'rxjs';
 import type {TimelineStore,TimelineReport} from '../timeline/store';
@@ -64,7 +65,7 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
         all.add(part.group);
         const req=createRxForwardReq(part.id);
         part.group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{
-          if(!ended&&part.state!=='closed'&&(event.kind===1||event.kind===6)&&allowed.has(event.pubkey))store.receive(event);
+          if(!ended&&part.state!=='closed'&&(event.kind===1||event.kind===6)&&allowed.has(event.pubkey)){recordEventSource(event,url);store.receive(event);}
         }));
         req.emit({kinds:[1,6],authors:part.part.authors,limit:part.part.limit});
       }

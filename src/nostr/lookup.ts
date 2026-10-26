@@ -1,3 +1,4 @@
+import {recordEventSource} from './eventSource';
 import { createRxBackwardReq, type RxNostr } from 'rx-nostr';
 import { Subscription } from 'rxjs';
 import { RelayHintBudget } from './relayHint';
@@ -32,7 +33,7 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
       }
     }));
     subscriptions.add(rx.use(req,{on:{relays:candidates}}).subscribe({
-      next:({event})=>{if(event.id===reference.id && event.kind===1) complete(undefined,event);},
+      next:({event,from})=>{if(event.id===reference.id && event.kind===1){recordEventSource(event,from);complete(undefined,event);}},
       // rx-nostr can finish a backward stream before the raw EOSE observer
       // runs. Classify the result after that same message dispatch completes.
       complete:()=>queueMicrotask(()=>complete(new LookupError(candidates.every(url=>eose.has(url))?'not-found':'network'))),

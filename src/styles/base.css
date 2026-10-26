@@ -15,3 +15,6 @@ button[data-user-focus="pointer"]:focus { outline: none; }
 :root[data-input-modality="keyboard"] :is(button, a[href], input, select, textarea, video):focus { outline: 2px solid #94a3b8; outline-offset: 2px; }
 /* A quiet border keeps editable text fields recognizable during pointer typing. */
 textarea:focus, input:is([type="url"], [type="text"], :not([type])):focus { border-color: #94a3b8; }
+
+/* Explicit layout for symbol-only close controls; retain each component's dimensions. */
+button.close-control {display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;font-family:Arial, sans-serif;}
