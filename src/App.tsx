@@ -1,3 +1,4 @@
+import {RepostContext} from './compose/repostContext';
 import {composePlacement,type ComposePlacement} from './compose/placement';
 import {ComposeContext} from './compose/context';
 import type {ComposeMode} from './compose/target';
@@ -99,7 +100,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
@@ -119,5 +120,5 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     <PostDetailModal operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider>;
 }

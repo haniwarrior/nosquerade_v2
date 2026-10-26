@@ -1,5 +1,7 @@
 # 投稿カードのフッター（表示のみ）
 
+現在はRepostフッターからのkind:6送信と、公開鍵別の任意ブロードキャスト設定に対応しています。以下は導入当時の記録です。現行仕様は[Repost送信](repost-publishing.md)を参照してください。
+
 ## 旧版の調査
 
 - `/Users/haniwar/nosquerade/src/ui/components/cardBottom.js`：renderCardBottomがdiv.post-bot → div.post-actionsの中へ4つのbutton、伸縮スペーサー、右端buttonを配置する。左から↩︎／⇄／“ ”／♡、右端🎭。ReplyはU+21A9＋U+FE0E、QuoteはU+201C／U+201D。

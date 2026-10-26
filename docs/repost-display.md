@@ -1,5 +1,7 @@
 # Repost表示とQuote操作の統一
 
+現在はRepostフッターからのkind:6送信と、公開鍵別の任意ブロードキャスト設定に対応しています。以下は導入当時の記録です。現行仕様は[Repost送信](repost-publishing.md)を参照してください。
+
 2026-10-24。既存のReact + TypeScript + Vite + rx-nostr（3.7.8）構成へ追加。旧版は`src/style.css`の`.badge--repost`（#7c3aed / #f5f3ff）、`src/ui/components/cardTop.js`の「⇄ Repost」表記を参照した。旧版・Wayne's Noteは変更していない。
 
 ## 取得・保持・判定

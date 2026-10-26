@@ -32,3 +32,11 @@ test('rejected/timeout/abort are finite, signed retries preserve id and never co
  const c=new AbortController(),job=client.publish(event,[hang.url],c.signal);await wait(()=>hang.events.length===2);c.abort();await assert.rejects(job,{name:'AbortError'});assert.ok(![...no.messages,...hang.messages].includes('REQ'));await wait(()=>hang.active()===0&&no.active()===0);
  }finally{client();await Promise.all([no.close(),hang.close()]);}
 });
+test('real sockets: verified kind6 OK precedes exact original broadcast, writes only and no new REQ',async()=>{
+ const read=await relay('accept'),write=await relay('accept'),all=[read,write],signer=seckeySigner('4'.repeat(64)),author=seckeySigner('5'.repeat(64)),owner=await signer.getPublicKey();
+ const original=await author.signEvent({kind:1,created_at:Math.floor(Date.now()/1000),content:'unchanged original',tags:[]});const {recordEventSource}=await import('../src/nostr/eventSource');recordEventSource(original,'wss://received.example');
+ const settings=[{url:read.url,read:true,write:false},{url:write.url,read:true,write:true}],client=createTimelineClient(new TimelineStore(0,[read.url,write.url]),{relays:[read.url,write.url],websocketCtor:WebSocket,publishTimeoutMs:500});client.setRelays(settings);client.setTimeline(owner,[owner]);
+ const state:AccountState={pubkey:owner,busy:false,source:'manual',relays:settings,follow:{status:'ready',keys:[owner]},server:{status:'idle'}};let signs=0;const extension={getPublicKey:async()=>owner,signEvent:async(e:any)=>{signs++;return signer.signEvent(e);}},composer=new ComposerController({getSnapshot:()=>state,subscribe:()=>()=>{}},()=>extension,client.publish);
+ try{await wait(()=>all.every(r=>r.messages.includes('REQ')));const reqs=all.map(r=>r.messages.filter(m=>m==='REQ').length);composer.setBroadcast(true);await composer.repost(original,async()=>original);await wait(()=>write.events.length===2);assert.deepEqual(write.events.map(e=>e.kind),[6,1]);assert.deepEqual(write.events[1],original);assert.deepEqual(JSON.parse(write.events[0].content),original);assert.equal(read.events.length,0);assert.equal(write.connections(),1);assert.equal(signs,1);assert.deepEqual(all.map(r=>r.messages.filter(m=>m==='REQ').length),reqs);assert.ok(all.every(r=>!r.messages.includes('AUTH')));
+ }finally{composer.dispose();client();await Promise.all(all.map(r=>r.close()));}
+});

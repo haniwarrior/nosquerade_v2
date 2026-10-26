@@ -1,3 +1,4 @@
+import {RepostSettings} from './RepostSettings';
 import type {ComposerController} from '../compose/controller';
 import {ImageSettingsPanel} from './ImageSettings';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
@@ -46,7 +47,7 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,st
       <nav className="settings-menu" aria-label="設定メニュー">
         {([{panel:'settings',label:'リレー設定'},{panel:'follows',label:'フォローリスト'}] as const).map(item=><button key={item.panel} disabled={!state.pubkey} onClick={()=>openPanel(item.panel)}><span>{item.label}</span><span aria-hidden="true">›</span></button>)}
       </nav>
-      {state.pubkey&&composer&&<><hr/><ImageSettingsPanel controller={composer}/></>}
+      {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer}/><hr/><ImageSettingsPanel controller={composer}/></>}
     </section>}
     {state.pubkey&&<><section hidden={panel!=='settings'} className="account-panel" aria-label="リレー設定">
       <div className="panel-title"><h2>リレー設定</h2><button onClick={()=>openPanel('home')}>← 設定へ戻る</button></div>
