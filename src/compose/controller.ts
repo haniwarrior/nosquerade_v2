@@ -1,3 +1,5 @@
+import {OwnReactionStore,type ReactionQuery} from '../reaction/store';
+import {DEFAULT_REACTION,unicodeEmoji,reactionPayload,deletionPayload} from '../reaction/events';
 import {isExpired} from 'rx-nostr';
 import {resolveComposeTarget} from './resolve';
 import {repostPayload,protectedEvent} from './repost';
@@ -16,19 +18,22 @@ import {verifiedEvent} from '../nostr/validation';
 import type {Publish,PublishResult} from '../nostr/publish';
 import {MAX_EVENT_BYTES} from '../nostr/config';
 export interface DraftEvent {kind:1;created_at:number;tags:string[][];content:string}
-export interface ComposerState {broadcast:boolean;reposting?:string;repostOrigin?:string;repostError?:string;target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
+export interface ComposerState {defaultReaction:string;reactionAccepted?:boolean;reacting?:string;reactionOrigin?:string;reactionError?:string;broadcast:boolean;reposting?:string;repostOrigin?:string;repostError?:string;target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
 export class ComposerController{
- private state:ComposerState={broadcast:false,draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
+ private state:ComposerState={defaultReaction:DEFAULT_REACTION,broadcast:false,draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
+ readonly ownReactions:OwnReactionStore;
+ private reactionCache?:{owner:string;target:string;content:string;tags:string;event:Note};
  private repostCache?:{owner:string;target:string;content:string;tags:string;event:Note};
  private cached?:{owner:string;content:string;tags:string;event:Note};private config='';private unsubscribe:()=>void;
  private uploadJob?:AbortController;private imageRunning=false;private attachments=new Map<string,UploadedMedia>();
  lastResult?:PublishResult;
- constructor(private account:Pick<AccountController,'getSnapshot'|'subscribe'>,private provider:()=>Extension|undefined,private publish:Publish,private imagePorts:{preferences?:Pick<Preferences,'images'|'saveImages'> & Partial<Pick<Preferences,'broadcast'|'saveBroadcast'>>;prepare?:typeof prepareImage;upload?:UploadMedia}={}){this.sync();this.unsubscribe=account.subscribe(()=>this.sync());}
+ constructor(private account:Pick<AccountController,'getSnapshot'|'subscribe'>,private provider:()=>Extension|undefined,private publish:Publish,private imagePorts:{preferences?:Pick<Preferences,'images'|'saveImages'> & Partial<Pick<Preferences,'broadcast'|'saveBroadcast'|'defaultReaction'|'saveDefaultReaction'|'ownReactions'|'saveOwnReactions'>>;prepare?:typeof prepareImage;upload?:UploadMedia;queryReactions?:ReactionQuery;knownEvent?:(id:string)=>Note|undefined}={}){this.ownReactions=new OwnReactionStore({load:owner=>this.imagePorts.preferences?.ownReactions?.(owner),save:(owner,events)=>this.imagePorts.preferences?.saveOwnReactions?.(owner,events)},imagePorts.queryReactions,imagePorts.knownEvent);this.sync();this.unsubscribe=account.subscribe(()=>this.sync());}
  getSnapshot=()=>this.state;subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
  private update(value:Partial<ComposerState>){this.state={...this.state,...value};this.listeners.forEach(fn=>fn());}
  private urls=()=>this.account.getSnapshot().relays.filter(r=>r.write).map(r=>r.url).sort();
- private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.urls()]);if(config===this.config)return;this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.repostCache=undefined;this.lastBroadcastResult=undefined;this.update({reposting:undefined,repostOrigin:undefined,repostError:undefined,owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{target:undefined,broadcast:owner?this.imagePorts.preferences?.broadcast?.(owner)??false:false}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
+ private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.urls()]);this.ownReactions.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url).sort()));if(config===this.config)return;this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.reactionCache=undefined;this.lastDeletionResult=undefined;this.repostCache=undefined;this.lastBroadcastResult=undefined;this.update({reactionAccepted:undefined,reacting:undefined,reactionOrigin:undefined,reactionError:undefined,reposting:undefined,repostOrigin:undefined,repostError:undefined,owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{target:undefined,defaultReaction:owner?this.imagePorts.preferences?.defaultReaction?.(owner)??DEFAULT_REACTION:DEFAULT_REACTION,broadcast:owner?this.imagePorts.preferences?.broadcast?.(owner)??false:false}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed&&!this.state.reactionAccepted?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
  setDraft=(draft:string)=>{if(!this.state.busy&&!this.ended){if(draft!==this.state.draft)this.cached=undefined;const urls=new Set(bodyUrlOccurrences(draft));for(const url of this.attachments.keys())if(!urls.has(url))this.attachments.delete(url);this.update({draft,error:undefined});}};
+ clearTarget=()=>{if(!this.ended){this.cached=undefined;this.update({target:undefined});}};
  setTarget=(target?:ComposeTarget)=>{if(this.state.busy||this.ended)return;this.cached=undefined;this.update({target,error:undefined});};
  reportError=(error:string)=>this.update({error});
  send=async()=>{
@@ -55,6 +60,42 @@ export class ComposerController{
   }catch(error){if(current())this.update({error:error instanceof Error?error.message:'投稿できませんでした。'});}
   finally{if(this.job===controller){if(current())this.update({busy:false});this.job=undefined;this.sending=false;}}
  };
+ private signProtocol=async(base:{kind:number;created_at:number;content:string;tags:string[][]},owner:string,signal:AbortSignal)=>{
+  if(this.signing)throw Error('拡張側の署名要求への応答を待ってください。');
+  const extension=this.provider();if(!extension?.signEvent)throw Error('NIP-07の署名機能が見つかりません。');
+  const before=await extensionCall(()=>extension.getPublicKey(),signal);if(before!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。');
+  const value=await extensionCall(()=>{this.signing=true;const pending=Promise.resolve().then(()=>extension.signEvent!(structuredClone(base)));void pending.then(()=>{this.signing=false;},()=>{this.signing=false;});return pending;},signal) as Note;
+  signal.throwIfAborted();if(value?.pubkey!==owner||value.kind!==base.kind||value.content!==base.content||value.created_at!==base.created_at||JSON.stringify(value.tags)!==JSON.stringify(base.tags)||!await verifiedEvent(value))throw Error('署名結果の公開鍵・本文・ID・署名が一致しません。');
+  const after=await extensionCall(()=>extension.getPublicKey(),signal);signal.throwIfAborted();if(after!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。');return structuredClone(value);
+ };
+ setDefaultReaction=(emoji:string)=>{const owner=this.state.owner;if(!owner||!unicodeEmoji(emoji)||this.ended)return;try{this.imagePorts.preferences?.saveDefaultReaction?.(owner,emoji);this.update({defaultReaction:emoji,error:undefined});}catch{this.update({error:'デフォルトのリアクションを保存できませんでした。'});}};
+ react=async(event:Note,emoji:string,lookup:Lookup)=>{
+  if(this.ended||this.state.busy||this.state.uploading)return;
+  const owner=this.state.owner,urls=this.urls(),generation=this.generation;
+  if(!owner||!urls.length||!unicodeEmoji(emoji)){this.update({reactionOrigin:event.id,reactionError:!owner?'リアクションにはログインが必要です。':!urls.length?'write有効リレーがありません。':'Unicode絵文字を1つ選択してください。'});return;}
+  if(this.signing){this.update({reactionOrigin:event.id,reactionError:'拡張の署名要求への応答を待ってください。'});return;}
+  this.lastDeletionResult=undefined;const job=new AbortController();this.job=job;const signal=job.signal;
+  this.update({busy:true,reactionAccepted:false,reacting:event.id,reactionOrigin:event.id,reactionError:undefined});
+  const current=()=>!this.ended&&!signal.aborted&&generation===this.generation&&this.state.owner===owner;
+  let accepted=false;
+  try{
+   const target=await resolveComposeTarget(event,lookup,signal);if(!current())return;
+   await this.ownReactions.ready();if(!current())return;
+   const latest=this.ownReactions.latest(target.event.id);
+   if(latest&&(latest.content===emoji||(latest.content==='+'||latest.content==='')&&emoji===DEFAULT_REACTION||latest.content==='-'&&emoji==='👎'))return;
+   const old=this.ownReactions.known(target.event.id),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
+   let signed=this.reactionCache?.owner===owner&&this.reactionCache.target===target.event.id&&this.reactionCache.content===emoji&&this.reactionCache.tags===tags&&this.reactionCache.event.created_at>Math.max(0,...old.map(e=>e.created_at))?this.reactionCache.event:undefined;
+   if(!signed){signed=await this.signProtocol(base,owner,signal);if(!current())return;this.reactionCache={owner,target:target.event.id,content:emoji,tags,event:signed};}
+   if(isExpired(target.event))throw Error('リアクション対象の有効期限が切れました。');
+   this.sending=true;const result=await this.publish(signed,urls,signal);if(!current())return;
+   if(!result.accepted)throw Error('すべてのwriteリレーでリアクションの受理を確認できませんでした。同じ操作を再試行できます。');
+   accepted=true;this.reactionCache=undefined;await this.ownReactions.accept([signed]);if(!current())return;this.update({reactionAccepted:true});
+   const deletion=deletionPayload(old,owner,signed.id);
+   if(deletion)try{const event=await this.signProtocol(deletion,owner,signal);if(!current())return;const result=await this.publish(event,urls,signal);if(!current())return;this.lastDeletionResult=result;if(result.accepted)await this.ownReactions.accept([event]);}catch(error){if(current())this.lastDeletionResult=error;}
+  }catch(error){if(current()&&!accepted)this.update({reactionError:error instanceof Error?error.message:'リアクションを送信できませんでした。'});}
+  finally{if(this.job===job){this.job=undefined;this.sending=false;if(current())this.update({busy:false,reacting:undefined,reactionAccepted:undefined});}}
+ };
+ lastDeletionResult?:unknown;
  setBroadcast=(broadcast:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveBroadcast?.(owner,broadcast);this.update({broadcast,error:undefined});}catch{this.update({error:'ブロードキャスト設定を保存できませんでした。'});}};
  repost=async(event:Note,lookup:Lookup)=>{
   if(this.ended||this.state.busy||this.state.uploading)return;
@@ -73,10 +114,8 @@ export class ComposerController{
    const extension=this.provider();if(!extension?.signEvent)throw Error('NIP-07の署名機能が見つかりません。');
    let signed=this.repostCache?.owner===owner&&this.repostCache.target===original.id&&this.repostCache.content===base.content&&this.repostCache.tags===tags?this.repostCache.event:undefined;
    if(!signed){
-    const value=await extensionCall(()=>{this.signing=true;const promise=Promise.resolve().then(()=>extension.signEvent!(structuredClone(base)));void promise.then(()=>{this.signing=false;},()=>{this.signing=false;});return promise;},signal);if(!current())return;
-    const result=value as Note;
-    if(result?.pubkey!==owner||result.kind!==6||result.content!==base.content||result.created_at!==base.created_at||JSON.stringify(result.tags)!==tags||!await verifiedEvent(result))throw Error('署名結果の公開鍵・本文・ID・署名が一致しません。');
-    if(!current())return;signed=structuredClone(result);this.repostCache={owner,target:original.id,content:base.content,tags,event:signed};
+    signed=await this.signProtocol(base,owner,signal);if(!current())return;
+    this.repostCache={owner,target:original.id,content:base.content,tags,event:signed};
    }
    const key=await extensionCall(()=>extension.getPublicKey(),signal);if(!current())return;if(key!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
    if(isExpired(original))throw Error('リポスト元の有効期限が切れました。');
@@ -119,6 +158,6 @@ export class ComposerController{
    }catch(error){if(!current())break;errors.push(`${files[index].name.slice(0,150)}：${error instanceof Error?error.message:'メディアをアップロードできませんでした。'}`);this.update({uploadErrors:[...errors]});if(this.signing){errors.push('未決の署名要求があるため、残りのメディア処理を停止しました。');this.update({uploadErrors:[...errors]});break;}}
   }}finally{this.imageRunning=false;if(this.uploadJob===job){this.uploadJob=undefined;this.update({uploading:undefined});}}
  };
- suspend=()=>{this.repostCache=undefined;this.update({reposting:undefined});this.uploadJob?.abort();this.uploadJob=undefined;this.update({uploading:undefined});this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.update({busy:false,error:this.state.busy?'処理を終了しました。すでに投稿が届いている可能性があります。':this.state.error});};
- dispose=()=>{this.ended=true;this.suspend();this.unsubscribe();this.listeners.clear();};
+ suspend=()=>{this.reactionCache=undefined;this.update({reacting:undefined});this.repostCache=undefined;this.update({reposting:undefined});this.uploadJob?.abort();this.uploadJob=undefined;this.update({uploading:undefined});this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.update({busy:false,error:this.state.busy&&!this.state.reactionAccepted?'処理を終了しました。すでに投稿が届いている可能性があります。':this.state.error});};
+ dispose=()=>{this.ended=true;this.suspend();this.unsubscribe();this.ownReactions.dispose();this.listeners.clear();};
 }

@@ -1,3 +1,6 @@
+import {EmojiPickerContext} from './reaction/context';
+import {EmojiPickerModal} from './components/EmojiPickerModal';
+import {useReactionVisibility} from './reaction/visible';
 import {RepostContext} from './compose/repostContext';
 import {composePlacement,type ComposePlacement} from './compose/placement';
 import {ComposeContext} from './compose/context';
@@ -31,6 +34,10 @@ const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
 export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer }: { store: TimelineStore;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   useEffect(trackModalInput,[]);
+  const [emoji,setEmoji]=useState<{opener:HTMLElement;select:(emoji:string)=>void;owner?:string}>();
+  const openEmoji=useCallback((opener:HTMLElement,select:(emoji:string)=>void)=>{store.pause(true);setEmoji({opener,select,owner:composer?.getSnapshot().owner});},[composer,store]);
+  const closeEmoji=useCallback(()=>setEmoji(undefined),[]);
+  const selectEmoji=useCallback((value:string)=>{setEmoji(undefined);if(emoji&&composer?.getSnapshot().owner===emoji.owner)emoji.select(value);},[emoji,composer]);
   const [composeError,setComposeError]=useState<string>();
   const [composeRequest,setComposeRequest]=useState<{sequence:number;opener:HTMLElement;placement:ComposePlacement}>();
   const composeJob=useRef<AbortController|undefined>(undefined);
@@ -77,14 +84,15 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
   const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
-  const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open);store.setAtTop(window.scrollY<=8);},[store,detail]);
+  const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
   useEffect(()=>()=>detail.close(),[detail]);
-  useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;composeJob.current?.abort();detail.close();setMedia(undefined);setUsers(undefined);setComposeError(undefined);setComposeRequest(undefined);setPanel(undefined);}});},[account,detail]);
+  useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;composeJob.current?.abort();detail.close();setMedia(undefined);setUsers(undefined);setEmoji(undefined);setComposeError(undefined);setComposeRequest(undefined);setPanel(undefined);}});},[account,detail]);
   function openReply(reference:EventReference,origin:string,opener?:HTMLElement) {
     detailOpener.current=opener;
     store.pause(true);detail.open(reference,origin);
   }
   const {notes, pendingCount, pendingOverflow, relays, revision, timelineReports, reactionReports} = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  useReactionVisibility(composer,useMemo(()=>({notes,detail:detailState.note?.id,open:detailState.open,panel,owner:accountState?.pubkey}),[notes,detailState.note?.id,detailState.open,panel,accountState?.pubkey]));
   useLayoutEffect(()=>{
     timelineScroll.current=0;
     if(!panel&&!detail.getSnapshot().open&&!media&&!users){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
@@ -100,14 +108,14 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main>
       {account&&<AccountArea composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports}/>}
       <div hidden={!!panel}>
-      {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+      {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
       <div className="new-posts" aria-live="polite">{active && pendingCount > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
@@ -118,7 +126,8 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
       </div>
     </main>
     <PostDetailModal operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
+    {emoji&&<EmojiPickerModal opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider>;
 }

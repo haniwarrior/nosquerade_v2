@@ -9,7 +9,7 @@ export type Publish=(event:Note,urls:readonly string[],signal:AbortSignal)=>Prom
 /** Same pool, one already verified event, finite OK wait; no AUTH signer or extra REQ. */
 export function eventPublisher(rx:RxNostr,timeoutMs=8000):Publish{
  return async(event,urls,signal)=>{
-  if(signal.aborted)throw aborted();if((event.kind!==1&&event.kind!==6)||isExpired(event)||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(signal.aborted)throw aborted();
+  if(signal.aborted)throw aborted();if(![1,5,6,7].includes(event.kind)||isExpired(event)||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(signal.aborted)throw aborted();
   const targets=[...new Set(urls.map(url=>new URL(url).href))];if(!targets.length)throw Error('write有効リレーがありません。');
   return new Promise((resolve,reject)=>{
    const group=new Subscription(),statuses=new Map(targets.map(url=>[url,'unconfirmed' as PublishResult['relays'][number]['status']]));let done=false;

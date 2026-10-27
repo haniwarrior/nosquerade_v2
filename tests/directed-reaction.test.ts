@@ -58,7 +58,7 @@ test('Reaction values are bounded, custom emoji use own safe tags, no profile lo
   for(const content of ['+', '', '-', '🔥', '<script>x</script>', ':cat:']){
     const event=reaction([['e',id],['p',self],['emoji','cat','https://emoji.example/cat.png']],content),original=JSON.stringify(event);
     const html=renderToStaticMarkup(createElement(PostCard,{note:event,viewer:self}));
-    assert.match(html,/data-state="directed"/);assert.match(html,/❤\uFE0E Reaction/);assert.match(html,/reaction-body/);
+    assert.match(html,/data-state="directed"/);assert.match(html,/♡ Reaction/);assert.match(html,/reaction-body/);
     assert.doesNotMatch(html,/post-card__footer|<a |<script|post-profile/);assert.equal(JSON.stringify(event),original);
     if(content===':cat:'){assert.match(html,/alt=":cat:"/);assert.match(html,/loading="lazy"/);assert.doesNotMatch(html,/src=/);}
   }

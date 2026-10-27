@@ -28,7 +28,7 @@ test('Reaction reference reuses recipient validation and only the final e relay 
     assert.match(html,/<button[^>]+class="reaction-badge"[^>]+disabled=""/);assert.doesNotMatch(html,/post-card__footer/);
   }
   const html=renderToStaticMarkup(createElement(PostCard,{note:reaction,viewer:self,onReaction:()=>assert.fail()}));
-  assert.match(html,/<button[^>]+class="reaction-badge"[^>]*>❤︎ Reaction<\/button>/);assert.doesNotMatch(html,/disabled=|post-card__footer/);
+  assert.match(html,/<button[^>]+class="reaction-badge"[^>]*>♡ Reaction<\/button>/);assert.doesNotMatch(html,/disabled=|post-card__footer/);
   assert.match(html,/<div class="reaction-body"><span>❤️<\/span><\/div>/);
 });
 test('Reaction detail uses held/pending and LRU before lookup; ID/hint flow through unchanged, targets never inserted',async()=>{

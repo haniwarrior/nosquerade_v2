@@ -42,5 +42,5 @@ export function ComposerSurface({controller,header,blocked,request,onAcquire,onR
  useEffect(()=>{if(form.current&&floating.current)return observeComposer(form.current,floating.current,header.current,blocked||open);},[state.owner,blocked,open,header]);
  if(!state.owner)return null;
  return <><div ref={form} data-compose-inline><ComposerForm controller={controller} state={state}/></div><button ref={floating} type="button" className="compose-floating" aria-label="投稿フォームを開く" style={{visibility:'hidden'}} onClick={event=>{origin.current=event.currentTarget;setOpen(true);}}>🖋️</button>
- {open&&<ComposeOverlay controller={controller} state={state} opener={origin.current} onClose={()=>setOpen(false)} onAcquire={onAcquire} onRelease={onRelease}/>}</>;
+ {open&&<ComposeOverlay controller={controller} state={state} opener={origin.current} onClose={()=>{controller.clearTarget();setOpen(false);}} onAcquire={onAcquire} onRelease={onRelease}/>}</>;
 }

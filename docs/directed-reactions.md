@@ -1,5 +1,7 @@
 # 自分宛ヘッダーとNIP-25 Reaction（2026-10-25）
 
+現在はUnicodeリアクションの送信・変更・公開鍵別復元に対応しています。以下の記録の当時の未実装事項は[Reaction送信・復元](reaction-publishing.md)で更新しています。Reactionバッジは`♡ Reaction`、🖋️は下部中央、投稿オーバーレイ終了時には本文を残して対象モードを解除します。
+
 ## 調査・仕様
 
 既存はkind:1/6の作者指定フォローREQ、同じrx-nostrインスタンスの有限参照取得、独立したTimelineStore、PostDisplayStateのstandard、PostBodyの原文トークンとNIP-30描画を使用していた。旧版の `/Users/haniwar/nosquerade/src/style.css` の `.post-top--me` は #fff7ed。添付画像に合わせ、この色をヘッダーだけへ適用した。旧版・Wayne's Noteの実装は変更・流用していない。
