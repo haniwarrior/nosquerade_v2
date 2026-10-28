@@ -5,10 +5,10 @@
 .post-body__fold { max-height: var(--fold-max); overflow: hidden; }
 .post-body__fold .post-body__head { max-height: var(--fold-head); overflow: hidden; }
 .post-body__fold .post-body__tail { max-height: var(--fold-tail); overflow: hidden; }
-.post-body__toggle { display: flex; justify-content: center; align-items: center; gap: 4px; width: 100%; height: 24px; margin: 4px 0; padding: 1px 6px; border: 0; border-radius: 6px; background: var(--color-strip); font: inherit; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.post-body__toggle { display: flex; justify-content: center; align-items: center; gap: 4px; width: 100%; height: 24px; margin: 4px 0; padding: 1px 6px; border: 0; border-radius: 6px; background: var(--color-button, var(--color-strip)); font: inherit; font-size: 12px; line-height: 20px; white-space: nowrap; }
 .post-body__toggle span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .post-body__toggle strong { flex: 0 0 auto; font-weight: 400; }
-.post-body__toggle:hover { background: #eeeff1; }
+.post-body__toggle:hover { background: var(--color-button-hover, #eeeff1); }
 
 a.post-url { color: inherit; text-decoration: underline; text-decoration-color: #8888; text-underline-offset: .15em; }
 a.post-url:hover { text-decoration-color: currentColor; }

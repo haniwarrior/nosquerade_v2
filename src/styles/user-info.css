@@ -2,7 +2,7 @@
 .user-info[open] { display: flex; flex-direction: column; }
 .user-info::backdrop { background: #0008; }
 .user-info__header { display: grid; grid-template-columns: 28px minmax(0,1fr) 28px; align-items: center; gap: 8px; padding: 8px; flex: 0 0 auto; }
-.user-info__close { width: 28px; height: 28px; border: 0; border-radius: 999px; background: #0000000d; color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 18px; line-height: 1; }
+.user-info__close { width: 28px; height: 28px; border: 0; border-radius: 999px; background: var(--color-close, #0000000d); color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 18px; line-height: 1; }
 .user-info__list { list-style: none; margin: 0; padding: 8px 16px 16px; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .user-info__row { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 0; }
 .user-info__row + .user-info__row { border-top: 1px solid var(--color-card-border); }
@@ -17,7 +17,7 @@
 .mention-badge:not(:disabled) { cursor: pointer; }
 .mention-badge:not(:disabled):hover { background: #d1fae5; }
 button.post-action--right:not(:disabled) { cursor: pointer; }
-button.post-action--right:not(:disabled):hover { background: #fafafa; }
+button.post-action--right:not(:disabled):hover { background: var(--color-action-hover, #fafafa); }
 
 .user-info__header::before { content: ''; }
 .user-info__header h2 { margin: 0; min-width: 0; text-align: center; font-size: 14px; font-weight: 400; }

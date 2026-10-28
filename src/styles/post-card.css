@@ -14,8 +14,8 @@
 .quote-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #dc2626; background: #fef2f2; box-shadow: 2px 2px 4px -1px #0003; }
 .quote-badge:hover { background: #fee2e2; }
 .quote-badge:active { box-shadow: none; }
-.quote-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 90%; min-width: 0; margin: 12px auto 4px; padding: 12px; border: 1px solid #e6e6e9; border-radius: 10px; background: #f8fafc; box-shadow: 1px 1px 4px inset #8882; overflow-wrap: anywhere; }
-.quote-card__time { display: block; margin-bottom: 4px; padding: 2px 4px; border-radius: var(--radius-strip); color: var(--color-muted); background: #eceff3; font-size: 12px; }
+.quote-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 90%; min-width: 0; margin: 12px auto 4px; padding: 12px; border: 1px solid var(--color-control-border, #e6e6e9); border-radius: 10px; background: var(--color-preview, #f8fafc); box-shadow: 1px 1px 4px inset #8882; overflow-wrap: anywhere; }
+.quote-card__time { display: block; margin-bottom: 4px; padding: 2px 4px; border-radius: var(--radius-strip); color: var(--color-muted); background: var(--color-preview-strip, #eceff3); font-size: 12px; }
 .quote-card .post-body { display: block; }
 .quote-card__status { font-size: 12px; color: var(--color-muted); }
 
@@ -31,7 +31,7 @@
 /* Legacy footer proportions; shrink equal columns only when the card needs it. */
 .post-card__footer { margin-top: 10px; }
 .post-actions { --action-width: 48px; --action-gap: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, var(--action-width))) minmax(0, 1fr) minmax(0, var(--action-width)); align-items: center; gap: var(--action-gap); min-width: 0; }
-.post-action { display: flex; align-items: center; justify-content: center; min-width: 0; height: 24px; padding: 0; border: 1px solid #e6e6e9; border-radius: 8px; background: #fff; color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 14px; line-height: 1; letter-spacing: .02em; white-space: nowrap; cursor: default; box-shadow: 2px 2px 3px -1px #0002; }
+.post-action { display: flex; align-items: center; justify-content: center; min-width: 0; height: 24px; padding: 0; border: 1px solid var(--color-control-border, #e6e6e9); border-radius: 8px; background: var(--color-button, #fff); color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 14px; line-height: 1; letter-spacing: .02em; white-space: nowrap; cursor: default; box-shadow: 2px 2px 3px -1px #0002; }
 .post-action--right { grid-column: 6; }
 @media (max-width: 420px) { .post-actions { --action-gap: 6px; } }
 

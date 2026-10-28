@@ -13,6 +13,8 @@ export class Preferences {
   saveDefaultReaction(pubkey:string,value:string){if(!validKey(pubkey)||!unicodeEmoji(value))throw Error('絵文字が不正です。');this.storage.setItem('nosquerade:reaction-default:'+pubkey,JSON.stringify(value));}
   ownReactions(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:own-reactions:'+pubkey);if(!raw||new TextEncoder().encode(raw).length>REACTION_CACHE_BYTES)return [];return JSON.parse(raw);}
   saveOwnReactions(pubkey:string,events:readonly Note[]){if(!validKey(pubkey))throw Error('アカウントが不正です。');const selected:Note[]=[];let size=2;for(const e of events.slice(0,REACTION_CACHE_COUNT)){const bytes=new TextEncoder().encode(JSON.stringify(e)).length+1;if(size+bytes>REACTION_CACHE_BYTES)continue;selected.push(e);size+=bytes;}this.storage.setItem('nosquerade:own-reactions:'+pubkey,JSON.stringify(selected));}
+  kotatsu(pubkey:string):boolean {if(!validKey(pubkey))return false;try{return JSON.parse(this.storage.getItem('nosquerade:kotatsu:'+pubkey)??'false')===true;}catch{return false;}}
+  saveKotatsu(pubkey:string,value:boolean){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:kotatsu:'+pubkey,JSON.stringify(value===true));}
   broadcast(pubkey:string):boolean {if(!validKey(pubkey))return false;try{return JSON.parse(this.storage.getItem('nosquerade:repost-broadcast:'+pubkey)??'false')===true;}catch{return false;}}
   saveBroadcast(pubkey:string,value:boolean){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:repost-broadcast:'+pubkey,JSON.stringify(value===true));}
   images(pubkey:string):ImageSettings {try{return imageSettings(JSON.parse(this.storage.getItem('nosquerade:images:'+pubkey)??'null'));}catch{return imageSettings(null);}}

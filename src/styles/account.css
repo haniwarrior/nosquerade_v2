@@ -1,6 +1,6 @@
 .header-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.header-controls button, .account-panel button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: #fff; box-shadow: 2px 2px 4px -1px #0002; font-size: 12px; }
-.header-controls button:hover, .account-panel button:hover { background: #f3f4f6; }
+.header-controls button, .account-panel button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); box-shadow: 2px 2px 4px -1px #0002; font-size: 12px; }
+.header-controls button:hover, .account-panel button:hover { background: var(--color-button-hover, #f3f4f6); }
 .header-controls button:disabled, .account-panel button:disabled { opacity: .5; cursor: default; }
 .account-key { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-notice, .fine-print { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
@@ -10,7 +10,7 @@
 .account-panel h3 { font-size: 14px; }
 .account-panel hr { margin: 20px 0; border: 0; border-top: 1px solid var(--color-ring); }
 .relay-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; }
-.relay-row input[type=url] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: #fff; font: inherit; }
+.relay-row input[type=url] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); font: inherit; }
 .relay-flags, .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .relay-flags label { display: inline-flex; align-items: center; gap: 2px; }
 .relay-status, .follow-list { padding-left: 20px; overflow-wrap: anywhere; }
@@ -28,7 +28,7 @@
 .image-settings { min-width: 0; }
 .image-settings > label { display: block; margin: 12px 0; font-size: 14px; }
 .image-settings select, .image-settings input[type="range"] { display: block; width: 100%; max-width: 100%; margin-top: 6px; font: inherit; }
-.image-settings select { min-width: 0; padding: 8px; background: var(--color-card); color: var(--color-text); border: 1px solid var(--color-ring); border-radius: 8px; }
+.image-settings select { min-width: 0; padding: 8px; background: var(--color-input, var(--color-card)); color: var(--color-text); border: 1px solid var(--color-ring); border-radius: 8px; }
 
 .repost-settings {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0;font-size:14px;}
 .repost-settings>span {min-width:0;overflow-wrap:anywhere;}

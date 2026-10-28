@@ -1,3 +1,6 @@
+import {syncHeaderOcclusion} from './components/headerOcclusion';
+import {KotatsuContext} from './post/kotatsu';
+import './styles/kotatsu.css';
 import {EmojiPickerContext} from './reaction/context';
 import {EmojiPickerModal} from './components/EmojiPickerModal';
 import {useReactionVisibility} from './reaction/visible';
@@ -33,6 +36,9 @@ const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
 export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer }: { store: TimelineStore;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+  const kotatsu=useSyncExternalStore(composer?.subscribe??noSubscribe,()=>composer?.getSnapshot().kotatsu??false,()=>false);
+  useLayoutEffect(()=>{document.documentElement.dataset.kotatsu=kotatsu?'on':'off';},[kotatsu]);
+  useEffect(()=>()=>{delete document.documentElement.dataset.kotatsu;},[]);
   useEffect(trackModalInput,[]);
   const [emoji,setEmoji]=useState<{opener:HTMLElement;select:(emoji:string)=>void;owner?:string}>();
   const openEmoji=useCallback((opener:HTMLElement,select:(emoji:string)=>void)=>{store.pause(true);setEmoji({opener,select,owner:composer?.getSnapshot().owner});},[composer,store]);
@@ -70,7 +76,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   const closeMedia=useCallback(()=>setMedia(undefined),[]);
   const [panel,setPanel]=useState<AccountPanelKind>();
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
-  const timelineScroll=useRef(0);
+  const timelineScroll=useRef(0),content=useRef<HTMLElement>(null);
   function navigate(next:AccountPanelKind) {
     if(!panel&&next) timelineScroll.current=window.scrollY;
     if(next) store.pause(true);
@@ -79,9 +85,10 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useLayoutEffect(()=>{
     if(panel){store.pause(true);window.scrollTo({top:0,behavior:'instant'});}
     else {window.scrollTo({top:timelineScroll.current,behavior:'instant'});store.pause(false);store.setAtTop(window.scrollY<=8);}
+    syncHeaderOcclusion(header.current,content.current);
   },[panel,store]);
   const header=useRef<HTMLElement>(null);
-  useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
+  useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>{document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);syncHeaderOcclusion(el,content.current);};update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
   const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
@@ -99,7 +106,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   },[revision,store]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
-    const scroll = () => {if(!panel)store.setAtTop(window.scrollY <= 8);};
+    const scroll = () => {syncHeaderOcclusion(header.current,content.current);if(!panel)store.setAtTop(window.scrollY <= 8);};
     scroll();
     window.addEventListener('scroll', scroll, {passive: true});
     return () => window.removeEventListener('scroll', scroll);
@@ -108,11 +115,11 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
-    <main>
+    <main ref={content} className="app-content">
       {account&&<AccountArea composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports}/>}
       <div hidden={!!panel}>
       {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
@@ -129,5 +136,5 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     {emoji&&<EmojiPickerModal opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider>;
 }

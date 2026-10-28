@@ -1,4 +1,5 @@
-import {createContext,memo,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
+import {createContext,Fragment,memo,useMemo,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
+import {KotatsuContext,kotatsuLines,kotatsuVariant} from '../post/kotatsu';
 import type {Note} from '../timeline/store';
 import {bodyTokens,type BodyToken,type ProfileReference} from '../post/body';
 import {bodyPieces,foldBudget,lineCut,type BodyCut,type BodyPiece} from '../post/fold';
@@ -24,7 +25,10 @@ interface FoldLayout {head:BodyCut;tail:BodyCut;max:number;headHeight:number;tai
 export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean}){
   const openMedia=useContext(MediaContext);
   const lookup=useContext(ProfileContext),pending=useRef(new Map<string,AbortController>());
-  const tokens=bodyTokens(note,content),root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);
+  const kotatsu=useContext(KotatsuContext)&&note.kind===1;
+  const sourceTokens=bodyTokens(note,content);
+  const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
+  const tokens=lines?.tokens??sourceTokens,root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);
   const [names,setNames]=useState<Record<string,{name?:string}>>({}),[images,setImages]=useState<Record<string,ImageState>>({});
   const [layout,setLayout]=useState<FoldLayout>(),[expanded,setExpanded]=useState(false),[measuring,setMeasuring]=useState(()=>truncate&&typeof window!=='undefined'),[revision,setRevision]=useState(0);
   const lastHeight=useRef(0);
@@ -56,14 +60,14 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
     lastHeight.current=root.current?.getBoundingClientRect().height??0;
   });
   const measuringNow=truncate&&!expanded&&measuring,folded=!!layout&&!expanded&&truncate;
-  const render=(pieces:BodyPiece[])=>pieces.map(({token,index,text})=><span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>);
+  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=><Fragment key={index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />}<span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span></Fragment>);
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
   const style=measuringNow?{height:lastHeight.current,position:'relative'} as CSSProperties:undefined;
   return <div ref={root} className="post-body" data-body-mode={measuringNow?'measuring':folded?'collapsed':expanded&&truncate?'expanded':'full'} style={style}>
     {measuringNow?<div ref={measure} className="post-body__measure">{render(bodyPieces(tokens))}</div>:folded?<div className="post-body__fold" style={{'--fold-max':`${layout.max}px`,'--fold-head':`${layout.headHeight}px`,'--fold-tail':`${layout.tailHeight}px`} as CSSProperties}>
       <div className="post-body__head">{render(bodyPieces(tokens,start,layout.head))}</div>
       <button type="button" className="post-body__toggle" aria-expanded={false} aria-label="中間部分を省略しました。全文を表示" onClick={()=>{setMeasuring(false);setExpanded(true);}}><span>中間部分を省略しました。</span><strong>全文を表示</strong></button>
-      <div className="post-body__tail">{render(bodyPieces(tokens,layout.tail,end))}</div>
+      <div className="post-body__tail">{render(bodyPieces(tokens,layout.tail,end),layout.tail)}</div>
     </div>:render(bodyPieces(tokens))}
   </div>;
 });

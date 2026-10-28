@@ -1,0 +1,43 @@
+/* Stable sibling behind the app; native dialog top layers retain their existing stacking. */
+#root { isolation: isolate; }
+.kotatsu-background { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 95% 85% at 50% 0%, #f56a36 0%, #ce3d30 28%, #862033 65%, #350d20 100%); opacity: 0; transition: opacity 2s ease-in-out; }
+.kotatsu-background.is-active { opacity: 1; }
+.kotatsu-aa { user-select: none; -webkit-user-select: none; }
+.kotatsu-aa::before { content: attr(data-aa); white-space: pre; font-size: .85em; }
+@media (prefers-reduced-motion: reduce) { .kotatsu-background { transition-duration: 0s; } }
+
+/* Keep the header transparent throughout both directions of the shared fade.
+   Restore its opaque sticky surface only after the background reaches zero. */
+.kotatsu-background ~ .topbar { transition: background-color 0s 2s, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+.kotatsu-background.is-active ~ .topbar { background-color: transparent; transition-delay: 0s; }
+/* Clip paint, not layout: scrolled cards must not show through the sticky header. */
+.app-content { clip-path: inset(var(--header-occlusion, 0px) -100vmax -100vmax); }
+/* Keep disabled controls' original opacity, over an identically colored surface. */
+.kotatsu-background ~ main .composer__buttons { position: relative; isolation: isolate; }
+.kotatsu-background ~ main .composer__buttons::before,
+.kotatsu-background ~ main .composer__buttons::after { content: ''; position: absolute; left: 0; width: 60px; height: 32px; border-radius: 8px; z-index: -1; pointer-events: none; background-color: var(--color-composer-underlay, transparent); transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+.kotatsu-background ~ main .composer__buttons::before { top: 0; }
+.kotatsu-background ~ main .composer__buttons::after { bottom: 0; }
+:root[data-kotatsu="on"] {
+ --color-card: #fff5f0;
+ --color-input: #fff4ef;
+ --color-button: #ffe9e0;
+ --color-button-hover: #ffdfd2;
+ --color-action-hover: #ffdfd2;
+ --color-button-active: #ffd6c6;
+ --color-close: #ffe9e0;
+ --color-target: #fff0e8;
+ --color-ring: #e4bbb1;
+ --color-card-border: #e4bbb1;
+ --color-control-border: #e4bbb1;
+ --color-strip: #fff0e8;
+ --color-preview: #fff4ef;
+ --color-preview-strip: #ffe9e0;
+ --color-composer-underlay: #ffe9e0;
+}
+/* Color-only transitions: no dimensions, typography, opacity or state colors. */
+:where(.post-card, .post-top, .quote-card, .quote-card__time, .composer__input, .composer__btn, .composer-target, .composer-target button, .post-action, .header-controls button, .account-panel, .account-panel button:not(.broadcast-switch), .relay-row input, .image-settings select, .server-preview, .post-modal, .post-modal__back, .post-modal__close, .user-info, .user-info__close, .compose-modal, .compose-modal__header button, .emoji-modal, .emoji-modal>header button, .new-posts__button, .post-body__toggle) { transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+ :root { --kotatsu-color-duration: 0s; }
+ .kotatsu-background ~ .topbar { transition-delay: 0s; }
+}
