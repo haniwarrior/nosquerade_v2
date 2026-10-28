@@ -1,4 +1,3 @@
-import {syncHeaderOcclusion} from './components/headerOcclusion';
 import {KotatsuContext} from './post/kotatsu';
 import './styles/kotatsu.css';
 import {EmojiPickerContext} from './reaction/context';
@@ -76,7 +75,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   const closeMedia=useCallback(()=>setMedia(undefined),[]);
   const [panel,setPanel]=useState<AccountPanelKind>();
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
-  const timelineScroll=useRef(0),content=useRef<HTMLElement>(null);
+  const timelineScroll=useRef(0);
   function navigate(next:AccountPanelKind) {
     if(!panel&&next) timelineScroll.current=window.scrollY;
     if(next) store.pause(true);
@@ -85,10 +84,9 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useLayoutEffect(()=>{
     if(panel){store.pause(true);window.scrollTo({top:0,behavior:'instant'});}
     else {window.scrollTo({top:timelineScroll.current,behavior:'instant'});store.pause(false);store.setAtTop(window.scrollY<=8);}
-    syncHeaderOcclusion(header.current,content.current);
   },[panel,store]);
   const header=useRef<HTMLElement>(null);
-  useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>{document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);syncHeaderOcclusion(el,content.current);};update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
+  useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
   const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
@@ -106,7 +104,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   },[revision,store]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
-    const scroll = () => {syncHeaderOcclusion(header.current,content.current);if(!panel)store.setAtTop(window.scrollY <= 8);};
+    const scroll = () => {if(!panel)store.setAtTop(window.scrollY <= 8);};
     scroll();
     window.addEventListener('scroll', scroll, {passive: true});
     return () => window.removeEventListener('scroll', scroll);
@@ -119,7 +117,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
-    <main ref={content} className="app-content">
+    <main>
       {account&&<AccountArea composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports}/>}
       <div hidden={!!panel}>
       {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}

@@ -1,17 +1,17 @@
 /* Stable sibling behind the app; native dialog top layers retain their existing stacking. */
+:root { --kotatsu-gradient: radial-gradient(ellipse 95% 85% at 50% 0%, #f56a36 0%, #ce3d30 28%, #862033 65%, #350d20 100%); }
 #root { isolation: isolate; }
-.kotatsu-background { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 95% 85% at 50% 0%, #f56a36 0%, #ce3d30 28%, #862033 65%, #350d20 100%); opacity: 0; transition: opacity 2s ease-in-out; }
+.kotatsu-background { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s ease-in-out; }
 .kotatsu-background.is-active { opacity: 1; }
 .kotatsu-aa { user-select: none; -webkit-user-select: none; }
 .kotatsu-aa::before { content: attr(data-aa); white-space: pre; font-size: .85em; }
-@media (prefers-reduced-motion: reduce) { .kotatsu-background { transition-duration: 0s; } }
 
-/* Keep the header transparent throughout both directions of the shared fade.
-   Restore its opaque sticky surface only after the background reaches zero. */
-.kotatsu-background ~ .topbar { transition: background-color 0s 2s, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
-.kotatsu-background.is-active ~ .topbar { background-color: transparent; transition-delay: 0s; }
-/* Clip paint, not layout: scrolled cards must not show through the sticky header. */
-.app-content { clip-path: inset(var(--header-occlusion, 0px) -100vmax -100vmax); }
+/* An opaque sticky header shields content even if JavaScript scroll events lag.
+   Its decorative plane shares viewport-sized gradient coordinates with the page. */
+.kotatsu-background ~ .topbar { transition: border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+.kotatsu-background ~ .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s ease-in-out; }
+.kotatsu-background, .kotatsu-background ~ .topbar::before { background-image: var(--kotatsu-gradient); background-size: 100vw 100vh; background-size: 100vw 100lvh; background-position: 50% 0; background-repeat: no-repeat; }
+.kotatsu-background.is-active ~ .topbar::before { opacity: 1; }
 /* Keep disabled controls' original opacity, over an identically colored surface. */
 .kotatsu-background ~ main .composer__buttons { position: relative; isolation: isolate; }
 .kotatsu-background ~ main .composer__buttons::before,
@@ -38,6 +38,7 @@
 /* Color-only transitions: no dimensions, typography, opacity or state colors. */
 :where(.post-card, .post-top, .quote-card, .quote-card__time, .composer__input, .composer__btn, .composer-target, .composer-target button, .post-action, .header-controls button, .account-panel, .account-panel button:not(.broadcast-switch), .relay-row input, .image-settings select, .server-preview, .post-modal, .post-modal__back, .post-modal__close, .user-info, .user-info__close, .compose-modal, .compose-modal__header button, .emoji-modal, .emoji-modal>header button, .new-posts__button, .post-body__toggle) { transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
 @media (prefers-reduced-motion: reduce) {
+ .kotatsu-background, .kotatsu-background ~ .topbar::before { transition-duration: 0s; }
  :root { --kotatsu-color-duration: 0s; }
- .kotatsu-background ~ .topbar { transition-delay: 0s; }
+
 }
