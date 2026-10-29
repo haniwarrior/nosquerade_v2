@@ -20,6 +20,9 @@
 :root[data-kotatsu="on"] {
  --kotatsu-canvas-color: #350d20;
  --color-card: #fff5f0;
+ /* Three warm surfaces: card, standard header (~#fcece5), directed (~#f9d6bc). */
+ --color-post-header: color-mix(in srgb, var(--color-card) 85%, #ebbaa7);
+ --color-directed: color-mix(in srgb, var(--color-card) 70%, #eb8e43);
  --color-input: #fff4ef;
  --color-button: #ffe9e0;
  --color-button-hover: #ffdfd2;

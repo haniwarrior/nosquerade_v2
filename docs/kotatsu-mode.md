@@ -167,3 +167,20 @@ iPhone実機・iOS Simulatorは引き続き利用できず、慣性スクロー�
 PC幅・320pxで既存のデザイン／フェード検証および重ねたモーダルの連続開閉検証も成功。背景とカードがWebページの下端まで描かれることを視覚確認した。ただし、ヒットテストとMacの画面高変更はiPhoneのGPU描画・慣性スクロール・実アドレスバー伸縮の検証ではない。実機での解消は未確認であり、今回の因果関係をiOS上で確定したとは報告しない。
 
 変更は`src/styles/base.css`、`src/styles/kotatsu.css`、`tests/kotatsu-layout.test.ts`、`tests/kotatsu-ui.tsx`、本記録のみ。モーダルの保存／復元処理、AA、暖色のカードとボタン、Nostr関連のソースは変更していない。
+
+## 投稿ヘッダーの暖色濃淡（2026-10-30）
+
+こたつONの通常帯は従来`--color-strip: #fff0e8`を使用し、カード本体`#fff5f0`との差が小さかった。強調帯は通常テーマの`--color-directed: #fff7ed`がそのまま残り、暖色カードに対する通常・強調の段階が分かりにくかった。
+
+`kotatsu.css`のONスコープで、カード本体を基準に次を定義した。
+
+- 通常投稿用`--color-post-header`：`color-mix(in srgb, var(--color-card) 85%, #ebbaa7)`。約`#fcece5`。
+- 既存の強調トークン`--color-directed`：`color-mix(in srgb, var(--color-card) 70%, #eb8e43)`。約`#f9d6bc`。
+
+`post-card.css`の通常帯だけ、新トークンを優先し未定義時は従来の`--color-strip`へ戻す。設定候補カードなどにも使う共通strip自体は変更しない。強調帯は従来どおり`data-state="directed"`の共通トークンを使用するため、自分宛Reaction／Reply／Mention、自分の投稿へのQuote／Repostはすべて同一色となる。日時とバッジを含む`.post-top`全体を着色し、判定ロジック・形状・寸法・バッジ色は変更していない。
+
+OFFの`#f8fafc`（通常帯）／`#fff7ed`（強調帯）への復帰、約2秒の既存background-color遷移とreduced-motion対応を維持。カード本体、背景レイヤー、AA、通信、client情報、モーダル・スクロール処理は変更しない。
+
+回帰テスト：ON限定のトークン・OFFの既存値とfallback・色遷移/reduced-motionの保持を確認。5種類の強調対象を実際のPostCardでReactサーバー描画し、通常カード・詳細のいずれも日時とバッジを含む単一のdirected帯になることを確認した。
+
+ブラウザー操作ツールが利用できないため、今回のPC／320px実画面、実際のフェード・iPhone描画の目視検証は未実施。CSS上の寸法は変更していない。`npm test`は234件成功（失敗0）、`npm run build`成功、`git diff --check`成功。

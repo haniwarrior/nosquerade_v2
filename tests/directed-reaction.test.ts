@@ -105,3 +105,13 @@ test('mixed Reaction/follow payloads keep original byte budget',()=>{
   for(let n=1;n<200;n++)store.receive({...reaction(),id:n.toString(16).padStart(64,'0'),created_at:n,content:'x'.repeat(60000)});
   assert.ok(store.getSnapshot().notes.length<200);assert.ok(new TextEncoder().encode(JSON.stringify(store.getSnapshot().notes)).length<=4*1024*1024+201);
 });
+
+test('all directed types share one whole header band in timeline and detail, standard posts stay standard',()=>{
+ const cases=[reaction(),note([['e',id,'','reply',self]]),note([],uri(self)),note([['q',id]]),note([['e',id],['p',self]],JSON.stringify(parent),6)];
+ for(const event of cases)for(const detail of [false,true]){
+  const html=renderToStaticMarkup(createElement(PostCard,{note:event,viewer:self,getKnownEvent:()=>parent,detail,onReply:()=>{},onQuote:()=>{},onRepost:()=>{},onReaction:()=>{}}));
+  assert.equal((html.match(/class="post-top" data-state="directed"/g)??[]).length,1);
+  assert.match(html,/<div class="post-top" data-state="directed"><time[\s\S]*<span class="post-badges">/);
+ }
+ const standard=renderToStaticMarkup(createElement(PostCard,{note:note(),viewer:self}));assert.match(standard,/class="post-top" data-state="standard"/);
+});
