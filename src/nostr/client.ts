@@ -1,3 +1,5 @@
+import {ClientRepository} from '../clientInfo/repository';
+import {clientInfoQuery} from '../clientInfo/query';
 import {ownReactionQuery} from './ownReactions';
 import {eventPublisher} from './publish';
 import {subscribeReactions} from './reactions';
@@ -33,6 +35,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   rx.setDefaultRelays((options.relays ?? DEFAULT_RELAYS).map(url => ({url, read: true, write: true})));
   const hintBudget=new RelayHintBudget();
   const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget));
+  const clients=new ClientRepository(clientInfoQuery(rx,hintBudget,()=>authors));
   const profiles=new ProfileRepository(profileInfoQuery(rx,hintBudget));
   const subscriptions = new Subscription();
   let stopped=false,owner:string|undefined,authors:readonly string[]=[],target='';
@@ -65,13 +68,13 @@ export function createTimelineClient(store: TimelineStore, options: {
     const fingerprint=JSON.stringify([nextOwner,nextAuthors]);if(target===fingerprint)return;
     const changedOwner=owner!==nextOwner;
     if(changedOwner)setReactionAccount(undefined);
-    target=fingerprint;owner=nextOwner;authors=nextAuthors;endTimeline();if(reactionOwner)stopReactions();store.reset(!changedOwner);
+    target=fingerprint;owner=nextOwner;authors=nextAuthors;endTimeline();clients.clear();if(reactionOwner)stopReactions();store.reset(!changedOwner);
     if(changedOwner){repository.clear();profiles.clear();}
     startTimeline();if(reactionOwner)startReactions();
   };
   const stop=()=>{
     if(stopped)return;stopped=true;endTimeline();stopReactions();store.setReactionOwner(undefined);
-    profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
+    clients.dispose();profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
   };
   let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));
   const setRelays=(relays:RelaySetting[])=>{
@@ -79,11 +82,11 @@ export function createTimelineClient(store: TimelineStore, options: {
     const next=JSON.stringify(relays);if(next===fingerprint)return;fingerprint=next;
     const nextRead=[...new Set(relays.filter(r=>r.read).map(r=>new URL(r.url).href))].sort();
     const changedRead=JSON.stringify(nextRead)!==JSON.stringify(readUrls);
-    if(changedRead){endTimeline();stopReactions();profiles.clear();}
+    if(changedRead){endTimeline();stopReactions();profiles.clear();clients.clear();}
     store.setRelayUrls(relays.filter(r=>r.read).map(r=>r.url),changedRead);
     rx.setDefaultRelays(relays);readUrls=nextRead;
     if(changedRead){startTimeline();if(reactionOwner)startReactions();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors})),publish:eventPublisher(rx,options.publishTimeoutMs??8000), setReactionAccount, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors})),publish:eventPublisher(rx,options.publishTimeoutMs??8000), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
 }

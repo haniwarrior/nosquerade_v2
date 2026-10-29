@@ -1,3 +1,4 @@
+import {NOSQUERADE_CLIENT_TAG} from '../src/compose/clientTag';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {seckeySigner} from '@rx-nostr/crypto';
@@ -16,7 +17,7 @@ async function fixture(publish:Publish=async()=>({accepted:true,relays:[]})){
  return {composer,extension,signer,signs:()=>signs,change:(value:Partial<AccountState>)=>{state={...state,...value};listeners.forEach(fn=>fn());}};
 }
 test('normal verified post: write only, exact content, silent success and duplicate prevention',async()=>{
- let calls=0;const f=await fixture(async(e,urls)=>{calls++;assert.equal(e.kind,1);assert.deepEqual(e.tags,[]);assert.equal(e.content,'  本文\nそのまま  ');assert.deepEqual(urls,['wss://write.example']);await tick();return {accepted:true,relays:[]};});
+ let calls=0;const f=await fixture(async(e,urls)=>{calls++;assert.equal(e.kind,1);assert.deepEqual(e.tags,[[...NOSQUERADE_CLIENT_TAG]]);assert.equal(e.content,'  本文\nそのまま  ');assert.deepEqual(urls,['wss://write.example']);await tick();return {accepted:true,relays:[]};});
  f.composer.setDraft('  本文\nそのまま  ');await Promise.all([f.composer.send(),f.composer.send()]);assert.equal(calls,1);assert.equal(f.signs(),1);assert.equal(f.composer.getSnapshot().draft,'');assert.equal(f.composer.getSnapshot().error,undefined);assert.equal(f.composer.getSnapshot().completed,1);f.composer.dispose();
 });
 test('all fail preserves draft; retry reuses exactly the same signed id; partial success is silent',async()=>{

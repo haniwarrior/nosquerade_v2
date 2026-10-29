@@ -42,3 +42,8 @@
 .reaction-badge:not(:disabled):active { box-shadow: none; }
 .reaction-body { padding: 12px 0; text-align: center; font-size: 32px; line-height: 1.5; overflow-wrap: anywhere; }
 .reaction-body .post-body { font-size: inherit; text-align: inherit; }
+
+/* Attribution is metadata, outside PostBody/AA/folding and inside detail scroll. */
+.post-client { min-width: 0; text-align: right; color: var(--color-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.post-client a { color: inherit; font: inherit; text-decoration: none; }
+.post-client a:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }

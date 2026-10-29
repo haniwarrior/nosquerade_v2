@@ -1,3 +1,5 @@
+import {ClientInfoContext} from './components/ClientAttribution';
+import type {ClientLookup} from './clientInfo/repository';
 import {KotatsuContext} from './post/kotatsu';
 import './styles/kotatsu.css';
 import {EmojiPickerContext} from './reaction/context';
@@ -34,7 +36,7 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer }: { store: TimelineStore;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo }: { store: TimelineStore;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const kotatsu=useSyncExternalStore(composer?.subscribe??noSubscribe,()=>composer?.getSnapshot().kotatsu??false,()=>false);
   useLayoutEffect(()=>{document.documentElement.dataset.kotatsu=kotatsu?'on':'off';},[kotatsu]);
   useEffect(()=>()=>{delete document.documentElement.dataset.kotatsu;},[]);
@@ -113,19 +115,18 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><div className="brand">nosquerade</div>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main>
-      {account&&<AccountArea composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports}/>}
+      {account&&<AccountArea composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
       <div hidden={!!panel}>
       {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
       <div className="new-posts" aria-live="polite">{active && pendingCount > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
       {feed&&feed.status!=='ready'&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
-      {reactionReports.some(r=>r.message)&&<p className="empty" role="status">{reactionReports.filter(r=>r.message).map(r=>`${r.url}：${r.message}`).join(' / ')}</p>}
       {active&&(!feed||feed.status==='ready')&&notes.length===0&&<p className="empty">{!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
       <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} quoteEnabled={!panel&&!detailState.open}/>)}</section>
       </div>
@@ -134,5 +135,5 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     {emoji&&<EmojiPickerModal opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider>;
 }

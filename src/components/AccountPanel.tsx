@@ -1,3 +1,4 @@
+import {ReactionDiagnostics} from './ReactionDiagnostics';
 import {RepostSettings} from './RepostSettings';
 import type {ComposerController} from '../compose/controller';
 import {ImageSettingsPanel} from './ImageSettings';
@@ -5,7 +6,7 @@ import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import type {AccountController,AccountState,ServerState} from '../account/controller';
 import type {RelaySetting} from '../account/relays';
 import {npub} from '../account/nip07';
-import type {RelayView,TimelineReport} from '../timeline/store';
+import type {RelayView,TimelineReport,ReactionReport} from '../timeline/store';
 export type AccountPanelKind='home'|'settings'|'follows'|undefined;
 export function AccountHeader({controller,openPanel}:{controller:AccountController;openPanel:(panel:AccountPanelKind)=>void}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
@@ -26,11 +27,11 @@ function RelayRows({value,onChange,prefix}:{value:RelaySetting[];onChange:(next:
   </div>;})}</div>{value.length>20&&<div className="panel-actions"><button disabled={page===0} onClick={()=>setPage(page-1)}>前のリレー</button><span>{page+1}/{Math.ceil(value.length/20)}</span><button disabled={(page+1)*20>=value.length} onClick={()=>setPage(page+1)}>次のリレー</button></div>}</>;
 }
 const labels:Record<string,string>={connected:'接続中',initialized:'待機',connecting:'接続中…',retrying:'再接続中', 'waiting-for-retrying':'再接続待ち',dormant:'待機',error:'接続失敗',rejected:'拒否',terminated:'終了'};
-export function AccountArea({controller,panel,openPanel,close,connections,reports,composer}:{composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reports?:readonly TimelineReport[]}){
+export function AccountArea({controller,panel,openPanel,close,connections,reports,reactionReports=[],composer}:{composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
-  return <AccountContent key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} composer={composer} state={state}/>;
+  return <AccountContent key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state}/>;
 }
-function AccountContent({controller,panel,openPanel,close,connections,reports,state,composer}:{composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reports?:readonly TimelineReport[];state:AccountState}){
+function AccountContent({controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer}:{composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
   // This account-keyed component stays mounted across screens; drafts never apply on navigation.
   const [draft,setDraft]=useState(state.relays),[page,setPage]=useState(0);
   const [preview,setPreview]=useState<{source:ServerState;relays:RelaySetting[]}>({source:state.server,relays:state.server.relays??[]});
@@ -54,6 +55,7 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,st
         <p className="fine-print">保存前の編集は画面を移動しても保持します。保存・適用するまで接続先は変わりません。</p>
         <p>使用中：{{manual:'公開鍵別の保存済み設定',extension:'ブラウザー拡張',default:'デフォルト'}[state.source]}</p>
         <details><summary>使用中の接続先（{state.relays.length}件）</summary><ul className="relay-status">{state.relays.map(relay=><li key={relay.url}><span>{relay.url}</span> — {relay.read?(connections.find(r=>r.url===relay.url)?.closed?'購読終了':labels[connections.find(r=>r.url===relay.url)?.state??'initialized']):'read無効（未接続）'}{reports?.find(r=>r.url.replace(/\/$/,'')===relay.url.replace(/\/$/,''))?.error&&<p className="account-warning">{reports.find(r=>r.url.replace(/\/$/,'')===relay.url.replace(/\/$/,''))!.error}</p>}</li>)}</ul></details>
+        <ReactionDiagnostics composer={composer} reports={reactionReports}/>
         <p>readは受信、writeは投稿の送信先の設定です。</p>
         <RelayRows value={draft} onChange={setDraft} prefix="手動リレー"/>
         {!draft.some(r=>r.read)&&<p className="account-warning">readが0件です。タイムラインの受信を停止します。</p>}

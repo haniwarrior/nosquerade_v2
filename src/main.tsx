@@ -44,7 +44,7 @@ const getKnownEvent=(id:string)=>stop.peekEvent(id)??store.findEvent(id);
 const getProfile:ProfileLookup=(reference,signal)=>stop.getProfile(reference,signal);
 const getProfileInfo:ProfileInfoLookup=(reference,signal)=>stop.getProfileInfo(reference,signal);
 const root = createRoot(document.getElementById('root')!);
-root.render(<StrictMode><App composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
+root.render(<StrictMode><App getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);

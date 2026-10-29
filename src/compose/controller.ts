@@ -1,3 +1,4 @@
+import {kind1ClientTags} from './clientTag';
 import {OwnReactionStore,type ReactionQuery} from '../reaction/store';
 import {DEFAULT_REACTION,unicodeEmoji,reactionPayload,deletionPayload} from '../reaction/events';
 import {isExpired} from 'rx-nostr';
@@ -18,20 +19,20 @@ import {verifiedEvent} from '../nostr/validation';
 import type {Publish,PublishResult} from '../nostr/publish';
 import {MAX_EVENT_BYTES} from '../nostr/config';
 export interface DraftEvent {kind:1;created_at:number;tags:string[][];content:string}
-export interface ComposerState {kotatsu:boolean;kotatsuError?:string;defaultReaction:string;reactionAccepted?:boolean;reacting?:string;reactionOrigin?:string;reactionError?:string;broadcast:boolean;reposting?:string;repostOrigin?:string;repostError?:string;target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
+export interface ComposerState {includeClientTag:boolean;clientTagError?:string;kotatsu:boolean;kotatsuError?:string;defaultReaction:string;reactionAccepted?:boolean;reacting?:string;reactionOrigin?:string;reactionError?:string;broadcast:boolean;reposting?:string;repostOrigin?:string;repostError?:string;target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
 export class ComposerController{
- private state:ComposerState={kotatsu:false,defaultReaction:DEFAULT_REACTION,broadcast:false,draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
+ private state:ComposerState={includeClientTag:true,kotatsu:false,defaultReaction:DEFAULT_REACTION,broadcast:false,draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
  readonly ownReactions:OwnReactionStore;
  private reactionCache?:{owner:string;target:string;content:string;tags:string;event:Note};
  private repostCache?:{owner:string;target:string;content:string;tags:string;event:Note};
  private cached?:{owner:string;content:string;tags:string;event:Note};private config='';private unsubscribe:()=>void;
  private uploadJob?:AbortController;private imageRunning=false;private attachments=new Map<string,UploadedMedia>();
  lastResult?:PublishResult;
- constructor(private account:Pick<AccountController,'getSnapshot'|'subscribe'>,private provider:()=>Extension|undefined,private publish:Publish,private imagePorts:{preferences?:Pick<Preferences,'images'|'saveImages'> & Partial<Pick<Preferences,'kotatsu'|'saveKotatsu'|'broadcast'|'saveBroadcast'|'defaultReaction'|'saveDefaultReaction'|'ownReactions'|'saveOwnReactions'>>;prepare?:typeof prepareImage;upload?:UploadMedia;queryReactions?:ReactionQuery;knownEvent?:(id:string)=>Note|undefined}={}){this.ownReactions=new OwnReactionStore({load:owner=>this.imagePorts.preferences?.ownReactions?.(owner),save:(owner,events)=>this.imagePorts.preferences?.saveOwnReactions?.(owner,events)},imagePorts.queryReactions,imagePorts.knownEvent);this.sync();this.unsubscribe=account.subscribe(()=>this.sync());}
+ constructor(private account:Pick<AccountController,'getSnapshot'|'subscribe'>,private provider:()=>Extension|undefined,private publish:Publish,private imagePorts:{preferences?:Pick<Preferences,'images'|'saveImages'> & Partial<Pick<Preferences,'includeClientTag'|'saveIncludeClientTag'|'kotatsu'|'saveKotatsu'|'broadcast'|'saveBroadcast'|'defaultReaction'|'saveDefaultReaction'|'ownReactions'|'saveOwnReactions'>>;prepare?:typeof prepareImage;upload?:UploadMedia;queryReactions?:ReactionQuery;knownEvent?:(id:string)=>Note|undefined}={}){this.ownReactions=new OwnReactionStore({load:owner=>this.imagePorts.preferences?.ownReactions?.(owner),save:(owner,events)=>this.imagePorts.preferences?.saveOwnReactions?.(owner,events)},imagePorts.queryReactions,imagePorts.knownEvent);this.sync();this.unsubscribe=account.subscribe(()=>this.sync());}
  getSnapshot=()=>this.state;subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
  private update(value:Partial<ComposerState>){this.state={...this.state,...value};this.listeners.forEach(fn=>fn());}
  private urls=()=>this.account.getSnapshot().relays.filter(r=>r.write).map(r=>r.url).sort();
- private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.urls()]);this.ownReactions.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url).sort()));if(config===this.config)return;this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.reactionCache=undefined;this.lastDeletionResult=undefined;this.repostCache=undefined;this.lastBroadcastResult=undefined;this.update({reactionAccepted:undefined,reacting:undefined,reactionOrigin:undefined,reactionError:undefined,reposting:undefined,repostOrigin:undefined,repostError:undefined,owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{target:undefined,kotatsu:owner?this.imagePorts.preferences?.kotatsu?.(owner)??false:false,kotatsuError:undefined,defaultReaction:owner?this.imagePorts.preferences?.defaultReaction?.(owner)??DEFAULT_REACTION:DEFAULT_REACTION,broadcast:owner?this.imagePorts.preferences?.broadcast?.(owner)??false:false}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed&&!this.state.reactionAccepted?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
+ private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.urls()]);this.ownReactions.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url).sort()));if(config===this.config)return;this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.reactionCache=undefined;this.lastDeletionResult=undefined;this.repostCache=undefined;this.lastBroadcastResult=undefined;this.update({reactionAccepted:undefined,reacting:undefined,reactionOrigin:undefined,reactionError:undefined,reposting:undefined,repostOrigin:undefined,repostError:undefined,owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{target:undefined,includeClientTag:owner?this.imagePorts.preferences?.includeClientTag?.(owner)??true:true,clientTagError:undefined,kotatsu:owner?this.imagePorts.preferences?.kotatsu?.(owner)??false:false,kotatsuError:undefined,defaultReaction:owner?this.imagePorts.preferences?.defaultReaction?.(owner)??DEFAULT_REACTION:DEFAULT_REACTION,broadcast:owner?this.imagePorts.preferences?.broadcast?.(owner)??false:false}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed&&!this.state.reactionAccepted?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
  setDraft=(draft:string)=>{if(!this.state.busy&&!this.ended){if(draft!==this.state.draft)this.cached=undefined;const urls=new Set(bodyUrlOccurrences(draft));for(const url of this.attachments.keys())if(!urls.has(url))this.attachments.delete(url);this.update({draft,error:undefined});}};
  clearTarget=()=>{if(!this.ended){this.cached=undefined;this.update({target:undefined});}};
  setTarget=(target?:ComposeTarget)=>{if(this.state.busy||this.ended)return;this.cached=undefined;this.update({target,error:undefined});};
@@ -39,19 +40,23 @@ export class ComposerController{
  send=async()=>{
   if(this.state.busy||this.state.uploading||this.ended)return;const owner=this.state.owner,draft=this.state.draft,payload=composePayload(draft,this.state.owner??'',this.state.target),content=payload.content,tags=[...payload.tags,...this.attachmentTags(draft)],urls=this.urls(),generation=this.generation;
   if(!owner){this.update({error:'投稿にはログインが必要です。'});return;}if(!draft.trim()){this.update({error:'本文を入力してください。'});return;}if(!urls.length){this.update({error:'write有効リレーがありません。'});return;}
-  if(new TextEncoder().encode(JSON.stringify({content,tags})).length>MAX_EVENT_BYTES-1024){this.update({error:'本文が送信サイズの上限を超えています。'});return;}
+  // Attribution preference changes must not invalidate an already-signed retry.
+  const tagKey=JSON.stringify(tags);
+  const retry=this.cached?.owner===owner&&this.cached.content===content&&this.cached.tags===tagKey?this.cached.event:undefined;
+  const eventTags=retry?.tags??kind1ClientTags(tags,this.state.includeClientTag);
+  if(new TextEncoder().encode(JSON.stringify({content,tags:eventTags})).length>MAX_EVENT_BYTES-1024){this.update({error:'本文が送信サイズの上限を超えています。'});return;}
   if(this.signing){this.update({error:'拡張側の署名要求への応答を待ってから再試行してください。'});return;}
   const controller=new AbortController();this.job=controller;const signal=controller.signal;this.sending=false;this.update({busy:true,error:undefined});
   const current=()=>!this.ended&&!signal.aborted&&generation===this.generation&&this.account.getSnapshot().pubkey===owner;
   try{
    const extension=this.provider();if(!extension||typeof extension.signEvent!=='function')throw Error('NIP-07の署名機能が見つかりません。');
-   let signed=this.cached?.owner===owner&&this.cached.content===content&&this.cached.tags===JSON.stringify(tags)?this.cached.event:undefined;
+   let signed=retry;
    if(!signed){
-    const base:DraftEvent={kind:1,created_at:Math.floor(Date.now()/1000),tags,content};
+    const base:DraftEvent={kind:1,created_at:Math.floor(Date.now()/1000),tags:eventTags,content};
     const value=await extensionCall(()=>{this.signing=true;const promise=Promise.resolve().then(()=>extension.signEvent!(structuredClone(base)));void promise.then(()=>{this.signing=false;},()=>{this.signing=false;});return promise;},signal);
     if(!current())return;const event=value as Note;
     if(event?.pubkey!==owner||event.kind!==1||event.content!==content||event.created_at!==base.created_at||JSON.stringify(event.tags)!==JSON.stringify(base.tags)||!await verifiedEvent(event))throw Error('署名結果の公開鍵・本文・ID・署名が一致しません。');
-    if(!current())return;signed={id:event.id,pubkey:event.pubkey,sig:event.sig,kind:1,content,tags:structuredClone(base.tags),created_at:base.created_at};this.cached={owner,content,tags:JSON.stringify(tags),event:signed};
+    if(!current())return;signed={id:event.id,pubkey:event.pubkey,sig:event.sig,kind:1,content,tags:structuredClone(base.tags),created_at:base.created_at};this.cached={owner,content,tags:tagKey,event:signed};
    }
    const key=await extensionCall(()=>extension.getPublicKey(),signal);if(!current())return;if(key!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
    this.sending=true;const result=await this.publish(signed,urls,signal);if(!current())return;this.lastResult=result;
@@ -96,6 +101,8 @@ export class ComposerController{
   finally{if(this.job===job){this.job=undefined;this.sending=false;if(current())this.update({busy:false,reacting:undefined,reactionAccepted:undefined});}}
  };
  lastDeletionResult?:unknown;
+ // Changing opt-in affects the next signature, never an already-signed retry.
+ setIncludeClientTag=(value:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveIncludeClientTag?.(owner,value);this.update({includeClientTag:value,clientTagError:undefined});}catch{this.update({clientTagError:'クライアント名の設定を保存できませんでした。'});}};
  setKotatsu=(value:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveKotatsu?.(owner,value);this.update({kotatsu:value,kotatsuError:undefined});}catch{this.update({kotatsuError:'こたつ設定を保存できませんでした。'});}};
  setBroadcast=(broadcast:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveBroadcast?.(owner,broadcast);this.update({broadcast,error:undefined});}catch{this.update({error:'ブロードキャスト設定を保存できませんでした。'});}};
  repost=async(event:Note,lookup:Lookup)=>{
