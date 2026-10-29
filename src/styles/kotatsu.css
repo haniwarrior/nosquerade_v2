@@ -1,16 +1,15 @@
-/* Stable sibling behind the app; native dialog top layers retain their existing stacking. */
-:root { --kotatsu-gradient: radial-gradient(ellipse 95% 85% at 50% 0%, #f56a36 0%, #ce3d30 28%, #862033 65%, #350d20 100%); }
-#root { isolation: isolate; }
-.kotatsu-background { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s ease-in-out; }
+/* Canvas paints the lower edge; fixed decoration never owns timeline painting. */
+:root { --kotatsu-gradient: radial-gradient(ellipse 95% 85% at 50% 0%, #f56a36 0%, #ce3d30 28%, #862033 65%, #350d2000 100%); background-color: var(--kotatsu-canvas-color, var(--color-page)); transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+.kotatsu-background { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; min-height: 100%; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s ease-in-out; }
 .kotatsu-background.is-active { opacity: 1; }
 .kotatsu-aa { user-select: none; -webkit-user-select: none; }
 .kotatsu-aa::before { content: attr(data-aa); white-space: pre; font-size: .85em; }
 
 /* An opaque sticky header shields content even if JavaScript scroll events lag.
    Its decorative plane shares viewport-sized gradient coordinates with the page. */
-.kotatsu-background ~ .topbar { transition: border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+.kotatsu-background ~ .topbar { background-color: var(--kotatsu-canvas-color, var(--color-page)); transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
 .kotatsu-background ~ .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s ease-in-out; }
-.kotatsu-background, .kotatsu-background ~ .topbar::before { background-image: var(--kotatsu-gradient); background-size: 100vw 100vh; background-size: 100vw 100lvh; background-position: 50% 0; background-repeat: no-repeat; }
+.kotatsu-background, .kotatsu-background ~ .topbar::before { background-image: var(--kotatsu-gradient); background-size: 100vw 100vh; background-size: 100vw 100svh; background-position: 50% 0; background-repeat: no-repeat; }
 .kotatsu-background.is-active ~ .topbar::before { opacity: 1; }
 /* Keep disabled controls' original opacity, over an identically colored surface. */
 .kotatsu-background ~ main .composer__buttons { position: relative; isolation: isolate; }
@@ -19,6 +18,7 @@
 .kotatsu-background ~ main .composer__buttons::before { top: 0; }
 .kotatsu-background ~ main .composer__buttons::after { bottom: 0; }
 :root[data-kotatsu="on"] {
+ --kotatsu-canvas-color: #350d20;
  --color-card: #fff5f0;
  --color-input: #fff4ef;
  --color-button: #ffe9e0;

@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
-html { overflow-anchor: none; }
-body { margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; color: var(--color-text); background: var(--color-page); }
+html { overflow-anchor: none; background: var(--color-page); }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; color: var(--color-text); background: transparent; }
 button { font: inherit; cursor: pointer; }
 :is(button, a[href], input, select, textarea, video):focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
 
