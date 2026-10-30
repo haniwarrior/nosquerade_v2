@@ -1,3 +1,4 @@
+import {FOLLOW_MAX_AGE} from '../persistence/data';
 import type {AccountController,AccountState} from '../account/controller';
 export interface FollowTimeline {
   owner?:string; authors:readonly string[];
@@ -11,10 +12,10 @@ export function followTimeline(state:AccountState):FollowTimeline {
   if(follow.event?.pubkey!==owner||follow.event.kind!==3) {
     return {owner,authors:[],status:follow.status==='error'?'error':follow.status==='missing'?'missing':'loading',message:follow.error};
   }
-  return {owner,authors:follow.keys,status:follow.keys.length?'ready':'empty',message:follow.status==='error'?'フォローリストの再取得に失敗しました。前回取得したリストで受信を続けています。':follow.partial?'一部のリレーを確認できませんでした。取得できたフォローリストを使用しています。':undefined};
+  return {owner,authors:follow.keys,status:follow.keys.length?'ready':'empty',message:follow.streamExpired?'保存済みフォローリストの暫定期限を過ぎたためフォロー購読を停止しています。表示済み投稿は閲覧できます。':follow.status==='error'?'フォローリストの再取得に失敗しました。前回取得したリストで受信を続けています。':follow.partial?'一部のリレーを確認できませんでした。取得できたフォローリストを使用しています。':undefined};
 }
 /** Network ownership stays outside React. Publishing unrelated account UI state is a no-op in the client. */
-export function watchFollowTimeline(account:AccountController,setTarget:(owner:string|undefined,authors:readonly string[])=>void,setReactionAccount?:(owner:string|undefined)=>void) {
-  const sync=()=>{const target=followTimeline(account.getSnapshot());setTarget(target.owner,target.authors);setReactionAccount?.(target.status==='loading'?undefined:target.owner);};
+export function watchFollowTimeline(account:AccountController,setTarget:(owner:string|undefined,authors:readonly string[],enabled?:boolean)=>void,setReactionAccount?:(owner:string|undefined)=>void) {
+  const sync=()=>{const state=account.getSnapshot(),target=followTimeline(state);setTarget(target.owner,target.authors,state.relaysReady!==false&&!state.follow.streamExpired&&!(state.follow.provisional&&state.follow.verifiedAt!==undefined&&Date.now()-state.follow.verifiedAt>=FOLLOW_MAX_AGE));setReactionAccount?.(state.relaysReady===false||target.status==='loading'?undefined:target.owner);};
   const unsubscribe=account.subscribe(sync);sync();return {sync,unsubscribe};
 }

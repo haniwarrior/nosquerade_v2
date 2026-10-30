@@ -101,7 +101,7 @@ test('account binding never requests a global feed: waits for list, retains on f
     mode='ready';await account.reloadFollows();await settle();assert.equal(r.requests.length,1);
     keys=[b];await account.reloadFollows();await wait(()=>r.requests.length===2);assert.equal(store.getSnapshot().notes.length,0);assert.deepEqual(r.requests[1].message[2].authors,[b]);
     keys=[];await account.reloadFollows();await wait(()=>r.wss.clients.size===0);assert.equal(followTimeline(account.getSnapshot()).status,'empty');assert.equal(r.requests.length,2);
-    mode='missing';await account.reloadFollows();assert.equal(followTimeline(account.getSnapshot()).status,'missing');assert.equal(r.requests.length,2);
+    mode='missing';await account.reloadFollows();assert.equal(followTimeline(account.getSnapshot()).status,'empty');assert.equal(r.requests.length,2);
     account.logout();mode='fail';await account.login();await wait(()=>account.getSnapshot().follow.status==='error');assert.equal(followTimeline(account.getSnapshot()).status,'error');assert.equal(r.requests.length,2);
     mode='ready';keys=[key];await account.reloadFollows();await wait(()=>r.requests.length===3);send(r.requests[2],note);await wait(()=>store.getSnapshot().notes.length===1);
     mode='wait';owner=b;release=undefined;await account.login();assert.equal(store.getSnapshot().notes.length,0);await wait(()=>!!release);assert.equal(r.requests.length,3);

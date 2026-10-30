@@ -7,7 +7,7 @@ import {observeComposer} from '../compose/floating';
 import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
 import '../styles/composer.css';
 export function ComposerForm({controller,state,pickerGuard}:{controller:ComposerController;state:ComposerState;pickerGuard?:FilePickerGuard}){
- const picker=useRef<HTMLInputElement>(null),pickerOwner=useRef<string|undefined>(undefined);const locked=state.busy||!!state.uploading||!state.owner;
+ const picker=useRef<HTMLInputElement>(null),pickerOwner=useRef<string|undefined>(undefined);const locked=state.busy||!!state.uploading||!state.owner||state.writeReady===false;
  useEffect(()=>{const element=picker.current;if(!element||!pickerGuard)return;const finish=()=>pickerGuard.finish();element.addEventListener('cancel',finish);return ()=>element.removeEventListener('cancel',finish);},[pickerGuard]);
  return <form className="composer" aria-label="新規投稿" aria-busy={state.busy||!!state.uploading} onSubmit={event=>{event.preventDefault();void controller.send();}}>
   {state.target&&<div className="composer-target"><button className="close-control" type="button" aria-label="返信・引用モードを解除" disabled={state.busy} onClick={()=>controller.setTarget(undefined)}>×</button><span>{state.target.mode==='reply'?'返信先：':'引用元：'}</span><span className="composer-target__text">{state.target.event.content.replace(/\s+/g,' ').trim()}</span></div>}

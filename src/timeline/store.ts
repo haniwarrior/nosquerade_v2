@@ -1,3 +1,4 @@
+import type {ScrollPosition} from '../persistence/data';
 import {reactionTarget,type KnownEvent} from '../post/reaction';
 import type { EventPacket, ConnectionState } from 'rx-nostr';
 import { HISTORY_LIMIT, VISIBLE_LIMIT, PENDING_LIMIT, SEEN_LIMIT, LIST_BYTES } from '../nostr/config';
@@ -6,6 +7,7 @@ export type RelayView = { url: string; state: ConnectionState; closed: boolean }
 export interface TimelineReport {url:string;totalAuthors:number;parts:number;sent:number;confirmed:number;failedAuthors:number;waitingAuthors:number;error?:string}
 export interface ReactionReport {url:string;status:'planning'|'sent'|'live'|'skipped'|'closed'|'error';message?:string}
 export interface TimelineSnapshot {
+  owner?:string; restoration?:{token:number;position?:ScrollPosition};
   reactionReports:readonly ReactionReport[];
   timelineReports:readonly TimelineReport[];
   revision: number;
@@ -32,7 +34,7 @@ export class TimelineStore {
   private reactionOwner?:string;
   private knownReactionTarget?:KnownEvent;
   private atTop = true;
-  private paused = false;
+  private paused = false;private restoring=false;private restoreSequence=0;
   pause = (value: boolean) => {this.paused=value;};
   setRelayUrls = (urls: readonly string[], resetClosed=false) => {
     this.publish({relays:urls.map(url=>{
@@ -49,21 +51,39 @@ export class TimelineStore {
   setReactionReports=(reactionReports:readonly ReactionReport[])=>this.publish({reactionReports});
   setReactionOwner=(owner:string|undefined,known?:KnownEvent)=>{
     this.knownReactionTarget=known;if(this.reactionOwner===owner)return;this.reactionOwner=owner;
-    const removed=[...this.snapshot.notes,...this.pending].filter(n=>n.kind===7);for(const note of removed)this.seen.delete(note.id);
-    this.pending=this.pending.filter(n=>n.kind!==7);
-    if(removed.length)this.publish({notes:this.snapshot.notes.filter(n=>n.kind!==7),pendingCount:this.pending.length,pendingOverflow:this.pending.length>0&&this.snapshot.pendingOverflow});
+    const removed=[...this.snapshot.notes,...this.pending].filter(n=>n.kind===7&&(!owner||!reactionTarget(n,owner,known??this.findEvent)));
+    const invalid=new Set(removed.map(n=>n.id));for(const note of removed)this.seen.delete(note.id);
+    this.pending=this.pending.filter(n=>!invalid.has(n.id));
+    if(removed.length)this.publish({notes:this.snapshot.notes.filter(n=>!invalid.has(n.id)),pendingCount:this.pending.length,pendingOverflow:this.pending.length>0&&this.snapshot.pendingOverflow});
   };
   revalidateReactions=()=>{
     const valid=(n:Note)=>n.kind!==7||!!reactionTarget(n,this.reactionOwner,this.knownReactionTarget??this.findEvent);
     const notes=this.snapshot.notes.filter(valid),pending=this.pending.filter(valid);
     if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
   };
-  reset = (keepReactions=false) => {
+  reset = (keepReactions=false,owner=this.snapshot.owner) => {
+    this.restoring=false;
     this.pending=keepReactions?this.pending.filter(n=>n.kind===7):[];this.seen.clear();
     const notes=keepReactions?this.snapshot.notes.filter(n=>n.kind===7):[];
     for(const n of [...notes,...this.pending])this.seen.add(n.id);
-    this.publish({revision:this.snapshot.revision+1,notes,pendingCount:this.pending.length,pendingOverflow:keepReactions&&this.pending.length>0&&this.snapshot.pendingOverflow,relays:this.snapshot.relays.map(r=>({...r,closed:false}))});
+    this.publish({owner,restoration:undefined,revision:this.snapshot.revision+1,notes,pendingCount:this.pending.length,pendingOverflow:keepReactions&&this.pending.length>0&&this.snapshot.pendingOverflow,relays:this.snapshot.relays.map(r=>({...r,closed:false}))});
   };
+  /** Same-account changes retain visible intersection and pending state; never bump revision. */
+  retainAuthors=(authors:readonly string[])=>{
+    const allowed=new Set(authors),keep=(n:Note)=>n.kind===7||allowed.has(n.pubkey);
+    const removed=[...this.snapshot.notes,...this.pending].filter(n=>!keep(n));for(const n of removed)this.seen.delete(n.id);
+    this.pending=this.pending.filter(keep);this.publish({notes:this.snapshot.notes.filter(keep),pendingCount:this.pending.length,pendingOverflow:!!this.pending.length&&this.snapshot.pendingOverflow});
+  };
+  restore=(notes:readonly Note[],position?:ScrollPosition)=>{
+    if(!notes.length)return;
+    this.restoring=true;this.atTop=false;
+    const merged=bounded([...new Map([...this.snapshot.notes,...notes].map(n=>[n.id,n])).values()],VISIBLE_LIMIT);
+    for(const note of merged)this.seen.add(note.id);
+    while(this.seen.size>SEEN_LIMIT)this.seen.delete(this.seen.values().next().value!);
+    this.publish({notes:merged,restoration:{token:++this.restoreSequence,position}});
+  };
+  finishRestore=()=>{this.restoring=false;};
+  isRestoring=()=>this.restoring;
   getSnapshot = () => this.snapshot;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -74,6 +94,7 @@ export class TimelineStore {
     this.listeners.forEach(listener => listener());
   }
   setAtTop = (value: boolean) => {
+    if(this.restoring)return;
     this.atTop = value;
     if (value && !this.paused && this.pending.length > 0) this.revealPending();
   };

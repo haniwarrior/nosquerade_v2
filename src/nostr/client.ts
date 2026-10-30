@@ -38,7 +38,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   const clients=new ClientRepository(clientInfoQuery(rx,hintBudget,()=>authors));
   const profiles=new ProfileRepository(profileInfoQuery(rx,hintBudget));
   const subscriptions = new Subscription();
-  let stopped=false,owner:string|undefined,authors:readonly string[]=[],target='';
+  let stopped=false,owner=store.getSnapshot().owner,authors:readonly string[]=[],target='',timelineEnabled=true;
   let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
   const known=(id:string)=>store.findEvent(id)??repository.peek(id);
   subscriptions.add(repository.subscribe(store.revalidateReactions));
@@ -57,23 +57,23 @@ export function createTimelineClient(store: TimelineStore, options: {
   let readUrls=[...(options.relays??DEFAULT_RELAYS)].map(url=>new URL(url).href).sort();
   const endTimeline=()=>{endSubscription?.();endSubscription=undefined;};
   const startTimeline=()=>{
-    if(!authors.length||!readUrls.length||stopped)return;
+    if(!timelineEnabled||!authors.length||!readUrls.length||stopped)return;
     options.diagnostic?.('timeline.start',{authors:authors.length,relays:readUrls.length});
     endSubscription=subscribeTimeline(rx,store,authors,readUrls,options.diagnostic);
   };
-  const setTimeline=(nextOwner:string|undefined,values:readonly string[])=>{
+  const setTimeline=(nextOwner:string|undefined,values:readonly string[],enabled=true)=>{
     if(stopped)return;
     // Fail closed even if a caller bypasses the account selector.
     const nextAuthors=nextOwner&&validKey(nextOwner)&&values.every(validKey)?[...new Set(values)].sort():[];
-    const fingerprint=JSON.stringify([nextOwner,nextAuthors]);if(target===fingerprint)return;
-    const changedOwner=owner!==nextOwner;
+    const fingerprint=JSON.stringify([nextOwner,nextAuthors,enabled]);if(target===fingerprint)return;
+    const changedOwner=owner!==nextOwner,changedAuthors=JSON.stringify(authors)!==JSON.stringify(nextAuthors);
     if(changedOwner)setReactionAccount(undefined);
-    target=fingerprint;owner=nextOwner;authors=nextAuthors;endTimeline();clients.clear();if(reactionOwner)stopReactions();store.reset(!changedOwner);
+    target=fingerprint;owner=nextOwner;authors=nextAuthors;timelineEnabled=enabled;endTimeline();if(changedOwner||changedAuthors)clients.clear();if(reactionOwner&&changedAuthors)stopReactions();if(changedOwner)store.reset(false,nextOwner);else if(changedAuthors)store.retainAuthors(nextAuthors);
     if(changedOwner){repository.clear();profiles.clear();}
-    startTimeline();if(reactionOwner)startReactions();
+    startTimeline();if(reactionOwner&&changedAuthors)startReactions();
   };
   const stop=()=>{
-    if(stopped)return;stopped=true;endTimeline();stopReactions();store.setReactionOwner(undefined);
+    if(stopped)return;stopped=true;endTimeline();stopReactions();store.setReactionOwner(owner,store.findEvent);
     clients.dispose();profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
   };
   let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));

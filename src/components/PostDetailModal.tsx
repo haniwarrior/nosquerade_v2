@@ -5,7 +5,7 @@ import type { DetailController } from '../detail/controller';
 import type { TimelineStore } from '../timeline/store';
 import { PostCard } from './PostCard';
 import '../styles/post-detail.css';
-export function PostDetailModal({operationError,controller,store,getQuote,viewer,getKnownEvent,opener}:{operationError?:string;controller:DetailController;store:TimelineStore;opener?:HTMLElement;getQuote?:Lookup;viewer?:string;getKnownEvent?:(id:string)=>import('../timeline/store').Note|undefined}) {
+export function PostDetailModal({prefetchEnabled=true,operationError,controller,store,getQuote,viewer,getKnownEvent,opener}:{prefetchEnabled?:boolean;operationError?:string;controller:DetailController;store:TimelineStore;opener?:HTMLElement;getQuote?:Lookup;viewer?:string;getKnownEvent?:(id:string)=>import('../timeline/store').Note|undefined}) {
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dialog=useRef<HTMLDialogElement>(null);
   const close=useRef<HTMLButtonElement>(null);
@@ -53,7 +53,7 @@ export function PostDetailModal({operationError,controller,store,getQuote,viewer
     </div>
     <div className="post-modal__content" aria-busy={state.status==='loading'}>
       {state.status==='loading' && <p role="status">{state.referenceType==='reaction'?'リアクション対象を読み込んでいます…':state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}
-      {state.note && state.status==='ready' && <PostCard viewer={viewer} getKnownEvent={getKnownEvent} note={state.note} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} getQuote={getQuote}/>}
+      {state.note && state.status==='ready' && <PostCard quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={state.note} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} getQuote={getQuote}/>}
       {operationError&&<p role="alert">{operationError}</p>}
       {state.message && <p role="status">{state.message}</p>}
     </div>
