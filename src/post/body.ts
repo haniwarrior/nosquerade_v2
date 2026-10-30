@@ -39,12 +39,13 @@ export function shortenedUrl(raw:string):{url:string;text:string;category:'web'|
 /** HTTPS public hosts only; no credentials, local addresses or alternate schemes. */
 export function safeEmojiUrl(value:unknown):string|undefined{
   if(typeof value!=='string'||value.length>2048)return;
-  try{const u=new URL(value);if(u.protocol!=='https:')return;
-    if(!safeRelayHint('wss:'+value.slice(value.indexOf(':')+1)))return;
+  const normalized=value.trim();
+  try{const u=new URL(normalized);if(u.protocol!=='https:')return;
+    if(!safeRelayHint('wss:'+normalized.slice(normalized.indexOf(':')+1)))return;
     return u.href;
   }catch{return;}
 }
-function emojiTags(tags:unknown):Map<string,string>{
+export function emojiTags(tags:unknown):Map<string,string>{
   const candidates=new Map<string,Set<string>>();
   if(!Array.isArray(tags))return new Map();
   for(const t of tags){

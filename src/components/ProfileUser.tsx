@@ -2,7 +2,7 @@ import {useEffect,useState,useSyncExternalStore,useCallback} from 'react';
 import type {ProfileInfo} from '../profile/data';
 import type {ProfileInfoLookup} from '../profile/query';
 import type {ProfileReference} from '../post/body';
-import {shortNpub} from '../post/body';
+import {ProfileIdentity} from './ProfileIdentity';
 const emptySubscribe=()=>()=>{};
 export function UserAvatar({picture}:{picture?:string}){
  const [failed,setFailed]=useState<string>();
@@ -18,5 +18,5 @@ export function ProfileUser({reference,lookup,enabled=true,priority=1}:{referenc
  const cached=useSyncExternalStore(subscribe,peek,peek),[fallback,setFallback]=useState<{key:string;info?:ProfileInfo}>();
  useEffect(()=>{if(!enabled||!lookup)return;const controller=new AbortController();lookup({pubkey:key,relayHint:hint},controller.signal,{refresh:true,priority}).then(info=>{if(!controller.signal.aborted&&!lookup.peek)setFallback({key,info});},()=>{});return ()=>controller.abort();},[enabled,lookup,key,hint,priority,generation]);
  const info=cached??(fallback?.key===key?fallback.info:undefined);
- return <><UserAvatar picture={enabled?info?.picture:undefined}/><div className="user-info__names"><div className="user-info__name user-info__username">{info?.name??shortNpub(key).slice(1)}</div>{info?.displayName&&<div className="user-info__name user-info__displayname">{info.displayName}</div>}</div></>;
+ return <><UserAvatar picture={enabled?info?.picture:undefined}/><ProfileIdentity info={info} pubkey={key} enabled={enabled} priority={priority}/></>;
 }

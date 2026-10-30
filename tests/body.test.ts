@@ -121,3 +121,14 @@ test('only classified web URLs link to complete originals with safe new-tab attr
   assert.equal(shortenedUrl(web)?.category,'web');assert.equal(shortenedUrl(http)?.category,'web');assert.equal(shortenedUrl('https://e.org/video.mp4')?.category,'video');
   assert.equal(JSON.stringify(original),before);
 });
+test('NIP30 trims surrounding URL whitespace before shared validation and conflict resolution',()=>{
+ const url='https://emoji.example/souji_site2.png';
+ for(const raw of [url,url+' ',' '+url,' '+url+' ']){
+  assert.equal(safeEmojiUrl(raw),url);
+  assert.deepEqual(bodyTokens(note(':souji_site2:',[['emoji','souji_site2',raw]])),[{type:'emoji',shortcode:'souji_site2',url}]);
+ }
+ for(const raw of [' http://emoji.example/a.png ',' javascript:alert(1) ',' https://user:pass@emoji.example/a.png ',' https://127.0.0.1/a.png ',' https://emoji.example/a b.png ',' https://emoji.example/a\nb.png ',' https:// ',' https://emoji.example/\\evil '])assert.equal(safeEmojiUrl(raw),undefined,raw);
+ const duplicates=[['emoji','souji_site2',url],['emoji','souji_site2',' '+url+' ']];
+ assert.equal(bodyTokens(note(':souji_site2:',duplicates))[0].type,'emoji');
+ assert.deepEqual(bodyTokens(note(':souji_site2:',[...duplicates,['emoji','souji_site2',' https://emoji.example/other.png ']])),[{type:'text',text:':souji_site2:'}]);
+});
