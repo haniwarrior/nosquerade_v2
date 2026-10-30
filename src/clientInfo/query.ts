@@ -1,3 +1,4 @@
+import type {ErrorSink} from '../communication/history';
 import {createRxBackwardReq,Nip11Registry,isExpired,type RxNostr} from 'rx-nostr';
 import {Subscription} from 'rxjs';
 import {verifiedEvent} from '../nostr/validation';
@@ -11,8 +12,9 @@ import {validKey} from '../account/preferences';
 import type {ClientLookup} from './repository';
 let sequence=0;
 /** One optional job, <=4 relays, two sequential phases within one 8s deadline. */
-export function clientInfoQuery(rx:RxNostr,budget:RelayHintBudget,authors:()=>readonly string[],timeoutMs=8000):ClientLookup{
+export function clientInfoQuery(rx:RxNostr,budget:RelayHintBudget,authors:()=>readonly string[],timeoutMs=8000,owner:()=>string|undefined=()=>undefined,report?:ErrorSink):ClientLookup{
  return async(reference,signal)=>{
+  const account=owner();
   signal.throwIfAborted();if(!validKey(reference.pubkey)||reference.identifier.length>512||reference.address!==`31990:${reference.pubkey}:${reference.identifier}`)return;const deadline=Date.now()+timeoutMs;
   const defaults=Object.keys(rx.getDefaultRelays({filter:'read-all'}));
   const candidates=budget.candidates(defaults,reference.relayHint);
@@ -33,7 +35,7 @@ export function clientInfoQuery(rx:RxNostr,budget:RelayHintBudget,authors:()=>re
     return new Promise<Note|undefined>((resolve,reject)=>{
      const group=new Subscription(),req=createRxBackwardReq(id);let done=false,newest:Note|undefined;
      const finish=(cancel=false)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();cancel?reject(new DOMException('Aborted','AbortError')):resolve(newest);};
-     const abort=()=>finish(true),timer=setTimeout(()=>finish(),Math.max(0,deadline-Date.now()));signal.addEventListener('abort',abort,{once:true});
+     const abort=()=>finish(true),timer=setTimeout(()=>{report?.(account,'fetch-timeout',url,'client');finish();},Math.max(0,deadline-Date.now()));signal.addEventListener('abort',abort,{once:true});
      group.add(rx.createAllMessageObservable().subscribe(p=>{if(p.from===url&&'subId'in p&&p.subId===subId&&p.type==='CLOSED')finish();}));
      // rx's verifier already validates signature/ID and expiry before this stream.
      group.add(rx.use(req,{on:{relays:[url]}}).subscribe({next:({event})=>{

@@ -1,6 +1,6 @@
 import { DEFAULT_RELAYS } from '../nostr/config';
 export interface RelaySetting { url:string; read:boolean; write:boolean }
-export type RelaySource='default'|'extension'|'manual';
+export type RelaySource='default'|'extension'|'manual'|'nip65';
 export const defaultSettings=():RelaySetting[]=>DEFAULT_RELAYS.map(url=>({url,read:true,write:true}));
 export function normalizeRelay(input:unknown):string|undefined {
   if(typeof input!=='string') return;

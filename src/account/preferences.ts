@@ -1,3 +1,5 @@
+import type {RelayPolicy} from './relayPolicy';
+import type {CommunicationError} from '../communication/history';
 import {DEFAULT_REACTION,unicodeEmoji} from '../reaction/events';
 import {REACTION_CACHE_COUNT,REACTION_CACHE_BYTES} from '../reaction/store';
 import type {Note} from '../timeline/store';
@@ -9,6 +11,10 @@ export const RELAY_PREFIX='nosquerade:relays:';
 export const validKey=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 export class Preferences {
   constructor(private storage:PreferencesStorage){}
+  relayPolicy(pubkey:string):RelayPolicy|undefined{try{const raw=this.storage.getItem('nosquerade:relay-policy:'+pubkey);if(!raw)return;const p=JSON.parse(raw);if(p?.version!==1||!['app','nip65'].includes(p.mode))return;let app:RelaySetting[]|undefined;try{app=p.app===undefined?undefined:validateSettings(p.app);}catch{/* Preserve a valid source choice even if only local rows are corrupt. */}return {version:1,mode:p.mode,app,event:p.event};}catch{return;}}
+  saveRelayPolicy(pubkey:string,value:RelayPolicy){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:relay-policy:'+pubkey,JSON.stringify(value));}
+  communicationErrors(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:communication-errors:'+pubkey);if(!raw||raw.length>32768)return [];return JSON.parse(raw);}
+  saveCommunicationErrors(pubkey:string,value:readonly CommunicationError[]){if(!validKey(pubkey))return;this.storage.setItem('nosquerade:communication-errors:'+pubkey,JSON.stringify(value.slice(0,50)));}
   defaultReaction(pubkey:string):string{try{const value=JSON.parse(this.storage.getItem('nosquerade:reaction-default:'+pubkey)??'null');return unicodeEmoji(value)?value:DEFAULT_REACTION;}catch{return DEFAULT_REACTION;}}
   saveDefaultReaction(pubkey:string,value:string){if(!validKey(pubkey)||!unicodeEmoji(value))throw Error('絵文字が不正です。');this.storage.setItem('nosquerade:reaction-default:'+pubkey,JSON.stringify(value));}
   ownReactions(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:own-reactions:'+pubkey);if(!raw||new TextEncoder().encode(raw).length>REACTION_CACHE_BYTES)return [];return JSON.parse(raw);}
@@ -25,9 +31,9 @@ export class Preferences {
   saveSession(pubkey:string){this.storage.setItem(SESSION_KEY,JSON.stringify({pubkey,continueLogin:true}));}
   clearSession(){this.storage.removeItem(SESSION_KEY);}
   manual(pubkey:string):{relays:RelaySetting[]|null;notice?:string}{
-    try{const raw=this.storage.getItem(RELAY_PREFIX+pubkey);return {relays:raw===null?null:validateSettings(JSON.parse(raw))};}
+    try{const policy=this.relayPolicy(pubkey);if(policy?.app)return {relays:policy.app};const raw=this.storage.getItem(RELAY_PREFIX+pubkey);return {relays:raw===null?null:validateSettings(JSON.parse(raw))};}
     catch{return {relays:null,notice:'保存済みの接続先を読み込めませんでした。'};}
   }
   save(pubkey:string,relays:RelaySetting[]){this.storage.setItem(RELAY_PREFIX+pubkey,JSON.stringify(validateSettings(relays)));}
-  clear(pubkey:string){this.storage.removeItem(RELAY_PREFIX+pubkey);}
+  clear(pubkey:string){this.storage.removeItem(RELAY_PREFIX+pubkey);this.storage.removeItem('nosquerade:relay-policy:'+pubkey);}
 }

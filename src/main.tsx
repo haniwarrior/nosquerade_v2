@@ -25,11 +25,11 @@ const diagnostic=import.meta.env.DEV&&new URLSearchParams(location.search).get('
 const originalScrollRestoration=history.scrollRestoration;history.scrollRestoration='manual';
 const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);
 // Network ownership is outside React render/effects, including StrictMode probes.
-let stop = createTimelineClient(store,{diagnostic});
+let stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined;
-const account=new AccountController({diagnostic,restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position);},
+const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position);},
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences,
   setRelays:relays=>stop.setRelays(relays),
@@ -45,7 +45,7 @@ if(document.readyState==='complete')restore();else window.addEventListener('load
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
 window.addEventListener('storage',storage);
 const hide = () => {persistence.suspend();composer.suspend();account.suspend();stop();};
-const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic});stop.setRelays(account.getSnapshot().relays);timelineBinding.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
+const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);timelineBinding.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);

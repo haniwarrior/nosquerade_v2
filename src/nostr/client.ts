@@ -1,3 +1,6 @@
+import {relayListPublisher} from './relayPublish';
+import {monitorErrors} from '../communication/monitor';
+import type {ErrorSink} from '../communication/history';
 import {ClientRepository} from '../clientInfo/repository';
 import {clientInfoQuery} from '../clientInfo/query';
 import {ownReactionQuery} from './ownReactions';
@@ -20,7 +23,7 @@ import { eventLookup } from './lookup';
 import { TimelineStore } from '../timeline/store';
 
 export function createTimelineClient(store: TimelineStore, options: {
-  publishTimeoutMs?:number;diagnostic?:Diagnostic; relays?: readonly string[]; websocketCtor?: RxNostrConfig['websocketCtor'];
+  onError?:ErrorSink;publishTimeoutMs?:number;diagnostic?:Diagnostic; relays?: readonly string[]; websocketCtor?: RxNostrConfig['websocketCtor'];
 } = {}) {
   const rx = createRxNostr({
     websocketCtor: options.websocketCtor,
@@ -34,11 +37,19 @@ export function createTimelineClient(store: TimelineStore, options: {
   });
   rx.setDefaultRelays((options.relays ?? DEFAULT_RELAYS).map(url => ({url, read: true, write: true})));
   const hintBudget=new RelayHintBudget();
-  const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget));
-  const clients=new ClientRepository(clientInfoQuery(rx,hintBudget,()=>authors));
-  const profiles=new ProfileRepository(profileInfoQuery(rx,hintBudget));
+  const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget,()=>owner,options.onError));
+  const clients=new ClientRepository(clientInfoQuery(rx,hintBudget,()=>authors,8000,()=>owner,options.onError));
+  const profiles=new ProfileRepository(profileInfoQuery(rx,hintBudget,8000,()=>owner,options.onError));
   const subscriptions = new Subscription();
   let stopped=false,owner=store.getSnapshot().owner,authors:readonly string[]=[],target='',timelineEnabled=true;
+  subscriptions.add(monitorErrors(rx,()=>owner,options.onError));
+  let reportedLimits=new Set<string>();
+  subscriptions.add(store.subscribe(()=>{
+    if(!options.onError)return;const current=new Set<string>(),snapshot=store.getSnapshot();
+    for(const r of snapshot.timelineReports)if(r.failedAuthors>0&&r.parts===0){const key=`${owner}|timeline|${r.url}`;current.add(key);if(!reportedLimits.has(key))options.onError(owner,'relay-limit',r.url,'timeline');}
+    for(const r of snapshot.reactionReports)if(r.status==='skipped'){const key=`${owner}|reaction|${r.url}`;current.add(key);if(!reportedLimits.has(key))options.onError(owner,'relay-limit',r.url,'reaction');}
+    reportedLimits=current;
+  }));
   let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
   const known=(id:string)=>store.findEvent(id)??repository.peek(id);
   subscriptions.add(repository.subscribe(store.revalidateReactions));
@@ -88,5 +99,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead){startTimeline();if(reactionOwner)startReactions();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors})),publish:eventPublisher(rx,options.publishTimeoutMs??8000), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic)});
+  return Object.assign(stop, {publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }

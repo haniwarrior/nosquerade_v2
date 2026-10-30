@@ -1,3 +1,4 @@
+import type {ErrorSink} from '../communication/history';
 import {recordEventSource} from './eventSource';
 import { createRxBackwardReq, type RxNostr } from 'rx-nostr';
 import { Subscription } from 'rxjs';
@@ -5,8 +6,9 @@ import { RelayHintBudget } from './relayHint';
 import { LookupError, aborted, type Lookup } from './repository';
 
 /** One ID-limited backward query, sharing the timeline's rx-nostr pool. */
-export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudget()): Lookup {
+export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudget(),owner:()=>string|undefined=()=>undefined,report?:ErrorSink): Lookup {
   return (reference,signal) => new Promise((resolve,reject)=>{
+    const account=owner();
     if(signal.aborted) {reject(aborted());return;}
     const defaults=Object.keys(rx.getDefaultRelays({filter:'read-all'}));
     const candidates=budget.candidates(defaults,reference.relayHint);
@@ -22,7 +24,7 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
       if(event) resolve(event);else reject(error ?? new LookupError('not-found'));
     };
     const cancel=()=>complete(aborted());
-    const timer=setTimeout(()=>complete(new LookupError('timeout')),timeoutMs);
+    const timer=setTimeout(()=>{report?.(account,'fetch-timeout',undefined,'reference');complete(new LookupError('timeout'));},timeoutMs);
     signal.addEventListener('abort',cancel,{once:true});
     subscriptions.add(rx.createOutgoingMessageObservable().subscribe(({message})=>{
       if(message[0]==='REQ' && message.slice(2).some(filter=>typeof filter==='object' && filter!==null && 'ids' in filter && (filter.ids as string[])?.includes(reference.id))) queryIds.add(message[1]);
