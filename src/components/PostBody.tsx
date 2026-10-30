@@ -1,3 +1,4 @@
+import {useSyncExternalStore} from 'react';
 import {createContext,Fragment,memo,useMemo,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
 import {KotatsuContext,kotatsuLines,kotatsuVariant} from '../post/kotatsu';
 import type {Note} from '../timeline/store';
@@ -10,9 +11,13 @@ import {observeBodyWidth,observeViewport,viewportHeight} from './bodyObservers';
 export const ProfileContext=createContext<ProfileLookup|undefined>(undefined);
 interface ImageState {phase:'started'|'loaded'|'failed';width?:number}
 function ProfileMention({token,enabled,known,request}:{token:Extract<BodyToken,{type:'profile'}>;enabled:boolean;known?:{name?:string};request:(reference:ProfileReference)=>void}){
+  const profile=useContext(ProfileContext);
+  const subscribe=useCallback((fn:()=>void)=>profile?.subscribe?.(token.reference.pubkey,fn)??(()=>{}),[profile,token.reference.pubkey]);
+  const peek=useCallback(()=>profile?.peekInfo?.(token.reference.pubkey),[profile,token.reference.pubkey]);
+  const info=useSyncExternalStore(subscribe,peek,peek),name=info?info.label:known?.name;
   const {ref,visible}=useVisible(enabled&&!known);
   useEffect(()=>{if(visible&&!known)request(token.reference);},[visible,known,token.reference,request]);
-  return <span ref={ref} className="post-profile">{known?.name?'@'+known.name:token.fallback}</span>;
+  return <span ref={ref} className="post-profile">{name?'@'+name:token.fallback}</span>;
 }
 function CustomEmoji({token,enabled,measuring,state,changed}:{token:Extract<BodyToken,{type:'emoji'}>;enabled:boolean;measuring:boolean;state?:ImageState;changed:(url:string,value:ImageState)=>void}){
   const {ref,visible}=useVisible(enabled&&!state);

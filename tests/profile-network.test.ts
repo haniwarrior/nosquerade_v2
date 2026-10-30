@@ -7,7 +7,7 @@ import {createRxNostr} from 'rx-nostr';
 import {createTimelineClient} from '../src/nostr/client';
 import {TimelineStore,type Note} from '../src/timeline/store';
 import {verifiedEvent} from '../src/nostr/validation';
-import {profileQuery} from '../src/profile/query';
+import {profileEventQuery,profileQuery} from '../src/profile/query';
 import {RelayHintBudget} from '../src/nostr/relayHint';
 const wait=async(fn:()=>boolean)=>{const end=Date.now()+4000;while(!fn()){if(Date.now()>end)throw Error('timeout');await new Promise(r=>setTimeout(r,10));}};
 const signal=()=>new AbortController().signal;
@@ -73,4 +73,12 @@ test('nprofile hint uses a temporary verified WSS destination without adding it 
     assert.equal(hint.requests.length,1);assert.equal(normal.requests.length,1);assert.equal(Object.keys(rx.getDefaultRelays({filter:'read-all'})).length,1);
     await wait(()=>hint.wss.clients.size===0);
   }finally{rx.dispose();await normal.close();await hint.close();}
+});
+
+test('metadata event query distinguishes completed EOSE from timeout and closes both requests',async()=>{
+ const signer=seckeySigner('7'.repeat(64)),pubkey=await signer.getPublicKey(),metadata=await signer.signEvent({kind:0,created_at:1,content:'{"name":"ready"}',tags:[]});
+ const good=await relay([metadata]),silent=await relay([],0,false),rx=createRxNostr({websocketCtor:WebSocket,verifier:verifiedEvent,skipFetchNip11:true,connectionStrategy:'lazy',disconnectTimeout:0,retry:{strategy:'off'}});
+ try{rx.setDefaultRelays([good.url]);const result=await profileEventQuery(rx,new RelayHintBudget(),100)({pubkey},signal());assert.equal(result.complete,true);assert.equal(result.event?.id,metadata.id);await wait(()=>good.live.size===0);
+ rx.setDefaultRelays([silent.url]);assert.equal((await profileEventQuery(rx,new RelayHintBudget(),50)({pubkey},signal())).complete,false);await wait(()=>silent.live.size===0);
+ }finally{rx.dispose();await good.close();await silent.close();}
 });

@@ -1,29 +1,15 @@
+import {ProfileUser} from './ProfileUser';
 import type {UserInfoOrigin} from '../user/context';
 import {restoreUserFocus,userFocusInput} from '../user/focus';
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 import type {ProfileReference} from '../post/body';
-import {shortNpub} from '../post/body';
-import type {ProfileInfo} from '../profile/data';
 import type {ProfileInfoLookup} from '../profile/query';
 import {useVisible} from './visibility';
 import '../styles/user-info.css';
-export function UserAvatar({picture}:{picture?:string}){
-  const [failed,setFailed]=useState<string>();
-  return <span className="user-info__avatar">{picture&&picture!==failed?<img src={picture} alt="ユーザーアイコン" referrerPolicy="no-referrer" onError={()=>setFailed(picture)}/>:<svg viewBox="0 0 48 48" role="img" aria-label="デフォルトユーザーアイコン"><circle cx="24" cy="24" r="24" fill="#eef0f3"/><circle cx="24" cy="18" r="8" fill="#9ca3af"/><path d="M9 42c0-15 30-15 30 0" fill="#9ca3af"/></svg>}</span>;
-}
+export {UserAvatar} from './ProfileUser';
 function UserInfoRow({reference,lookup}:{reference:ProfileReference;lookup?:ProfileInfoLookup}){
-  const {ref,visible}=useVisible(true),[info,setInfo]=useState<ProfileInfo>();
-  useEffect(()=>{
-    setInfo(undefined);if(!visible||!lookup)return;
-    const controller=new AbortController();lookup(reference,controller.signal).then(value=>{if(!controller.signal.aborted)setInfo(value);},()=>{});
-    return ()=>controller.abort();
-  },[visible,lookup,reference]);
-  return <li className="user-info__row" data-pubkey={reference.pubkey}><span ref={ref} className="user-info__visibility"/>
-    <UserAvatar picture={info?.picture}/><div className="user-info__names">
-      <div className="user-info__name user-info__username">{info?.name??shortNpub(reference.pubkey).slice(1)}</div>
-      {info?.displayName&&<div className="user-info__name user-info__displayname">{info.displayName}</div>}
-    </div>
-  </li>;
+ const {ref,visible}=useVisible(true);
+ return <li className="user-info__row" data-pubkey={reference.pubkey}><span ref={ref} className="user-info__visibility"/><ProfileUser reference={reference} lookup={lookup} enabled={visible} priority={0}/></li>;
 }
 export function UserInfoModal({references,lookup,opener,keyboard=true,origin='mention',onClose,onAcquire,onRelease}:{references:readonly ProfileReference[];lookup?:ProfileInfoLookup;opener:HTMLElement|null;keyboard?:boolean;origin?:UserInfoOrigin;onClose:()=>void;onAcquire:()=>void;onRelease:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null);

@@ -6,8 +6,9 @@ import {clientInfoQuery} from '../clientInfo/query';
 import {ownReactionQuery} from './ownReactions';
 import {eventPublisher} from './publish';
 import {subscribeReactions} from './reactions';
+import {ProfileDatabase} from '../profile/database';
 import {ProfileRepository} from '../profile/repository';
-import {profileInfoQuery} from '../profile/query';
+import {profileEventQuery} from '../profile/query';
 import {RelayHintBudget} from './relayHint';
 import { createRxNostr, type RxNostrConfig } from 'rx-nostr';
 import {verifiedEvent} from './validation';
@@ -39,7 +40,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   const hintBudget=new RelayHintBudget();
   const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget,()=>owner,options.onError));
   const clients=new ClientRepository(clientInfoQuery(rx,hintBudget,()=>authors,8000,()=>owner,options.onError));
-  const profiles=new ProfileRepository(profileInfoQuery(rx,hintBudget,8000,()=>owner,options.onError));
+  const profiles=new ProfileRepository(profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError),256,256*1024,32,new ProfileDatabase());
   const subscriptions = new Subscription();
   let stopped=false,owner=store.getSnapshot().owner,authors:readonly string[]=[],target='',timelineEnabled=true;
   subscriptions.add(monitorErrors(rx,()=>owner,options.onError));
@@ -93,10 +94,10 @@ export function createTimelineClient(store: TimelineStore, options: {
     const next=JSON.stringify(relays);if(next===fingerprint)return;fingerprint=next;
     const nextRead=[...new Set(relays.filter(r=>r.read).map(r=>new URL(r.url).href))].sort();
     const changedRead=JSON.stringify(nextRead)!==JSON.stringify(readUrls);
-    if(changedRead){endTimeline();stopReactions();profiles.clear();clients.clear();}
+    if(changedRead){endTimeline();stopReactions();clients.clear();}
     store.setRelayUrls(relays.filter(r=>r.read).map(r=>r.url),changedRead);
     rx.setDefaultRelays(relays);readUrls=nextRead;
-    if(changedRead){startTimeline();if(reactionOwner)startReactions();}
+    if(changedRead){profiles.resetNetwork();startTimeline();if(reactionOwner)startReactions();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
   return Object.assign(stop, {publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});

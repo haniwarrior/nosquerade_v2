@@ -1,9 +1,11 @@
+import {watchAuthor} from '../profile/visible';
+import type {ProfileInfoLookup} from '../profile/query';
 import {ClientAttribution} from './ClientAttribution';
 import {PostBody} from './PostBody';
 import {UserInfoContext} from '../user/context';
 import {mentionReferences} from '../post/mention';
 import {PostFooter} from './PostFooter';
-import { memo, useContext, useCallback, useState, type Ref } from 'react';
+import { memo, useContext, useCallback, useState, useRef, useEffect, type Ref } from 'react';
 import type { Note } from '../timeline/store';
 import type { EventReference } from '../post/reply';
 import { postPresentation, type PostDisplayState } from '../post/presentation';
@@ -14,9 +16,11 @@ import {repostTarget} from '../post/repost';
 import {ReactionBody} from './ReactionBody';
 import {reactionReference,type KnownEvent} from '../post/reaction';
 import {QuotePreview} from './QuotePreview';
-export const PostCard = memo(function PostCard({ note, onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
-  note: Note;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
+export const PostCard = memo(function PostCard({ note, profileLookup,prefetchAuthor=false,onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
+  note: Note;profileLookup?:ProfileInfoLookup;prefetchAuthor?:boolean;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
 }) {
+  const authorElement=useRef<HTMLElement>(null);
+  useEffect(()=>{if(prefetchAuthor&&!detail&&profileLookup&&authorElement.current)return watchAuthor(authorElement.current,note.pubkey,profileLookup);},[prefetchAuthor,detail,profileLookup,note.pubkey]);
   const openUsers=useContext(UserInfoContext);
   const date = new Date(note.created_at * 1000);
   const [reference,setReference]=useState<Note>();
@@ -32,7 +36,7 @@ export const PostCard = memo(function PostCard({ note, onReply, onQuote, onRepos
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }
   </>;
-  return <article className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={note.kind===1?note.id:repost?.id}>
+  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={note.kind===1?note.id:repost?.id}>
     <div className="post-top" data-state={state.header}>
       <time dateTime={date.toISOString()} title={date.toISOString()}>{localTime(note.created_at)}</time>
       <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>♡ Reaction</button>}{note.kind===6&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"

@@ -28,7 +28,7 @@ const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);
 let stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
-let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined;
+let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
 const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position);},
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences,
@@ -45,14 +45,17 @@ if(document.readyState==='complete')restore();else window.addEventListener('load
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
 window.addEventListener('storage',storage);
 const hide = () => {persistence.suspend();composer.suspend();account.suspend();stop();};
-const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);timelineBinding.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
+const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
 const getQuote:Lookup=(reference,signal)=>stop.getQuote(reference,signal);
 const getKnownEvent=(id:string)=>stop.peekEvent(id)??store.findEvent(id);
-const getProfile:ProfileLookup=(reference,signal)=>stop.getProfile(reference,signal);
-const getProfileInfo:ProfileInfoLookup=(reference,signal)=>stop.getProfileInfo(reference,signal);
+const getProfile:ProfileLookup=Object.assign((reference:Parameters<ProfileLookup>[0],signal:AbortSignal)=>stop.getProfile(reference,signal),{peekInfo:(key:string)=>getProfileInfo.peek?.(key),subscribe:(key:string,fn:()=>void)=>getProfileInfo.subscribe!(key,fn)});
+const profileSubscriptions=new Set<{key:string;fn:()=>void;end:()=>void}>();
+const getProfileInfo:ProfileInfoLookup=Object.assign((reference:Parameters<ProfileInfoLookup>[0],signal:AbortSignal,options?:Parameters<ProfileInfoLookup>[2])=>stop.getProfileInfo(reference,signal,options),{
+ revision:()=>profileGeneration*1000000+(stop.getProfileInfo.revision?.()??0),peek:(key:string)=>stop.getProfileInfo.peek?.(key),subscribe:(key:string,fn:()=>void)=>{const row={key,fn,end:stop.getProfileInfo.subscribe?.(key,fn)??(()=>{})};profileSubscriptions.add(row);return ()=>{row.end();profileSubscriptions.delete(row);};}
+});
 const root = createRoot(document.getElementById('root')!);
 root.render(<StrictMode><App getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {

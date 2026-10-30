@@ -14,7 +14,7 @@
 .relay-flags, .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .relay-flags label { display: inline-flex; align-items: center; gap: 2px; }
 .relay-status, .follow-list { padding-left: 20px; overflow-wrap: anywhere; }
-.follow-list { font-size: 12px; }
+.follow-list { font-size: 12px; list-style: none; padding: 0; margin: 12px 0; }
 .follow-list li { margin: 6px 0; }
 .server-preview { padding: 12px; margin-top: 12px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-strip); }
 .account-warning { font-size: 12px; color: #92400e; }

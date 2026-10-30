@@ -1,3 +1,5 @@
+import {ProfileUser} from './ProfileUser';
+import type {ProfileInfoLookup} from '../profile/query';
 import {RelayEditor} from './RelayEditor';
 import {RepostSettings} from './RepostSettings';
 import type {ComposerController} from '../compose/controller';
@@ -16,11 +18,11 @@ export function AccountHeader({controller,openPanel}:{controller:AccountControll
     {state.busy&&!state.pubkey&&<button onClick={controller.logout}>中止</button>}
   </div>;
 }
-export function AccountArea({controller,panel,openPanel,close,connections,reports,reactionReports=[],composer}:{composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
+export function AccountArea({controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
-  return <AccountContent key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state}/>;
+  return <AccountContent key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state} profileLookup={profileLookup}/>;
 }
-function AccountContent({controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer}:{composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
+function AccountContent({controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer,profileLookup}:{profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
   // This account-keyed component stays mounted across screens; drafts never apply on navigation.
   const [page,setPage]=useState(0);
   useEffect(()=>setPage(0),[state.follow.keys]);
@@ -46,8 +48,8 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,re
         {state.follow.event&&<>
           <p>{state.follow.status==='error'||state.follow.status==='loading'?'前回取得：':''}{state.follow.keys.length}件{state.follow.keys.length===0?'（登録済みの空リスト）':''}</p>
           {state.follow.partial&&<p className="account-warning">一部のリレーを確認できませんでした。取得できた中の最新リストです。</p>}
-          <ul className="follow-list">{state.follow.keys.slice(page*100,(page+1)*100).map(key=><li key={key}><code>{npub(key)}</code></li>)}</ul>
-          {state.follow.keys.length>100&&<div className="panel-actions"><button disabled={page===0} onClick={()=>setPage(page-1)}>前へ</button><span>{page+1}/{Math.ceil(state.follow.keys.length/100)}</span><button disabled={(page+1)*100>=state.follow.keys.length} onClick={()=>setPage(page+1)}>次へ</button></div>}
+          <ul className="follow-list">{panel==='follows'&&state.follow.keys.slice(page*15,(page+1)*15).map(key=><li className="user-info__row" key={key}><ProfileUser reference={{pubkey:key}} lookup={profileLookup} enabled={panel==='follows'} priority={1}/></li>)}</ul>
+          {state.follow.keys.length>15&&<div className="panel-actions"><button disabled={page===0} onClick={()=>setPage(page-1)}>前へ</button><span>{page+1}/{Math.ceil(state.follow.keys.length/15)}</span><button disabled={(page+1)*15>=state.follow.keys.length} onClick={()=>setPage(page+1)}>次へ</button></div>}
         </>}
     </section></>}
   </>;
