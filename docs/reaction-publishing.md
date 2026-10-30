@@ -99,3 +99,43 @@ Safari 1017pxと320×500相当で短クリック・長押し・取消・同一�
 公開リレーへの実リアクション・kind:5送信、実NIP-07拡張の承認、実iOS/Androidでの長押し・スクロール・キーボードは未確認。OSが未対応の絵文字は表示できない場合がある。署名拡張の未決プロンプトはキャンセルできず、既存の仕組みで遅延結果を破棄する。古いブラウザーのIndexedDB／emoji-picker-element非対応時はエラー表示になる。
 
 2026-10-28 最終確認：`npm test` 194件成功、`npm run build` 成功、`git diff --check` 成功。Safariの実OSファイル選択をキャンセルした後もオーバーレイ・返信先・下書きが維持され、その後の×終了では返信モードだけ解除され本文が残ることを確認した。公開リレーへの送信は行っていない。
+
+## 2026-10-30：デフォルトリアクションの短押し修正
+
+### 調査と確認できた原因
+
+通常クリックはControllerのdefaultReactionを渡し、ピッカーは選択したUnicode文字列を渡して、いずれも同じreact()で署名・検証・公開していた。Preferencesは公開鍵別に保存し、不正値・JSON破損・読込失敗は❤️へ戻す。🌱（報告された設定値）・❤️・🐰・☀️・👩‍💻を設定変更直後とアカウント復元後に試し、送信前の設定読み込み自体が処理を中断する問題は再現しなかった。文字列を分割・正規化せずVS/ZWJを保持し、異なる絵文字を同じと扱わない。
+
+一方、短いタッチに伴う `pointerdown → pointerup → pointerout/pointerleave → click` では送信停止を再現した。従来のonPointerLeaveは押下終了後もcancel()を呼び、suppress=trueを設定していた。このためclickは発生しても、デフォルトを読む前・NIP-07署名より前に戻っていた。長押し後のピッカー選択はこのクリック抑制分岐を通らずreact()を直接呼ぶため送信できる。修正前の判定で回帰テストが失敗し、修正後に成功することを確認した。
+
+この非hoverポインターのup後の境界イベントは[Pointer Events仕様](https://www.w3.org/TR/pointerevents/#the-pointerup-event)に定義されている。実際の報告端末で同じイベント列が発生したかは未計測であり、実機原因を断定するものではない。PCマウスの通常クリックは修正前もローカルSafariで成功していた。
+
+### 最小修正
+
+- ReactionPress.leave()は押下中だけキャンセルする。up後の境界通知では抑制しない。押下中の離脱・8px超移動・pointercancel、500ms長押し後の抑制は維持する。
+- ReactionActionのonPointerLeaveだけをこの処理へ接続する。短押し・ピッカー共通の署名／公開、成功後のkind:5削除順序、署名済みイベント再試行は変更しない。
+- 通常クリックはreactDefault()で操作時点のController設定を取得し、検証済み文字列を既存react()へ渡す。万一無効な状態値が渡った場合も❤️を使用する。本文・tags・絵文字の正規化は追加しない。
+- reactionErrorはControllerに保持されていたがPostFooterで描画していなかった。操作したカードのrole=alertに表示し、署名拒否・送信失敗が無言で終わらないようにした。バックグラウンド警告は追加しない。
+
+### 開発時限定診断
+
+既存の開発サーバー `?diagnostics=1` に統合し、通常ビルド／通常起動では出力しない。既存createDiagnosticsの最大500レコードを共有する。イベント名と固定理由のみで、絵文字、公開鍵、イベントID、本文、タグ、署名、例外全文をログへ出さない。
+
+- reaction.pointer-down / click：押下とclick到達。clickがなければ送信経路へ入っていない。
+- reaction.click-suppressed：長押し・移動・キャンセルによりclickを抑制。
+- reaction.default：validまたはfallback。設定読み込み後にstartが続く。
+- reaction.blocked：busy、uploading、relay-settings、logged-out、no-write-relay、invalid-emoji、signing等。
+- reaction.same：同一リアクションが既にあるため正常に送信省略。既存の+／空文字＝❤️、-＝👎の扱いも維持。
+- reaction.sign / signed：共通signProtocolの開始と署名・整合検証完了。
+- reaction.publish / accepted：公開開始と肯定的OK確認。
+- reaction.failureのreason：resolve／sign／publishで失敗箇所を区別。cancelledはアカウント等の切替中止。
+
+### 変更ファイル・検証
+
+src/reaction/press.ts、components/ReactionAction.tsx・PostFooter.tsx、compose/controller.ts、main.tsx、tests/reaction-publishing.test.ts・footer.test.ts・reaction-publish-ui.tsx、本記録を変更した。
+
+`npm test`：275件成功。既存ローカルWebSocket・模擬NIP-07・模擬publisherで署名／公開、失敗時の状態保持、kind:7受理後kind:5、同一イベント再試行、全既存機能を確認。追加テストで🌱を含む単一コードポイント、VS、ZWJ、設定復元、不正保存値、タッチのup後離脱、診断の段階と秘密情報非出力、操作元カードだけの失敗表示を確認した。
+
+PC Safariの `/tests/reaction-publish-ui.html?run=1`（1097px）で実マウスクリックと合成タッチイベント、長押し、Shift+Enter、ピッカー選択、設定🌱、Quote外側・Repost元・通常投稿・詳細からの操作、二重送信抑止を確認した。`?restore=1`でリロード後の保存済み🌱とリアクション復元も成功。公開リレーへの実投稿は行っていない。
+
+本番ビルド成功（500kB超チャンク警告あり）、git diff --check成功。実iPhone Safariのタッチ／スクロール、320px幅の実表示、実拡張の権限確認と署名は未確認。合成イベントの成功だけで実機症状の解消を断言しない。リレー設定・通信履歴・永続キャッシュ・こたつ・モーダル構造は変更しない。commit/pushは実施しない。

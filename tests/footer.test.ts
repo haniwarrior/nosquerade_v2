@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
+import {RepostContext} from '../src/compose/repostContext';
 import {PostFooter} from '../src/components/PostFooter';
 import {PostCard} from '../src/components/PostCard';
 import {QuotePreview} from '../src/components/QuotePreview';
@@ -28,4 +29,11 @@ test('ordinary, Reply, Quote and Repost share one footer; detail footer follows 
   assert.equal(requests,0);
   const preview=renderToStaticMarkup(createElement(QuotePreview,{reference:{id:'d'.repeat(64)},enabled:true}));
   assert.doesNotMatch(preview,/post-card__footer|post-action/);
+});
+
+test('only the operated post footer displays direct reaction failure, including detail cards',()=>{
+ const event=note(),state={reactionOrigin:event.id,reactionError:'署名要求が拒否されました。'},controller={getSnapshot:()=>state,subscribe:()=>()=>{},ownReactions:{latest:()=>undefined,subscribe:()=>()=>{}}};
+ const context={controller,lookup:async()=>event,before:()=>{}} as any;
+ const render=(n:Note)=>renderToStaticMarkup(createElement(RepostContext.Provider,{value:context},createElement(PostFooter,{note:n})));
+ assert.match(render(event),/role="alert">署名要求が拒否されました。/);assert.doesNotMatch(render({...event,id:'d'.repeat(64)}),/role="alert"/);
 });

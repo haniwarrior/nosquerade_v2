@@ -1,12 +1,12 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {seckeySigner} from '@rx-nostr/crypto';
+import {test} from 'node:test';import type {Diagnostic} from '../src/diagnostics';import assert from 'node:assert/strict';import {seckeySigner} from '@rx-nostr/crypto';
 import {ComposerController} from '../src/compose/controller';import {Preferences} from '../src/account/preferences';import {reactionPayload,deletionPayload,unicodeEmoji,DEFAULT_REACTION} from '../src/reaction/events';import {recordEventSource} from '../src/nostr/eventSource';import {EventRepository} from '../src/nostr/repository';import {ReactionPress} from '../src/reaction/press';
 import type {AccountState} from '../src/account/controller';import type {Note} from '../src/timeline/store';import type {Publish} from '../src/nostr/publish';
 const tick=()=>new Promise(r=>setImmediate(r));const other=seckeySigner('2'.repeat(64));
-async function fixture(publish:Publish=async()=>({accepted:true,relays:[]})){
+async function fixture(publish:Publish=async()=>({accepted:true,relays:[]}),diagnostic?:Diagnostic){
  const signer=seckeySigner('1'.repeat(64)),owner=await signer.getPublicKey();let state:AccountState={pubkey:owner,busy:false,source:'manual',relays:[{url:'wss://write.example',read:false,write:true},{url:'wss://read.example',read:true,write:false}],follow:{status:'ready',keys:[]},server:{status:'idle'}},signs=0;
  const memory=new Map<string,string>(),prefs=new Preferences({getItem:k=>memory.get(k)??null,setItem:(k,v)=>{memory.set(k,v);},removeItem:k=>{memory.delete(k);}}),listeners=new Set<()=>void>();
  const account={getSnapshot:()=>state,subscribe:(fn:()=>void)=>{listeners.add(fn);return ()=>listeners.delete(fn);}},extension={getPublicKey:async()=>state.pubkey!,signEvent:async(e:any)=>{signs++;return signer.signEvent(e);}};
- const composer=new ComposerController(account,()=>extension,publish,{preferences:prefs});const target=await other.signEvent({kind:1,content:'original',tags:[],created_at:1});recordEventSource(target,'wss://received.example');return {composer,target,owner,signer,prefs,memory,extension,signs:()=>signs,change:(v:Partial<AccountState>)=>{state={...state,...v};listeners.forEach(f=>f());}};
+ const composer=new ComposerController(account,()=>extension,publish,{diagnostic,preferences:prefs});const target=await other.signEvent({kind:1,content:'original',tags:[],created_at:1});recordEventSource(target,'wss://received.example');return {composer,target,owner,signer,prefs,memory,extension,signs:()=>signs,change:(v:Partial<AccountState>)=>{state={...state,...v};listeners.forEach(f=>f());}};
 }
 test('Unicode validator preserves VS/ZWJ/modifiers/flags, rejects prose, multiple emoji and lone surrogates',()=>{
  for(const s of ['❤️','👍🏽','😂','🐰','🎉','👨‍👩‍👧‍👦','🇯🇵','1️⃣'])assert.equal(unicodeEmoji(s),true,s);
@@ -45,4 +45,46 @@ test('pointer-local hold suppresses click; leave, scroll movement, cancel and di
 });
 test('write change during auxiliary deletion preserves accepted emoji without warning',async()=>{
  let release!:(value:any)=>void;const f=await fixture(async event=>event.kind===5?new Promise(r=>release=r):{accepted:true,relays:[]});await f.composer.react(f.target,'❤️',async()=>f.target);const job=f.composer.react(f.target,'🐰',async()=>f.target);for(let i=0;i<50&&!release;i++)await tick();assert.ok(release);f.change({relays:[{url:'wss://other.example',read:true,write:true}]});release({accepted:false,relays:[]});await job;assert.equal(f.composer.ownReactions.latest(f.target.id)?.content,'🐰');assert.equal(f.composer.getSnapshot().error,undefined);assert.equal(f.composer.getSnapshot().reactionError,undefined);f.composer.dispose();
+});
+
+test('default emoji sends unchanged immediately and after account restoration, including seedling and Unicode sequences',async()=>{
+ for(const emoji of ['❤️','🌱','🐰','☀️','👩‍💻']){
+  const sent:Note[]=[];const f=await fixture(async event=>{sent.push(event);return {accepted:true,relays:[]};});
+  f.composer.setDefaultReaction(emoji);assert.equal(f.composer.getSnapshot().defaultReaction,emoji);assert.equal(f.prefs.defaultReaction(f.owner),emoji);
+  await f.composer.reactDefault(f.target,async()=>f.target);
+  assert.equal(sent[0]?.content,emoji);assert.equal(f.signs(),1);assert.equal(f.composer.getSnapshot().reactionError,undefined);
+  f.change({pubkey:undefined});f.change({pubkey:f.owner});assert.equal(f.composer.getSnapshot().defaultReaction,emoji);
+  const next=await other.signEvent({kind:1,created_at:2,content:'another',tags:[]});
+  await f.composer.reactDefault(next,async()=>next);assert.equal(sent.at(-1)?.content,emoji);assert.equal(f.signs(),2);f.composer.dispose();
+ }
+});
+
+test('invalid stored defaults safely restore heart without changing valid Unicode settings',async()=>{
+ const f=await fixture();
+ for(const value of [null,{},'',':seedling:','🌱🌱','text','\ud800']){
+  f.change({pubkey:undefined});f.memory.set('nosquerade:reaction-default:'+f.owner,JSON.stringify(value));f.change({pubkey:f.owner});
+  assert.equal(f.composer.getSnapshot().defaultReaction,DEFAULT_REACTION);
+ }
+ f.memory.set('nosquerade:reaction-default:'+f.owner,'not json');assert.equal(f.prefs.defaultReaction(f.owner),DEFAULT_REACTION);f.composer.dispose();
+});
+test('reaction tracing distinguishes default, same, blocked, signing and publish failures without payloads',async()=>{
+ const trace:{phase:string;data:unknown}[]=[];const diagnostic:Diagnostic=(phase,data)=>{trace.push({phase,data});};let accepted=true;
+ const f=await fixture(async()=>({accepted,relays:[]}),diagnostic);f.composer.setDefaultReaction('🌱');
+ await f.composer.reactDefault(f.target,async()=>f.target);
+ assert.deepEqual(trace.map(t=>t.phase),['reaction.default','reaction.start','reaction.sign','reaction.signed','reaction.publish','reaction.accepted']);
+ trace.length=0;await f.composer.reactDefault(f.target,async()=>f.target);assert.deepEqual(trace.map(t=>t.phase),['reaction.default','reaction.start','reaction.same']);
+ f.extension.signEvent=async()=>{throw Error('denied secret sentinel');};trace.length=0;
+ await f.composer.react(f.target,'☀️',async()=>f.target);assert.equal(trace.at(-1)?.phase,'reaction.failure');assert.deepEqual(trace.at(-1)?.data,{reason:'sign'});assert.equal(f.composer.ownReactions.latest(f.target.id)?.content,'🌱');
+ f.extension.signEvent=base=>f.signer.signEvent(base);accepted=false;trace.length=0;
+ await f.composer.react(f.target,'👩‍💻',async()=>f.target);assert.deepEqual(trace.at(-1)?.data,{reason:'publish'});assert.equal(f.composer.ownReactions.latest(f.target.id)?.content,'🌱');
+ const serialized=JSON.stringify(trace);for(const secret of [f.owner,f.target.id,f.target.content,'🌱','👩‍💻','sentinel',f.target.sig])assert.ok(!serialized.includes(secret));
+ trace.length=0;f.change({relays:[]});await f.composer.reactDefault(f.target,async()=>f.target);assert.deepEqual(trace.at(-1)?.data,{reason:'no-write-relay'});f.composer.dispose();
+});
+
+test('touch release boundary event before click must not suppress a completed short tap',()=>{
+ const press=new ReactionPress(()=>{throw Error('short tap opened picker');});
+ press.down(1,0,0);press.up();press.leave();assert.equal(press.suppress,false);
+ press.down(2,0,0);press.leave();assert.equal(press.suppress,true);press.up();
+ press.down(3,0,0);press.cancel();press.leave();assert.equal(press.suppress,true);
+ press.down(4,0,0);press.up();assert.equal(press.suppress,false);press.cancel();
 });
