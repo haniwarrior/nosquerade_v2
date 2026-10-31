@@ -1,3 +1,4 @@
+import {FollowController} from './follow/controller';
 import {TimelineDatabase} from './persistence/database';
 import {TimelinePersistence} from './persistence/controller';
 import {captureTimelinePosition} from './persistence/scroll';
@@ -36,6 +37,7 @@ const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>c
   query:(key,kind,signal)=>stop.queryAccount(key,kind,signal),
 });
 const composer=new ComposerController(account,()=>(window as unknown as {nostr?:Extension}).nostr,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
+const followController=new FollowController({account,provider:()=>(window as unknown as {nostr?:Extension}).nostr,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled)=>stop.setTimeline(owner,authors,enabled),owner=>stop.setReactionAccount(owner));
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});
@@ -44,7 +46,7 @@ const restore=()=>{void account.restore();};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
 window.addEventListener('storage',storage);
-const hide = () => {persistence.suspend();composer.suspend();account.suspend();stop();};
+const hide = () => {persistence.suspend();followController.cancel();composer.suspend();account.suspend();stop();};
 const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
@@ -57,9 +59,9 @@ const getProfileInfo:ProfileInfoLookup=Object.assign((reference:Parameters<Profi
  revision:()=>profileGeneration*1000000+(stop.getProfileInfo.revision?.()??0),peek:(key:string)=>stop.getProfileInfo.peek?.(key),subscribe:(key:string,fn:()=>void)=>{const row={key,fn,end:stop.getProfileInfo.subscribe?.(key,fn)??(()=>{})};profileSubscriptions.add(row);return ()=>{row.end();profileSubscriptions.delete(row);};}
 });
 const root = createRoot(document.getElementById('root')!);
-root.render(<StrictMode><App getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
+root.render(<StrictMode><App followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
-  history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
+  history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);followController.dispose();composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);
   window.removeEventListener('pagehide', hide);
   window.removeEventListener('pageshow', show);

@@ -14,7 +14,7 @@ import type {AccountQuery} from '../nostr/replaceable';
 type ResourceStatus='idle'|'loading'|'ready'|'missing'|'error';
 export interface FollowState {provisional?:boolean;streamExpired?:boolean;verifiedAt?:number;status:ResourceStatus;keys:readonly string[];event?:Note;partial?:boolean;error?:string}
 export interface ServerState {status:ResourceStatus;relays?:RelaySetting[];event?:Note;excluded?:number;partial?:boolean;error?:string}
-export interface AccountState {relayMode?:RelayMode;appRelays?:RelaySetting[];relaySaveError?:string;relaySaveResult?:PublishResult;relaySaved?:number;relaysReady?:boolean;pubkey?:string;busy:boolean;relays:RelaySetting[];source:RelaySource;notice?:string;error?:string;follow:FollowState;server:ServerState}
+export interface AccountState {followWriting?:boolean;relayMode?:RelayMode;appRelays?:RelaySetting[];relaySaveError?:string;relaySaveResult?:PublishResult;relaySaved?:number;relaysReady?:boolean;pubkey?:string;busy:boolean;relays:RelaySetting[];source:RelaySource;notice?:string;error?:string;follow:FollowState;server:ServerState}
 const initial=():AccountState=>({relayMode:'app',busy:false,relaysReady:false,relays:defaultSettings(),source:'default',follow:{status:'idle',keys:[]},server:{status:'idle'}});
 interface Ports {canConfigureRelays?:()=>boolean;publishRelays?:Publish;restoreTimeline?:(owner:string,signal:AbortSignal)=>Promise<TimelineCache|undefined>;applyTimeline?:(cache:TimelineCache)=>void;diagnostic?:Diagnostic;provider:()=>Extension|undefined;preferences:Preferences;setRelays:(value:RelaySetting[])=>void;query:AccountQuery}
 export class AccountController {
@@ -73,11 +73,24 @@ export class AccountController {
     if(signal.aborted||this.state.pubkey!==key)throw new DOMException('Aborted','AbortError');
     if(current!==key){this.logout();this.publish({error:'拡張のアカウントが変わりました。ログインし直してください。'});throw Error('アカウントが変更されました。');}
   }
+  /** Shared signing slot: metadata reads remain independent of composer busy. */
+  acquireFollowWrite=(owner:string)=>{
+    if(this.state.pubkey!==owner||this.state.busy||this.state.followWriting||this.state.relaysReady===false||this.ports.canConfigureRelays&&!this.ports.canConfigureRelays())throw Error('ほかの署名・送信・設定処理の終了後に再試行してください。');
+    const epoch=this.epoch;this.publish({followWriting:true});return ()=>{if(this.epoch===epoch&&this.state.pubkey===owner)this.publish({followWriting:false});};
+  };
+  acceptFollowEvent=async(event:Note,owner:string)=>{
+    const epoch=this.epoch;if(this.state.pubkey!==owner||event.kind!==3||event.pubkey!==owner||!await verifiedEvent(event)||isExpired(event))return false;
+    if(epoch!==this.epoch||this.state.pubkey!==owner)return false;
+    if(latestEvent(this.state.follow.event,event,owner,3)?.id!==event.id)return false;
+    this.followAbort?.abort();this.publish({follow:{status:'ready',event:structuredClone(event),keys:followKeys(event),verifiedAt:Date.now()}});this.armCacheExpiry();return true;
+  };
+  acceptMissingFollows=(owner:string)=>{if(this.state.pubkey===owner&&!this.state.follow.event){this.followAbort?.abort();this.publish({follow:{status:'missing',keys:[]}});return true;}return false;};
   /** Legacy API delegates to the same local-only save path. */
   saveRelays=async(value:RelaySetting[])=>{const ok=await this.saveRelaySettings('app',value);if(!ok&&this.state.relaySaveError)this.publish({error:this.state.relaySaveError});};
   cancelRelayEditing=()=>{if(this.state.busy)return;this.relayRetry=undefined;this.serverAbort?.abort();this.publish({relaySaveError:undefined,relaySaveResult:undefined,server:{...this.state.server,status:this.state.server.event?'ready':'idle'}});};
   saveRelaySettings=async(mode:RelayMode,value:RelaySetting[]):Promise<boolean>=>{
-    const key=this.state.pubkey;if(!key||this.state.busy||!['app','nip65'].includes(mode))return false;if(this.ports.canConfigureRelays&&!this.ports.canConfigureRelays()){this.publish({relaySaveError:'投稿・アップロード・署名処理の終了を待ってから保存してください。'});return false;}
+    if(this.state.followWriting){this.publish({relaySaveError:'フォロー更新の署名・送信処理の終了後に保存してください。'});return false;}
+    const key=this.state.pubkey;if(!key||this.state.busy||this.state.followWriting||!['app','nip65'].includes(mode))return false;if(this.ports.canConfigureRelays&&!this.ports.canConfigureRelays()){this.publish({relaySaveError:'投稿・アップロード・署名処理の終了を待ってから保存してください。'});return false;}
     const epoch=this.epoch,signal=this.lifetime.signal;this.serverAbort?.abort();let phase='validation';this.publish({busy:true,relaySaveError:undefined,relaySaveResult:undefined,error:undefined,server:{...this.state.server,status:this.state.server.event?'ready':'idle'}});
     const current=()=>epoch===this.epoch&&!signal.aborted&&this.state.pubkey===key;
     try{
@@ -126,10 +139,10 @@ export class AccountController {
       const result=await this.ports.query(key,3,signal);
       if(signal.aborted||epoch!==this.epoch)return;
       if(!result.event&&!result.complete)throw Error(result.total===0?'readリレーが0件のため、フォローリストを取得できません。':'フォローリストを取得できませんでした。未登録かどうかは判断できません。');
-      const event=result.event?latestEvent(previous.event,result.event,key,3):previous.event;
+      const held=this.state.follow.event??previous.event;const event=result.event?latestEvent(held,result.event,key,3):held;
       this.ports.diagnostic?.('follow.confirmed',{found:!!event,authors:event?followKeys(event).length:0,complete:result.complete,retained:!result.event&&!!previous.event});
       this.publish({follow:event?{status:'ready',event,keys:followKeys(event),verifiedAt:result.event?Date.now():previous.verifiedAt,provisional:!result.event&&previous.provisional,streamExpired:!result.event&&this.state.follow.streamExpired,partial:!result.complete}:{status:'missing',keys:[]}});this.armCacheExpiry();
-    }catch(error){if(!signal.aborted&&epoch===this.epoch)this.publish({follow:{...previous,streamExpired:this.state.follow.streamExpired,status:'error',error:error instanceof Error?error.message:'取得に失敗しました。'}});}
+    }catch(error){if(!signal.aborted&&epoch===this.epoch)this.publish({follow:{...this.state.follow,streamExpired:this.state.follow.streamExpired,status:'error',error:error instanceof Error?error.message:'取得に失敗しました。'}});}
   };
   readServer=async(check=true,auto=false)=>{
     const key=this.state.pubkey;if(!key||this.state.busy)return;
@@ -153,6 +166,6 @@ export class AccountController {
     if(this.state.server.status!=='ready'||this.state.server.event?.id!==eventId)return;
     await this.saveRelays(value);
   };
-  suspend=()=>{this.errors.flush();const retry=this.relayRetry;this.reset();this.relayRetry=retry;this.publish({busy:false,follow:{...this.state.follow,status:this.state.follow.event?'ready':'idle'},server:{...this.state.server,status:this.state.server.event?'ready':'idle'}});};
+  suspend=()=>{this.errors.flush();const retry=this.relayRetry;this.reset();this.relayRetry=retry;this.publish({busy:false,followWriting:false,follow:{...this.state.follow,status:this.state.follow.event?'ready':'idle'},server:{...this.state.server,status:this.state.server.event?'ready':'idle'}});};
   dispose=()=>{this.reset();this.errors.dispose();this.listeners.clear();};
 }

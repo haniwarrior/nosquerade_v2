@@ -32,9 +32,9 @@
 
 .repost-settings {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0;font-size:14px;}
 .repost-settings>span {min-width:0;overflow-wrap:anywhere;}
-.account-panel button.broadcast-switch {flex:0 0 44px;width:44px;height:26px;min-height:0;padding:2px;border:1px solid var(--color-ring);border-radius:999px;background:#e5e7eb;}
+:is(.account-panel,.follow-control) button.broadcast-switch {flex:0 0 44px;width:44px;height:26px;min-height:0;padding:2px;border:1px solid var(--color-ring);border-radius:999px;background:#e5e7eb;}
 .broadcast-switch>span {display:block;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transform:translateX(0);transition:transform .18s ease;}
-.account-panel button.broadcast-switch[aria-checked="true"] {background:#7c3aed;}
+:is(.account-panel,.follow-control) button.broadcast-switch[aria-checked="true"] {background:#7c3aed;}
 .broadcast-switch[aria-checked="true"]>span {transform:translateX(18px);}
 @media(prefers-reduced-motion:reduce){.broadcast-switch>span{transition:none;}}
 
@@ -60,3 +60,17 @@
 .page-navigation { justify-content: flex-end; margin-bottom: 12px; }
 .user-page { background: transparent; }
 .user-page__more { display: flex; justify-content: center; margin-top: 16px; }
+
+.follow-control { align-self: flex-start; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; }
+.follow-control small { font-size: 11px; }
+.follow-confirm h2 { font-size: 16px; padding: 16px; margin: 0; flex: 0 0 auto; }
+.follow-confirm__body { padding: 0 16px; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.follow-confirm__actions { padding: 16px; flex: 0 0 auto; }
+.follow-confirm button { border: 1px solid var(--color-ring); border-radius: 12px; padding: 8px 12px; background: var(--color-button,var(--color-card)); color: var(--color-text); }
+.about-profile { display: inline; padding: 0; border: 0; background: transparent; color: var(--color-link,var(--color-text)); font: inherit; text-align: inherit; overflow-wrap: anywhere; max-width: 100%; word-break: break-word; }
+.about-profile:not(:disabled):hover { text-decoration: underline; }
+.about-profile:disabled { cursor: default; }
+
+.follow-control button.broadcast-switch { flex: none; }
+
+.follow-control button:disabled { cursor: default; opacity: .5; }

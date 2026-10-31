@@ -1,3 +1,6 @@
+import {FollowSwitch} from './FollowSwitch';
+import type {FollowController} from '../follow/controller';
+import {About} from './About';
 import {readUserPage,saveUserPage,mergeUserPosts,verifiedUserPosts,type UserPageState} from '../user/pageCache';
 import type {ProfileInfoLookup} from '../profile/query';
 export type {UserPageState} from '../user/pageCache';
@@ -9,15 +12,11 @@ import {PostCard} from './PostCard';
 import {bodyUrlOccurrences} from '../post/body';
 import type {ProfileInfo} from '../profile/data';
 import type {Note} from '../timeline/store';
-export function About({text}:{text:string}){
- const urls=bodyUrlOccurrences(text);let offset=0;const parts=[];
- for(const url of urls){const index=text.indexOf(url,offset);if(index<0)continue;parts.push(text.slice(offset,index),<a key={index} href={url} target="_blank" rel="noopener noreferrer">{url}</a>);offset=index+url.length;}
- parts.push(text.slice(offset));return <div className="user-page__about">{parts}</div>;
-}
+export {About} from './About';
 export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial<Pick<UserPageQuery,'profile'>>;
 export type PageTransportFactory=(key:string)=>PageTransport;
 const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
-export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[]}:{pubkey:string;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
+export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease}:{pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
  const [state,setState]=useState<UserPageState>(()=>readUserPage(cache,pubkey)??{notes:[],until:Math.floor(Date.now()/1000),more:true,loaded:false});
  const [info,setInfo]=useState<ProfileInfo|undefined>(()=>profileLookup?.peek?.(pubkey)??(!profileLookup?state.info:undefined));
  const latest=useRef(state);latest.current=state;
@@ -43,8 +42,8 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
    setState(previous=>({...previous,loaded:true,warning:page.warning,notes:mergeUserPosts(pubkey,previous.notes,notes),until:page.nextUntil??page.notes.at(-1)?.created_at??previous.until,more:page.more}));
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'取得できませんでした。');}finally{if(!controller.signal.aborted){job.current=undefined;setBusy(false);}}
  }
- return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/></div>
- {info?.about&&<About text={info.about}/>}</div>
+ return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/><FollowSwitch target={pubkey} controller={followController} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/></div>
+ {info?.about&&<About text={info.about} lookup={profileLookup}/>}</div>
  {state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
  
  {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:state.notes.length===0?<p>投稿はありません。</p>:null}</div>

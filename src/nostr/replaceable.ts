@@ -7,7 +7,7 @@ import {latestEvent} from '../account/events';
 import {validKey} from '../account/preferences';
 import type {Diagnostic} from '../diagnostics';
 import {DEFAULT_RELAYS} from './config';
-export interface AccountQueryResult {event?:Note;complete:boolean;responded:number;total:number}
+export interface AccountQueryResult {invalidOnly?:boolean;event?:Note;complete:boolean;responded:number;total:number}
 export type AccountQuery=(owner:string,kind:3|10002,signal:AbortSignal)=>Promise<AccountQueryResult>;
 /** Wait for all bounded responses; never union replaceable event bodies. */
 let querySequence=0;
@@ -18,7 +18,7 @@ export function replaceableQuery(rx:RxNostr,timeoutMs=8000,bootstrap:readonly st
     const read=Object.keys(rx.getDefaultRelays({filter:'read-all'}));
     // Only an explicit NIP-65 read adds bootstrap relays. A kind:3 read must
     // respect an intentionally empty read configuration.
-    const requestId=kind===10002?`a${(querySequence+1).toString(36)}`:undefined;
+    const requestId=`${kind===10002?'a':'ac3-'}${(querySequence+1).toString(36)}`;
     const candidates=[...new Set((kind===10002?[...bootstrap,...read]:read).map(url=>new URL(url).href))];
     const urls=(kind===10002?candidates.slice(0,8):candidates).filter(url=>{if(kind!==10002)return true;const limits=Nip11Registry.get(url)?.limitation??{};if(!ownReactionBudget(authors(),{...limits,max_subscriptions:limits.max_subscriptions===undefined?undefined:limits.max_subscriptions-1})||limits.max_limit===0||(limits.max_subid_length!==undefined&&requestId!.length+2>limits.max_subid_length)||(limits.max_message_length!==undefined&&new TextEncoder().encode(JSON.stringify(['REQ',requestId+':0',{authors:[owner],kinds:[kind],limit:3,until:Math.floor(Date.now()/1000)+600}])).length>limits.max_message_length)){report?.(owner,'relay-limit',url,'account');return false;}return true;});
     if(!urls.length){resolve({complete:false,responded:0,total:0});return;}
@@ -29,12 +29,12 @@ export function replaceableQuery(rx:RxNostr,timeoutMs=8000,bootstrap:readonly st
     const finish=(error?:Error,reason='complete')=>{
       if(done)return;done=true;if(reason==='timeout')for(const url of urls)if(!eose.has(url)&&!closed.has(url))report?.(owner,'fetch-timeout',url,'account');clearTimeout(timer);signal.removeEventListener('abort',cancel);subscriptions.unsubscribe();
       diagnostic?.('account.query.finish',{query,kind,reason,durationMs:Math.round(performance.now()-start),responded:eose.size,total:urls.length,found:!!newest});
-      if(error)reject(error);else resolve({event:newest,complete:urls.every(url=>eose.has(url))&&!(sawEvent&&!newest)&&(kind!==10002||urls.length===candidates.length),responded:eose.size,total:urls.length});
+      if(error)reject(error);else resolve({...(sawEvent&&!newest?{invalidOnly:true}:{}),event:newest,complete:urls.every(url=>eose.has(url))&&!(sawEvent&&!newest)&&(kind!==10002||urls.length===candidates.length),responded:eose.size,total:urls.length});
     };
     const cancel=()=>finish(new DOMException('Aborted','AbortError'),'abort');
     const timer=setTimeout(()=>finish(undefined,'timeout'),timeoutMs);signal.addEventListener('abort',cancel,{once:true});
     subscriptions.add(rx.createOutgoingMessageObservable().subscribe(({to,message})=>{
-      if(message[0]==='REQ'&&message.slice(2).some(f=>typeof f==='object'&&f!==null&&'authors'in f&&f.authors?.includes(owner)&&'kinds'in f&&f.kinds?.includes(kind))) {ids.add(message[1]);diagnostic?.('account.query.req',{query,kind,relay:to,afterMs:Math.round(performance.now()-start)});}
+      if(message[0]==='REQ'&&message[1].startsWith(requestId+':')&&message.slice(2).some(f=>typeof f==='object'&&f!==null&&'authors'in f&&f.authors?.includes(owner)&&'kinds'in f&&f.kinds?.includes(kind))) {ids.add(message[1]);diagnostic?.('account.query.req',{query,kind,relay:to,afterMs:Math.round(performance.now()-start)});}
     }));
     subscriptions.add(rx.createAllMessageObservable().subscribe(packet=>{
       if(packet.type==='CLOSED'&&ids.has(packet.subId))closed.add(new URL(packet.from).href);
