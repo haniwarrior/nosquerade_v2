@@ -1,3 +1,5 @@
+import {UserPage,type UserPageState,type PageTransportFactory} from './components/UserPage';
+import {UserPageContext,useUserRoute} from './user/navigation';
 import {restoreTimelinePosition} from './persistence/scroll';
 import {ClientInfoContext} from './components/ClientAttribution';
 import type {ClientLookup} from './clientInfo/repository';
@@ -38,7 +40,11 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo }: { store: TimelineStore;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery }: { store: TimelineStore;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+  const route=useUserRoute();
+  const pageCache=useRef(new Map<string,UserPageState>());
+  const viewingUser=!!route.key;
+  const viewingUserRef=useRef(viewingUser);viewingUserRef.current=viewingUser;
   const kotatsu=useSyncExternalStore(composer?.subscribe??noSubscribe,()=>composer?.getSnapshot().kotatsu??false,()=>false);
   useLayoutEffect(()=>{document.documentElement.dataset.kotatsu=kotatsu?'on':'off';},[kotatsu]);
   useEffect(()=>()=>{delete document.documentElement.dataset.kotatsu;},[]);
@@ -53,7 +59,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useEffect(()=>()=>composeJob.current?.abort(),[]);
   async function composePost(mode:ComposeMode,event:import('./timeline/store').Note,opener:HTMLElement){
     if(!composer||composer.getSnapshot().busy)return;
-    const placement=composePlacement(opener);
+    const placement=viewingUser?'overlay':composePlacement(opener);
     setComposeError(undefined);composeJob.current?.abort();const job=new AbortController();composeJob.current=job;
     const owner=composer.getSnapshot().owner;
     if(!owner){setComposeError('返信・引用にはログインが必要です。');return;}
@@ -80,19 +86,22 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
   const timelineScroll=useRef(0);
   function navigate(next:AccountPanelKind) {
-    if(!panel&&next) timelineScroll.current=window.scrollY;
+    if(!panel&&!viewingUser&&next) timelineScroll.current=window.scrollY;
+    if(next&&viewingUser&&!panel)route.savePosition();
     if(next) store.pause(true);
+    history.replaceState({...history.state,nosqueradePanel:next},'');
     setPanel(next);
   }
   useLayoutEffect(()=>{
-    if(panel){store.pause(true);window.scrollTo({top:0,behavior:'instant'});}
-    else {window.scrollTo({top:timelineScroll.current,behavior:'instant'});store.pause(false);store.setAtTop(window.scrollY<=8);}
-  },[panel,store]);
+    if(panel||viewingUser){store.pause(true);if(viewingUser&&!panel){const frame=route.restorePosition();return ()=>cancelAnimationFrame(frame);}window.scrollTo({top:0,behavior:'instant'});}
+    else {store.setAtTop(false);store.pause(true);window.scrollTo({top:timelineScroll.current,behavior:'instant'});let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{store.setAtTop(window.scrollY<=8);store.pause(false);});});return ()=>cancelAnimationFrame(frame);}
+  },[panel,store,viewingUser]);
   const header=useRef<HTMLElement>(null);
   useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
   const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
+  useEffect(()=>{const pop=()=>{setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
-  const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
+  const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel||viewingUserRef.current);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
   useEffect(()=>()=>detail.close(),[detail]);
   useEffect(()=>{if(!account)return;let previous=account.getSnapshot().pubkey;return account.subscribe(()=>{const key=account.getSnapshot().pubkey;if(key!==previous){previous=key;timelineScroll.current=0;composeJob.current?.abort();detail.close();setMedia(undefined);setUsers(undefined);setEmoji(undefined);setComposeError(undefined);setComposeRequest(undefined);setPanel(undefined);}});},[account,detail]);
   function openReply(reference:EventReference,origin:string,opener?:HTMLElement) {
@@ -104,42 +113,45 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useReactionVisibility(composer,useMemo(()=>({notes,detail:detailState.note?.id,open:detailState.open,panel,owner:accountState?.pubkey}),[notes,detailState.note?.id,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
   useLayoutEffect(()=>{
     timelineScroll.current=0;
-    if(!panel&&!detail.getSnapshot().open&&!media&&!users){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
+    if(!panel&&!viewingUser&&!detail.getSnapshot().open&&!media&&!users){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
   },[revision,store]);
   useLayoutEffect(()=>{
-    if(!restoration)return;
+    if(!restoration||viewingUser)return;
     return restoreTimelinePosition(restoration.position,()=>{timelineScroll.current=window.scrollY;store.finishRestore();});
-  },[restoration,store]);
+  },[restoration,store,viewingUser]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
-    const scroll = () => {if(!panel)store.setAtTop(window.scrollY <= 8);};
+    const scroll = () => {if(!panel&&!viewingUser)store.setAtTop(window.scrollY <= 8);};
     scroll();
     window.addEventListener('scroll', scroll, {passive: true});
     return () => window.removeEventListener('scroll', scroll);
-  }, [store,panel]);
+  }, [store,panel,viewingUser]);
   function reveal() {
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
-    <header ref={header} className="topbar"><div className="brand">nosquerade</div>
+  return <UserPageContext.Provider value={key=>{if(!viewingUser&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);}}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+    <header ref={header} className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();setPanel(undefined);route.home();}}>nosquerade</a>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main>
       {account&&<AccountArea profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
-      <div hidden={!!panel}>
-      {composer&&<ComposerSurface request={composeRequest} controller={composer} header={header} blocked={!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+      {composer&&<ComposerSurface inlineHidden={viewingUser||!!panel} request={composeRequest} controller={composer} header={header} blocked={viewingUser||!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
+      {route.key&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><UserPage key={route.key} pubkey={route.key} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/></>}
+      <div hidden={!!panel||viewingUser}>
+
+
       <div className="new-posts" aria-live="polite">{active && pendingCount > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
       {feed&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
       {active&&(!feed||feed.status==='ready')&&notes.length===0&&<p className="empty">{!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
-      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
+      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingUser&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingUser&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
       </div>
     </main>
     <PostDetailModal prefetchEnabled={accountState?.relaysReady!==false} operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
     {emoji&&<EmojiPickerModal opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></UserPageContext.Provider>;
 }

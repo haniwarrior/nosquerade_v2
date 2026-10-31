@@ -1,0 +1,52 @@
+import {readUserPage,saveUserPage,mergeUserPosts,verifiedUserPosts,type UserPageState} from '../user/pageCache';
+import type {ProfileInfoLookup} from '../profile/query';
+export type {UserPageState} from '../user/pageCache';
+import {useEffect,useRef,useState,type ComponentProps} from 'react';
+import {UserPageQuery} from '../user/pageQuery';
+import {ProfileIdentity} from './ProfileIdentity';
+import {UserAvatar} from './ProfileUser';
+import {PostCard} from './PostCard';
+import {bodyUrlOccurrences} from '../post/body';
+import type {ProfileInfo} from '../profile/data';
+import type {Note} from '../timeline/store';
+export function About({text}:{text:string}){
+ const urls=bodyUrlOccurrences(text);let offset=0;const parts=[];
+ for(const url of urls){const index=text.indexOf(url,offset);if(index<0)continue;parts.push(text.slice(offset,index),<a key={index} href={url} target="_blank" rel="noopener noreferrer">{url}</a>);offset=index+url.length;}
+ parts.push(text.slice(offset));return <div className="user-page__about">{parts}</div>;
+}
+export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial<Pick<UserPageQuery,'profile'>>;
+export type PageTransportFactory=(key:string)=>PageTransport;
+const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
+export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[]}:{pubkey:string;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
+ const [state,setState]=useState<UserPageState>(()=>readUserPage(cache,pubkey)??{notes:[],until:Math.floor(Date.now()/1000),more:true,loaded:false});
+ const [info,setInfo]=useState<ProfileInfo|undefined>(()=>profileLookup?.peek?.(pubkey)??(!profileLookup?state.info:undefined));
+ const latest=useRef(state);latest.current=state;
+ const [busy,setBusy]=useState(false),[error,setError]=useState<string>(),query=useRef<PageTransport|undefined>(undefined),job=useRef<AbortController|undefined>(undefined);
+ useEffect(()=>{
+  const q=createQuery(pubkey);query.current=q;let profileJob=new AbortController();
+  let revision=profileLookup?.revision?.();
+  function refresh(){profileJob.abort();profileJob=new AbortController();const signal=profileJob.signal;
+   if(profileLookup)void profileLookup({pubkey},signal,{refresh:true,priority:0,fetch:q.profile?(_r,s)=>q.profile!(s):undefined}).then(value=>{if(!signal.aborted&&!profileLookup.peek)setInfo(value);},()=>{});
+   else void q.info(signal).then(value=>{if(!signal.aborted)setInfo(old=>value??old);},()=>{});
+  }
+  const update=()=>{setInfo(profileLookup?.peek?.(pubkey));const next=profileLookup?.revision?.();if(next!==revision){revision=next;refresh();}};
+  const off=profileLookup?.subscribe?.(pubkey,update);if(profileLookup)update();refresh();
+  if(!state.loaded)void load(q);
+  return ()=>{profileJob.abort();job.current?.abort();off?.();q.dispose();query.current=undefined;};
+ },[pubkey,profileLookup,createQuery]);
+ useEffect(()=>{if(latest.current.loaded)return;const controller=new AbortController();void verifiedUserPosts(pubkey,seed,controller.signal).then(notes=>{if(!controller.signal.aborted&&notes.length)setState(previous=>({...previous,notes:mergeUserPosts(pubkey,previous.notes,notes)}));});return ()=>controller.abort();},[pubkey,seed]);
+ useEffect(()=>{saveUserPage(cache,pubkey,state);},[cache,pubkey,state]);
+ async function load(q=query.current){if(!q||job.current&&!job.current.signal.aborted)return;const controller=new AbortController();job.current=controller;setBusy(true);setError(undefined);
+  const before=latest.current;
+  try{const page=await q.posts(before.until,new Set(before.loaded?before.notes.map(n=>n.id):[]),controller.signal);if(controller.signal.aborted)return;
+   const notes=await verifiedUserPosts(pubkey,page.notes,controller.signal);if(controller.signal.aborted)return;
+   setState(previous=>({...previous,loaded:true,warning:page.warning,notes:mergeUserPosts(pubkey,previous.notes,notes),until:page.nextUntil??page.notes.at(-1)?.created_at??previous.until,more:page.more}));
+  }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'取得できませんでした。');}finally{if(!controller.signal.aborted){job.current=undefined;setBusy(false);}}
+ }
+ return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/></div>
+ {info?.about&&<About text={info.about}/>}</div>
+ {state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
+ 
+ {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:state.notes.length===0?<p>投稿はありません。</p>:null}</div>
+ </section>;
+}

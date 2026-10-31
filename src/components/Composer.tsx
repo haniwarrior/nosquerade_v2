@@ -34,13 +34,13 @@ function ComposeOverlay({controller,state,onClose,onAcquire,onRelease,opener}:{c
   <div className="compose-modal__header"><button className="close-control" ref={close} aria-label="投稿フォームを閉じる" onClick={onClose}>×</button></div><ComposerForm controller={controller} state={state} pickerGuard={pickerGuard}/>
  </dialog>;
 }
-export function ComposerSurface({controller,header,blocked,request,onAcquire,onRelease}:{request?:{sequence:number;opener:HTMLElement;placement:ComposePlacement};controller:ComposerController;header:RefObject<HTMLElement|null>;blocked:boolean;onAcquire:()=>void;onRelease:()=>void}){
+export function ComposerSurface({controller,header,blocked,request,onAcquire,onRelease,inlineHidden=false}:{inlineHidden?:boolean;request?:{sequence:number;opener:HTMLElement;placement:ComposePlacement};controller:ComposerController;header:RefObject<HTMLElement|null>;blocked:boolean;onAcquire:()=>void;onRelease:()=>void}){
  const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot),[open,setOpen]=useState(false),form=useRef<HTMLDivElement>(null),floating=useRef<HTMLButtonElement>(null),origin=useRef<HTMLElement|null>(null),completed=useRef(state.completed);
  useEffect(()=>{const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]')&&controller.getSnapshot().target){event.preventDefault();controller.setTarget(undefined);}};document.addEventListener('keydown',escape);return ()=>document.removeEventListener('keydown',escape);},[controller]);
  useLayoutEffect(()=>{if(request){if(request.placement==='overlay'){origin.current=request.opener;setOpen(true);}else{const input=form.current?.querySelector('textarea');if(input)focusForInput(input,currentKeyboard());}}},[request]);
  useEffect(()=>{if(completed.current!==state.completed){completed.current=state.completed;setOpen(false);}if(!state.owner)setOpen(false);},[state.completed,state.owner,blocked]);
  useEffect(()=>{if(form.current&&floating.current)return observeComposer(form.current,floating.current,header.current,blocked||open);},[state.owner,blocked,open,header]);
  if(!state.owner)return null;
- return <><div ref={form} data-compose-inline><ComposerForm controller={controller} state={state}/></div><button ref={floating} type="button" className="compose-floating" aria-label="投稿フォームを開く" style={{visibility:'hidden'}} onClick={event=>{origin.current=event.currentTarget;setOpen(true);}}>🖋️</button>
+ return <><div ref={form} hidden={inlineHidden} data-compose-inline><ComposerForm controller={controller} state={state}/></div><button ref={floating} type="button" className="compose-floating" aria-label="投稿フォームを開く" style={{visibility:'hidden'}} onClick={event=>{origin.current=event.currentTarget;setOpen(true);}}>🖋️</button>
  {open&&<ComposeOverlay controller={controller} state={state} opener={origin.current} onClose={()=>{controller.clearTarget();setOpen(false);}} onAcquire={onAcquire} onRelease={onRelease}/>}</>;
 }

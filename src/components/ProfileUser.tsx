@@ -1,3 +1,5 @@
+import {useContext} from 'react';
+import {UserPageContext,userPath} from '../user/navigation';
 import {useEffect,useState,useSyncExternalStore,useCallback} from 'react';
 import type {ProfileInfo} from '../profile/data';
 import type {ProfileInfoLookup} from '../profile/query';
@@ -10,7 +12,7 @@ export function UserAvatar({picture}:{picture?:string}){
 }
 /** Metadata subscriptions and image DOM are separate: only a mounted visible row creates img. */
 export function ProfileUser({reference,lookup,enabled=true,priority=1}:{reference:ProfileReference;lookup?:ProfileInfoLookup;enabled?:boolean;priority?:number}){
- const key=reference.pubkey,hint=reference.relayHint;
+ const key=reference.pubkey,hint=reference.relayHint,openPage=useContext(UserPageContext);
  const subscribe=useCallback((fn:()=>void)=>lookup?.subscribe?.(key,fn)??emptySubscribe(),[lookup,key]);
  const peek=useCallback(()=>lookup?.peek?.(key),[lookup,key]);
  const revision=useCallback(()=>lookup?.revision?.()??0,[lookup]);
@@ -18,5 +20,5 @@ export function ProfileUser({reference,lookup,enabled=true,priority=1}:{referenc
  const cached=useSyncExternalStore(subscribe,peek,peek),[fallback,setFallback]=useState<{key:string;info?:ProfileInfo}>();
  useEffect(()=>{if(!enabled||!lookup)return;const controller=new AbortController();lookup({pubkey:key,relayHint:hint},controller.signal,{refresh:true,priority}).then(info=>{if(!controller.signal.aborted&&!lookup.peek)setFallback({key,info});},()=>{});return ()=>controller.abort();},[enabled,lookup,key,hint,priority,generation]);
  const info=cached??(fallback?.key===key?fallback.info:undefined);
- return <><UserAvatar picture={enabled?info?.picture:undefined}/><ProfileIdentity info={info} pubkey={key} enabled={enabled} priority={priority}/></>;
+ return <><a className="user-page__avatar-link" href={userPath(key)} aria-label="ユーザーページを開く" onClick={event=>{if(openPage&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&event.button===0){event.preventDefault();openPage(key);}}}><UserAvatar picture={enabled?info?.picture:undefined}/></a><ProfileIdentity info={info} pubkey={key} enabled={enabled} priority={priority}/></>;
 }

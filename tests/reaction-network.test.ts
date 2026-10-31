@@ -61,6 +61,7 @@ test('resource reservation skips Reaction instead of losing any follow authors; 
     try{
       client.setTimeline(self,[author]);client.setReactionAccount(self);
       await wait(()=>store.getSnapshot().reactionReports[0]?.status===(limit===4?'skipped':'closed'));
+      await wait(()=>r.requests.some(q=>q.filter.kinds[0]===1));
       assert.equal(r.requests.filter(q=>q.filter.kinds[0]===1).length,1);
       assert.equal(r.requests.filter(q=>q.filter.kinds[0]===7).length,limit===4?0:1);
       assert.match(store.getSnapshot().reactionReports[0].message!,limit===4?/不足/:/blocked reaction/);

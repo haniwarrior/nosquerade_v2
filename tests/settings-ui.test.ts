@@ -15,7 +15,7 @@ test('header exposes settings and authentication only; timeline has no account n
   assert.doesNotMatch(render(undefined),/npub1|ログイン中/);
 });
 test('settings home shows account and whole-row menu; guest menus disabled',()=>{
-  const html=render('home');assert.match(html,/現在のアカウント/);assert.match(html,/npub1/);assert.match(html,/aria-label="設定メニュー"/);assert.match(html,/タイムラインへ戻る/);
+  const html=render('home');assert.match(html,/現在のアカウント/);assert.match(html,/npub1/);assert.match(html,/aria-label="設定メニュー"/);assert.match(html,/← 戻る/);
   const guest=render('home',false);assert.match(guest,/ログインすると/);assert.equal((guest.match(/disabled=""/g)??[]).length,2);assert.doesNotMatch(guest,/npub1/);
   assert.match(html,/>リレー設定<\/span>/);assert.match(html,/<section hidden="" class="account-panel" aria-label="リレー設定">/);
   assert.match(render('settings'),/<section class="account-panel" aria-label="リレー設定">/);

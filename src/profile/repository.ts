@@ -8,7 +8,7 @@ import {aborted} from '../nostr/repository';
 import {verifiedEvent} from '../nostr/validation';
 import {isExpired} from 'rx-nostr';
 interface Entry {info?:ProfileInfo;event?:Note;checkedAt:number;failedAt:number;usedAt:number;bytes:number}
-interface Job {reference:ProfileReference;controller:AbortController;users:Map<symbol,number>;promise:Promise<ProfileInfo|undefined>;resolve:(value:ProfileInfo|undefined)=>void;reject:(error:unknown)=>void;attempt:number}
+interface Job {fetch?:ProfileOptions['fetch'];reference:ProfileReference;controller:AbortController;users:Map<symbol,number>;promise:Promise<ProfileInfo|undefined>;resolve:(value:ProfileInfo|undefined)=>void;reject:(error:unknown)=>void;attempt:number}
 const priority=(job:Job)=>Math.min(...job.users.values());
 const newer=(a:Note,b:Note)=>a.created_at>b.created_at||a.created_at===b.created_at&&a.id<b.id;
 /** One shared request at a time; only metadata events are persisted, never image bytes. */
@@ -35,7 +35,7 @@ export class ProfileRepository{
   if(!job){
    if(this.waiting.length>=this.maxWaiting){const worst=[...this.waiting].sort((a,b)=>priority(b)-priority(a))[0];if(!worst||priority(worst)<=rank)return info;this.waiting=this.waiting.filter(j=>j!==worst);this.jobs.delete(worst.reference.pubkey);worst.controller.abort();worst.resolve(this.peek(worst.reference.pubkey));}
    let resolve!:(v:ProfileInfo|undefined)=>void,reject!:(e:unknown)=>void;const promise=new Promise<ProfileInfo|undefined>((a,b)=>{resolve=a;reject=b;});
-   job={reference,controller:new AbortController(),users:new Map(),promise,resolve,reject,attempt:0};this.jobs.set(key,job);this.waiting.push(job);
+   job={fetch:options.fetch,reference,controller:new AbortController(),users:new Map(),promise,resolve,reject,attempt:0};this.jobs.set(key,job);this.waiting.push(job);
   }
   const current=job,token=Symbol();current.users.set(token,rank);
   const result=new Promise<ProfileInfo|undefined>((resolve,reject)=>{
@@ -49,7 +49,7 @@ export class ProfileRepository{
  private drain(){
   if(this.active||this.disposed)return;this.waiting.sort((a,b)=>priority(a)-priority(b));const job=this.waiting.shift();if(!job)return;this.active=job;const attempt=++job.attempt;
   const valid=()=>!this.disposed&&attempt===job.attempt&&!job.controller.signal.aborted;
-  Promise.resolve().then(()=>{if(!valid())throw aborted();return this.lookup(job.reference,job.controller.signal);}).then(async value=>{
+  Promise.resolve().then(()=>{if(!valid())throw aborted();return (job.fetch??this.lookup)(job.reference,job.controller.signal);}).then(async value=>{
    if(!valid())return;let result:ProfileInfo|undefined;
    if(value&&typeof value==='object'&&'complete' in value){
     const event=value.event;let accepted=false;

@@ -61,7 +61,9 @@ test('follow page renders only 15 shared profile rows, safe images and nonintera
  const keys=Array.from({length:31},(_,i)=>i.toString(16).padStart(64,'0')),snapshot={pubkey:key,busy:false,relays:[],source:'manual',follow:{status:'ready',keys,event:{kind:3}},server:{status:'idle'}} as unknown as AccountState;
  const controller={getSnapshot:()=>snapshot,subscribe:()=>()=>{},errors:undefined} as any,lookup=Object.assign(async()=>undefined,{peek:()=>({name:'user',displayName:'表示名',picture:'https://images.example/avatar.png'})});
  const html=renderToStaticMarkup(createElement(AccountArea,{controller,panel:'follows',openPanel:()=>{},close:()=>{},connections:[],profileLookup:lookup}));
- assert.equal((html.match(/class="user-info__row"/g)??[]).length,15);assert.equal((html.match(/<img /g)??[]).length,15);assert.match(html,/1\/3/);assert.match(html,/前へ/);assert.match(html,/次へ/);assert.doesNotMatch(html,/<a\b|aria-haspopup|rel="preload"/);
+ assert.equal((html.match(/class="user-info__row"/g)??[]).length,15);assert.equal((html.match(/<img /g)??[]).length,15);assert.match(html,/1\/3/);assert.match(html,/前へ/);assert.match(html,/次へ/);assert.doesNotMatch(html,/aria-haspopup|rel="preload"/);
+ assert.equal((html.match(/class="user-page__avatar-link"/g)??[]).length,15);
+ assert.doesNotMatch(html,/<div class="user-info__names"><a\b/);
  const hidden=renderToStaticMarkup(createElement(AccountArea,{controller,panel:'home',openPanel:()=>{},close:()=>{},connections:[],profileLookup:lookup}));assert.doesNotMatch(hidden,/<img /);
  const fallback=renderToStaticMarkup(createElement(ProfileUser,{reference:{pubkey:key}}));assert.match(fallback,/npub1/);assert.match(fallback,/デフォルトユーザーアイコン/);
  assert.doesNotMatch(renderToStaticMarkup(createElement(UserAvatar)),/<img/);

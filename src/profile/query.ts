@@ -9,7 +9,7 @@ import {RelayHintBudget} from '../nostr/relayHint';
 import {aborted} from '../nostr/repository';
 import {validProfileContent,profileInfo,type ProfileInfo} from './data';
 export type ProfileLookup=((reference:ProfileReference,signal:AbortSignal)=>Promise<string|undefined>) & {peekInfo?:(key:string)=>ProfileInfo|undefined;subscribe?:(key:string,fn:()=>void)=>()=>void};
-export interface ProfileOptions {priority?:number;refresh?:boolean}
+export interface ProfileOptions {priority?:number;refresh?:boolean;fetch?:(reference:ProfileReference,signal:AbortSignal)=>Promise<ProfileFetch>}
 export type ProfileInfoLookup=((reference:ProfileReference,signal:AbortSignal,options?:ProfileOptions)=>Promise<ProfileInfo|undefined>) & {revision?:()=>number;peek?:(key:string)=>ProfileInfo|undefined;subscribe?:(key:string,fn:()=>void)=>()=>void};
 export interface ProfileFetch {event?:Note;complete:boolean}
 let profileSequence=0;

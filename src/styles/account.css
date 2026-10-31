@@ -1,7 +1,7 @@
 .header-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.header-controls button, .account-panel button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); box-shadow: 2px 2px 4px -1px #0002; font-size: 12px; }
-.header-controls button:hover, .account-panel button:hover { background: var(--color-button-hover, #f3f4f6); }
-.header-controls button:disabled, .account-panel button:disabled { opacity: .5; cursor: default; }
+.header-controls button, .account-panel button, .page-navigation button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); box-shadow: 2px 2px 4px -1px #0002; font-size: 12px; }
+.header-controls button:hover, .account-panel button:hover, .page-navigation button:hover:hover { background: var(--color-button-hover, #f3f4f6); }
+.header-controls button:disabled, .account-panel button:disabled, .page-navigation button:disabled:disabled { opacity: .5; cursor: default; }
 .account-key { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-notice, .fine-print { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-panel { margin: 16px 0; padding: 16px; background: var(--color-card); border: 1px solid var(--color-card-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); font-size: 14px; }
@@ -56,3 +56,7 @@
 .communication-history__rows p { margin: 4px 0; }
 
 .account-panel button.relay-cancel:hover { background: color-mix(in srgb, var(--color-card) 70%, #9ca3af); }
+
+.page-navigation { justify-content: flex-end; margin-bottom: 12px; }
+.user-page { background: transparent; }
+.user-page__more { display: flex; justify-content: center; margin-top: 16px; }
