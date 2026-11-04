@@ -1,5 +1,7 @@
+import {supportedPost,supportedComment} from '../post/comment';
 import type {ScrollPosition} from '../persistence/data';
 import {reactionTarget,type KnownEvent} from '../post/reaction';
+import {isExpired} from 'rx-nostr';
 import type { EventPacket, ConnectionState } from 'rx-nostr';
 import { HISTORY_LIMIT, VISIBLE_LIMIT, PENDING_LIMIT, SEEN_LIMIT, LIST_BYTES } from '../nostr/config';
 export type Note = EventPacket['event'];
@@ -57,7 +59,7 @@ export class TimelineStore {
     if(removed.length)this.publish({notes:this.snapshot.notes.filter(n=>!invalid.has(n.id)),pendingCount:this.pending.length,pendingOverflow:this.pending.length>0&&this.snapshot.pendingOverflow});
   };
   revalidateReactions=()=>{
-    const valid=(n:Note)=>n.kind!==7||!!reactionTarget(n,this.reactionOwner,this.knownReactionTarget??this.findEvent);
+    const valid=(n:Note)=>n.kind===1111?supportedComment(n,this.knownReactionTarget??this.findEvent):n.kind!==7||!!reactionTarget(n,this.reactionOwner,this.knownReactionTarget??this.findEvent);
     const notes=this.snapshot.notes.filter(valid),pending=this.pending.filter(valid);
     if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
   };
@@ -75,9 +77,11 @@ export class TimelineStore {
     this.pending=this.pending.filter(keep);this.publish({notes:this.snapshot.notes.filter(keep),pendingCount:this.pending.length,pendingOverflow:!!this.pending.length&&this.snapshot.pendingOverflow});
   };
   restore=(notes:readonly Note[],position?:ScrollPosition)=>{
+    notes=notes.filter(n=>n.kind===7||supportedPost(n,id=>notes.find(e=>e.id===id)));
     if(!notes.length)return;
     this.restoring=true;this.atTop=false;
-    const merged=bounded([...new Map([...this.snapshot.notes,...notes].map(n=>[n.id,n])).values()],VISIBLE_LIMIT);
+    const known=new Map([...this.snapshot.notes,...notes].map(n=>[n.id,n]));
+    const merged=bounded([...known.values()].filter(n=>n.kind===7||supportedPost(n,id=>known.get(id))),VISIBLE_LIMIT);
     for(const note of merged)this.seen.add(note.id);
     while(this.seen.size>SEEN_LIMIT)this.seen.delete(this.seen.values().next().value!);
     this.publish({notes:merged,restoration:{token:++this.restoreSequence,position}});
@@ -104,7 +108,7 @@ export class TimelineStore {
     return bounded([...history,...notes.filter(n=>n.created_at>this.startedAt)],count);
   }
   receive = (event: Note) => {
-    if ((event.kind !== 1 && event.kind !== 6 && event.kind!==7) || this.seen.has(event.id) ||
+    if (isExpired(event) || (!supportedPost(event,this.knownReactionTarget??this.findEvent) && event.kind!==7) || this.seen.has(event.id) ||
         this.snapshot.notes.some(n => n.id === event.id) || this.pending.some(n => n.id === event.id)) return;
     if(event.kind===7&&!reactionTarget(event,this.reactionOwner,this.knownReactionTarget??this.findEvent))return;
     this.seen.add(event.id);
@@ -116,11 +120,11 @@ export class TimelineStore {
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,
         pendingOverflow: this.snapshot.pendingOverflow || this.pending.length < combined.length });
-      if(event.kind===1)this.revalidateReactions();
+      if(event.kind===1||event.kind===1111)this.revalidateReactions();
       return;
     }
     this.publish({notes:this.select([...this.snapshot.notes,event],VISIBLE_LIMIT)});
-    if(event.kind===1)this.revalidateReactions();
+    if(event.kind===1||event.kind===1111)this.revalidateReactions();
   };
   revealPending = () => {
     this.atTop = true;

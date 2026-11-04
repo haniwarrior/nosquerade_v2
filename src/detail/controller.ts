@@ -1,3 +1,4 @@
+import {referenceMatches} from '../post/comment';
 import type { Note } from '../timeline/store';
 import type { EventReference } from '../post/reply';
 import { LookupError, type Lookup } from '../nostr/repository';
@@ -49,6 +50,7 @@ export class DetailController {
     let pending:Promise<Note>;try{pending=this.lookup(target,controller.signal);}catch(error){pending=Promise.reject(error);}
     this.publish({open:true,referenceType:target.referenceType,status:'loading',canBack:this.trail.length>1});
     pending.then(note=>{
+      if(!referenceMatches(target,note))throw new LookupError('invalid');
       if(target.referenceType==='reaction'&&(note.id!==target.id||note.kind!==1||!target.expectedAuthor||note.pubkey!==target.expectedAuthor))throw new LookupError('invalid');
       return note;
     }).then(note=>{

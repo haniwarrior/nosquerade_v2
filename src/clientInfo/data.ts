@@ -4,7 +4,7 @@ export interface ClientReference {pubkey:string;identifier:string;address:string
 export interface ClientTag {name:string;reference?:ClientReference}
 /** Conflicting tags remain unattributed; never guess a URL from a name. */
 export function clientTag(note:Pick<Note,'kind'|'tags'>):ClientTag|undefined{
- if(note.kind!==1&&note.kind!==6)return;
+ if(note.kind!==1&&note.kind!==6&&note.kind!==1111)return;
  const tags=note.tags.filter(t=>Array.isArray(t)&&t[0]==='client');
  if(!tags.length)return;
  const unique=new Set(tags.map(t=>JSON.stringify(t)));if(unique.size!==1)return;

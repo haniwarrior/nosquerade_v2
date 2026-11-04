@@ -1,3 +1,4 @@
+import {referenceMatches} from '../post/comment';
 import {aborted,LookupError,type Lookup} from './repository';
 import type {EventReference} from '../post/reply';
 import type {Note} from '../timeline/store';
@@ -20,7 +21,7 @@ export class PreviewQueue {
       let done=false;
       const finish=(fn:()=>void)=>{if(done)return;done=true;signal.removeEventListener('abort',cancel);operation.users--;if(!operation.users){operation.controller.abort();if(this.active!==operation){this.waiting=this.waiting.filter(j=>j!==operation);this.jobs.delete(reference.id);operation.reject(aborted());}}fn();};
       const cancel=()=>finish(()=>reject(aborted()));signal.addEventListener('abort',cancel,{once:true});
-      operation.promise.then(note=>finish(()=>resolve(note)),error=>finish(()=>reject(error)));
+      operation.promise.then(note=>finish(()=>referenceMatches(reference,note)?resolve(note):reject(new LookupError('invalid'))),error=>finish(()=>reject(error)));
     });
     this.drain();return result;
   };

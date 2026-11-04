@@ -8,7 +8,7 @@
 
 `Preferences`が`nosquerade:kotatsu:<公開鍵>`へbooleanを独立保存する。保存成功時だけ反映し、失敗は設定欄のalertに表示する。再生成・再ログインで復元し、ログアウト・別アカウントはオフ／そのアカウントの値になる。ComposerControllerに設定の保持・通知だけを追加し、署名・投稿ペイロード・添付・送信先・購読処理は変更しない。
 
-AppのKotatsuContextが共通PostBodyへ設定を渡す。kind:1だけが対象で、通常／Reply／Quote外側・内側／Repost元投稿／詳細に共通適用する。kind:6のJSON、ReactionBody、投稿フォーム・下書きは装飾しない。
+AppのKotatsuContextが共通PostBodyへ設定を渡す。kind:1とkind:1111が対象で、通常／Reply／Quote外側・内側／Repost元投稿／詳細に共通適用する。kind:6のJSON、ReactionBody、投稿フォーム・下書きは装飾しない。
 
 ## 背景
 
@@ -22,7 +22,7 @@ opacityだけを2秒ease-in-outで切り替える。途中の反転はCSS transi
 
 `src/post/kotatsu.ts`の純粋関数が解析済みtextトークンだけを元の改行単位で分け、非空白行の先頭トークンへ行番号を対応づける。空行・半角／全角スペース・タブ・CRLF・末尾改行を維持する。URLだけの行・ユーザー参照・絵文字の行も対象。自動折り返しには追加しない。
 
-投稿IDと行番号のFNV系軽量ハッシュで11種類から選ぶため、再レンダリング・プロフィール名・新着・リアクション更新によらず同じ表示になる。同じ元kind:1は各表示箇所で同じAAになる。Quote参照リンクを除去した共通表示本文を基準とする。
+投稿IDと行番号のFNV系軽量ハッシュで11種類から選ぶため、再レンダリング・プロフィール名・新着・リアクション更新によらず同じ表示になる。同じ元イベント（kind:1／1111）は各表示箇所で同じAAになる。Quote参照リンクを除去した共通表示本文を基準とする。
 
 AAは`aria-hidden`の独立spanにCSS疑似要素として表示し、user-select:noneを指定する。元contentやURLに文字列を連結せず、元トークン・解析キャッシュ・Nostrイベントは不変。選択文字列へAAが入らないようにする。最終的なクリップボード挙動はブラウザー／OSに依存する。
 
@@ -184,3 +184,9 @@ OFFの`#f8fafc`（通常帯）／`#fff7ed`（強調帯）への復帰、約2秒�
 回帰テスト：ON限定のトークン・OFFの既存値とfallback・色遷移/reduced-motionの保持を確認。5種類の強調対象を実際のPostCardでReactサーバー描画し、通常カード・詳細のいずれも日時とバッジを含む単一のdirected帯になることを確認した。
 
 ブラウザー操作ツールが利用できないため、今回のPC／320px実画面、実際のフェード・iPhone描画の目視検証は未実施。CSS上の寸法は変更していない。`npm test`は234件成功（失敗0）、`npm run build`成功、`git diff --check`成功。
+
+## kind:1111本文のAA表示修正（2026-11-04）
+
+原因は共通PostBodyの `useContext(KotatsuContext) && note.kind===1` という適用条件。NIP-22のカード・詳細・ユーザーページもPostBodyを通るが、この条件で1111だけAAを除外していた。条件をkind:1または1111へ拡張する1箇所の修正とし、既存KOTATSU_VARIANTS・kotatsuLines・kotatsuVariantをそのまま再利用した。kind:6本体は対象外のまま、Quote/Repost内側は元投稿の共通本文表示を維持する。content・tags・署名・送信処理は変更しない。
+
+回帰テストはkind:1/1111それぞれのON/OFF、空白行・URL行・絵文字・改行、タイムラインカード／キャッシュ済みユーザーページ／詳細用カードの描画とイベント不変性を追加。既存の長文省略・通信・送信テストも含め `npm test` は351件成功、`npm run build` 成功（既存のチャンクサイズ警告のみ）、`git diff --check` 成功。SafariのNIP22検証ページを拡張し、PC幅と320px iframeで並列表示のAA切替、詳細のkind1/1111のAA切替、本文スクロール・戻る・下書き・模擬送信を確認する。iPhone実機は未確認。

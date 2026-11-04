@@ -28,7 +28,7 @@ test('real rx-nostr: one REQ/socket, EOSE keeps live feed, verification, reconne
       if(msg[0]==='CLOSE') closes++;
       if(msg[0]==='REQ') {
         if(msg[2].ids) { ws.send(JSON.stringify(['CLOSED',msg[1],'blocked'])); return; }
-        requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1,6],authors:[old.pubkey],limit:100});
+        requests++; subId=msg[1]; assert.deepEqual(msg[2],{kinds:[1,6,1111],authors:[old.pubkey],limit:100});
         ws.send(JSON.stringify(['EVENT',subId,old])); ws.send(JSON.stringify(['EVENT',subId,old]));
         ws.send(JSON.stringify(['EVENT',subId,other]));
         ws.send(JSON.stringify(['EVENT',subId,{...live,sig:'0'.repeat(128)}]));

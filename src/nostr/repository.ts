@@ -1,4 +1,6 @@
-import {embeddedNote} from './validation';
+import {isExpired} from 'rx-nostr';
+import {supportedComment,referenceMatches} from '../post/comment';
+import {verifiedEvent,embeddedNote} from './validation';
 import {PreviewQueue} from './previewQueue';
 import type { Note } from '../timeline/store';
 import { isEventId, type EventReference } from '../post/reply';
@@ -10,7 +12,7 @@ export const aborted = () => new DOMException('Aborted', 'AbortError');
 export class EventRepository {
   private listeners=new Set<()=>void>();
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
-  peek=(id:string):Note|undefined=>{const held=this.held(id);return held?.kind===1?held:this.cache.get(id)?.event;};
+  peek=(id:string):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||held.kind===1111&&supportedComment(held))?held:this.cache.get(id)?.event;return event&&!isExpired(event)?event:undefined;};
   private cache = new Map<string, {event: Note; size: number}>();
   private size = 0;
   private disposed = false;
@@ -33,10 +35,10 @@ export class EventRepository {
   private acquire = (reference: EventReference, signal: AbortSignal): Promise<Note> => {
     if(this.disposed) return Promise.reject(new LookupError('network'));
     if(signal.aborted) return Promise.reject(aborted());
-    if(!isEventId(reference.id)) return Promise.reject(new LookupError('invalid'));
-    const candidate=this.held(reference.id);
-    const held=(candidate?.kind===1?candidate:undefined) ?? this.cache.get(reference.id)?.event;
-    if(held) {this.remember(held); return Promise.resolve(held);}
+    if(!isEventId(reference.id)||reference.expectedKind!==undefined&&![1,1111].includes(reference.expectedKind)) return Promise.reject(new LookupError('invalid'));
+    const candidate=this.peek(reference.id);
+    const held=candidate;
+    if(held&&!isExpired(held)) {if(!referenceMatches(reference,held))return Promise.reject(new LookupError('invalid'));this.remember(held); return Promise.resolve(held);}
     let operation=this.operations.get(reference.id);
     if(!operation||operation.controller.signal.aborted){
       const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(reference.id,current);
@@ -44,10 +46,10 @@ export class EventRepository {
         if(controller.signal.aborted)throw aborted();
         const embedded=reference.embeddedEvent?await embeddedNote(reference.id,reference.embeddedEvent):undefined;
         if(controller.signal.aborted)throw aborted();
-        return embedded??this.lookup(reference,controller.signal);
-      }).then(event=>{
+        return embedded??this.lookup({id:reference.id,relayHint:reference.relayHint,expectedKind:reference.expectedKind},controller.signal);
+      }).then(async event=>{
         if(controller.signal.aborted)throw aborted();
-        if(event.id!==reference.id||event.kind!==1)throw new LookupError('invalid');this.remember(event);return event;
+        if(event.id!==reference.id||![1,1111].includes(event.kind)||event.kind===1111&&(!supportedComment(event)||!await verifiedEvent(event))||isExpired(event))throw new LookupError('invalid');this.remember(event);return event;
       }).finally(()=>{if(this.operations.get(reference.id)===current)this.operations.delete(reference.id);});
     }
     operation.users++;
@@ -59,7 +61,7 @@ export class EventRepository {
       };
       const cancel=()=>finish(()=>reject(aborted()));
       signal.addEventListener('abort',cancel,{once:true});
-      operation.promise.then(value=>finish(()=>resolve(value)),error=>finish(()=>reject(error)));
+      operation.promise.then(value=>finish(()=>referenceMatches(reference,value)?resolve(value):reject(new LookupError('invalid'))),error=>finish(()=>reject(error)));
     });
   };
   get:Lookup=(reference,signal)=>{

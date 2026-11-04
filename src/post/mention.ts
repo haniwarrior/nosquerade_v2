@@ -5,7 +5,7 @@ interface MentionEvent {kind:number;content:string;tags:unknown}
 const references=new WeakMap<object,readonly ProfileReference[]>(),results=new WeakMap<object,ReadonlySet<string>>();
 /** Explicit source mentions in text order, independent of display/lookup/folding budgets. */
 export function mentionReferences(event:MentionEvent):readonly ProfileReference[]{
-  if(event.kind!==1)return [];
+  if(event.kind!==1&&event.kind!==1111)return [];
   const known=references.get(event);if(known)return known;
   const occurrences=[...profileOccurrences(event)];
   if(Array.isArray(event.tags))for(const match of event.content.matchAll(/#\[(\d+)\]/g)){

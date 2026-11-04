@@ -5,7 +5,7 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {seckeySigner} from '@rx-nostr/crypto';
 import {ComposerController} from '../src/compose/controller';
-import {kind1ClientTags,NOSQUERADE_CLIENT_TAG} from '../src/compose/clientTag';
+import {postClientTags,NOSQUERADE_CLIENT_TAG} from '../src/compose/clientTag';
 import {composePayload} from '../src/compose/target';
 import {Preferences} from '../src/account/preferences';
 import {RepostSettings} from '../src/components/RepostSettings';
@@ -29,8 +29,8 @@ async function fixture(){
 test('exact immutable client tag; at most one; existing e/p/q/imeta/emoji and caller arrays preserved',()=>{
  assert.deepEqual([...NOSQUERADE_CLIENT_TAG],expected);
  const tags=[['e','a'.repeat(64),'','reply'],['p','b'.repeat(64)],['q','c'.repeat(64)],['imeta','url https://cdn.example/a.jpg','m image/jpeg'],['emoji','cat','https://cdn.example/cat.png'],['client','old'],['client','duplicate']];
- const before=JSON.stringify(tags),on=kind1ClientTags(tags,true),off=kind1ClientTags(tags,false);
- assert.deepEqual(on,[...tags.slice(0,5),expected]);assert.deepEqual(off,tags.slice(0,5));assert.deepEqual(kind1ClientTags(on,true),on);assert.equal(JSON.stringify(tags),before);
+ const before=JSON.stringify(tags),on=postClientTags(tags,true),off=postClientTags(tags,false);
+ assert.deepEqual(on,[...tags.slice(0,5),expected]);assert.deepEqual(off,tags.slice(0,5));assert.deepEqual(postClientTags(on,true),on);assert.equal(JSON.stringify(tags),before);
  on.at(-1)![1]='changed';on[0][1]='changed';assert.equal(NOSQUERADE_CLIENT_TAG[1],'nosquerade');assert.equal(JSON.stringify(tags),before);
 });
 for(const mode of [undefined,'reply','quote'] as const)for(const enabled of [true,false])test(`kind1 ${mode??'normal'} ${enabled?'default ON':'OFF'}: before signing, original content/references and attachment metadata retained`,async()=>{
@@ -75,4 +75,17 @@ test('extension stripping client tag is rejected; kind6/kind7 and original broad
  recordEventSource(event,'wss://source.example');f.controller.setBroadcast(true);await f.controller.repost(event,async()=>event);assert.deepEqual(f.sent.map(e=>e.kind),[6,1]);assert.equal(f.sent[0].tags.some(t=>t[0]==='client'),false);assert.deepEqual(f.sent[1],event);
  await f.controller.react(event,'❤️',async()=>event);assert.equal(f.sent.at(-1)!.kind,7);assert.equal(f.sent.at(-1)!.tags.some(t=>t[0]==='client'),false);assert.equal(f.templates.some(t=>t.kind===31990),false);
  }finally{f.controller.dispose();}
+});
+
+for(const enabled of [true,false])test(`kind1111 client ${enabled?'ON':'OFF'} shares pre-sign attribution without changing NIP22 or attachments`,async()=>{
+ const f=await fixture();try{
+ const event=await source();f.controller.setReplyWithComment(true);f.controller.setIncludeClientTag(enabled);f.controller.setDraft('NIP22');f.controller.setTarget({mode:'reply',event});await f.controller.uploadFiles([new File(['image'],'photo.jpg',{type:'image/jpeg'})]);
+ await f.controller.send();assert.equal(f.sent.length,1);const sent=f.sent[0];assert.equal(sent.kind,1111);assert.deepEqual(sent.tags,f.templates[0].tags);assert.deepEqual(sent.tags.filter(t=>t[0]==='client'),enabled?[expected]:[]);assert.deepEqual(sent.tags.slice(0,6),[['E',event.id,'',event.pubkey],['K','1'],['P',event.pubkey],['e',event.id,'',event.pubkey],['k','1'],['p',event.pubkey]]);assert.ok(sent.tags.some(t=>t[0]==='imeta'));assert.equal(await verifiedEvent(sent),true);assert.equal(f.templates.some(t=>t.kind===31990),false);
+ }finally{f.controller.dispose();}
+});
+for(const enabled of [true,false])test(`kind1111 signed retry keeps complete event on client ${enabled?'ON to OFF':'OFF to ON'}`,async()=>{
+ const f=await fixture();try{f.controller.setReplyWithComment(true);f.controller.setIncludeClientTag(enabled);f.controller.setDraft('NIP22 retry');f.controller.setTarget({mode:'reply',event:await source()});f.accept(false);await f.controller.send();const first=structuredClone(f.sent[0]);assert.equal(first.kind,1111);f.controller.setIncludeClientTag(!enabled);f.controller.setReplyWithComment(false);f.accept(true);await f.controller.send();assert.deepEqual(f.sent[1],first);assert.equal(f.templates.length,1);assert.equal(await verifiedEvent(f.sent[1]),true);}finally{f.controller.dispose();}
+});
+test('kind1111 stripped client tag is rejected before publish and retains reply draft',async()=>{
+ const f=await fixture();try{f.controller.setReplyWithComment(true);f.controller.setDraft('retained');f.controller.setTarget({mode:'reply',event:await source()});f.extension.signEvent=async base=>signer.signEvent({...base,tags:base.tags.filter(t=>t[0]!=='client')});await f.controller.send();assert.equal(f.sent.length,0);assert.match(f.controller.getSnapshot().error!,/署名/);assert.equal(f.controller.getSnapshot().draft,'retained');}finally{f.controller.dispose();}
 });

@@ -36,7 +36,7 @@ const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>c
   setRelays:relays=>stop.setRelays(relays),
   query:(key,kind,signal)=>stop.queryAccount(key,kind,signal),
 });
-const composer=new ComposerController(account,()=>(window as unknown as {nostr?:Extension}).nostr,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
+const composer=new ComposerController(account,()=>(window as unknown as {nostr?:Extension}).nostr,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
 const followController=new FollowController({account,provider:()=>(window as unknown as {nostr?:Extension}).nostr,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled)=>stop.setTimeline(owner,authors,enabled),owner=>stop.setReactionAccount(owner));
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});

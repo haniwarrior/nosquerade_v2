@@ -1,3 +1,4 @@
+import {commentThread,referenceMatches} from './comment';
 import type {Note} from '../timeline/store';
 import {replyTarget,type EventReference} from './reply';
 import {hasMention,mentionTargets} from './mention';
@@ -19,7 +20,10 @@ export function postPresentation(note:Note,viewer?:string,reference?:Note,known?
   let directed=false;
   if(validKey(viewer)){
     if(note.kind===7)directed=!!reactionTarget(note,viewer,known);
-    else if(note.kind===1){
+    else if(note.kind===1111){
+      const thread=commentThread(note),parent=thread&&known?.(thread.parent.id);
+      directed=mentionTargets(note).has(viewer)||!!thread&&thread.parent.expectedAuthor===viewer&&(!parent||referenceMatches(thread.parent,parent));
+    }else if(note.kind===1){
       directed=mentionTargets(note).has(viewer)||!!reply&&directedReply(note,viewer,reply.id,known);
       const quote=targets?targets.quote:quotePresentation(note).target;
       const source=quote&&(reference?.id===quote.id?reference:known?.(quote.id));

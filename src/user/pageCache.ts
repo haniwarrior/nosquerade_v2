@@ -1,3 +1,4 @@
+import {supportedPost} from '../post/comment';
 import type {ProfileInfo} from '../profile/data';
 import type {Note} from '../timeline/store';
 import {isExpired} from 'rx-nostr';
@@ -16,5 +17,5 @@ export function saveUserPage(cache:Map<string,UserPageState>,key:string,state:Us
  cache.set(key,{...state,cachedAt:Date.now()});let total=[...cache.values()].reduce((sum,s)=>sum+bytes(s),0);
  while(cache.size>USER_CACHE_USERS||total>USER_CACHE_BYTES){const first=cache.keys().next().value!;total-=bytes(cache.get(first)!);cache.delete(first);}
 }
-export function mergeUserPosts(key:string,...groups:readonly Note[][]){return [...new Map(groups.flat().filter(n=>n.pubkey===key&&(n.kind===1||n.kind===6)&&!isExpired(n)).map(n=>[n.id,n])).values()].sort(orderPosts);}
-export async function verifiedUserPosts(key:string,notes:readonly Note[],signal:AbortSignal){const output:Note[]=[];for(const note of notes){if(signal.aborted)break;if(note.pubkey===key&&(note.kind===1||note.kind===6)&&!isExpired(note)&&await verifiedEvent(note))output.push(note);}return output;}
+export function mergeUserPosts(key:string,...groups:readonly Note[][]){return [...new Map(groups.flat().filter(n=>n.pubkey===key&&supportedPost(n,id=>groups.flat().find(e=>e.id===id))&&!isExpired(n)).map(n=>[n.id,n])).values()].sort(orderPosts);}
+export async function verifiedUserPosts(key:string,notes:readonly Note[],signal:AbortSignal){const output:Note[]=[];for(const note of notes){if(signal.aborted)break;if(note.pubkey===key&&supportedPost(note,id=>notes.find(e=>e.id===id))&&!isExpired(note)&&await verifiedEvent(note))output.push(note);}return output;}

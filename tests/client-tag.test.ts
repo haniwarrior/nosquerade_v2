@@ -19,7 +19,7 @@ test('client tags: deterministic duplicates, malformed/ambiguous addresses, kind
  assert.equal(clientTag(note([['client','A'],['client','A']]))?.name,'A');
  for(const tags of [[['client','']], [['client','\nname']], [['client','a'.repeat(257)]], [['client','A'],['client','B']]])assert.equal(clientTag(note(tags)),undefined);
  for(const value of ['31990:bad:app',`31989:${pubkey}:app`,'broken'])assert.deepEqual(clientTag(note([['client','A',value]])),{name:'A'});
- assert.equal(clientTag(note([['client','A']],6))?.name,'A');assert.equal(clientTag(note([['client','A']],7)),undefined);
+ for(const kind of [1,6,1111]){assert.equal(clientTag(note([['client','A']],kind))?.name,'A');for(const tags of [[['client','']], [['client','\nname']], [['client','A'],['client','B']]])assert.equal(clientTag(note(tags,kind)),undefined);}assert.equal(clientTag(note([['client','A']],7)),undefined);
  assert.equal(clientTag(note([['client','A',address,'ws://localhost']]))?.reference?.relayHint,undefined);
 });
 test('website metadata accepts only public DNS HTTPS; no web handler or guessed website',()=>{
@@ -84,4 +84,11 @@ test('cache byte budget and positive TTL are enforced, unsafe resolver outputs a
  let calls=0;const tiny=new ClientRepository(async()=>{calls++;return 'https://example.com';},128,1);await tiny.get(reference,signal());await tiny.get(reference,signal());assert.equal(calls,2);tiny.dispose();
  const unsafe=new ClientRepository(async()=>{calls++;return 'https://127.0.0.1';});const count=calls;assert.equal(await unsafe.get(reference,signal()),undefined);await unsafe.get(reference,signal());assert.equal(calls,count+1);unsafe.dispose();
  const clock=Date.now;let now=clock();Date.now=()=>now;try{let count=0;const cache=new ClientRepository(async()=>{count++;return 'https://example.com';});await cache.get(reference,signal());now+=299999;await cache.get(reference,signal());assert.equal(count,1);now+=2;await cache.get(reference,signal());assert.equal(count,2);cache.dispose();}finally{Date.now=clock;}
+});
+
+import {UserPage} from '../src/components/UserPage';
+for(const kind of [1,6,1111])test(`kind ${kind} attribution is identical in outer cards, detail cards and cached user pages`,()=>{
+ const n=note([['client','Shared App',address],...(kind===1111?[['E','c'.repeat(64),'',pubkey],['K','1'],['P',pubkey],['e','c'.repeat(64),'',pubkey],['k','1'],['p',pubkey]]:[])],kind),before=JSON.stringify(n);
+ for(const detail of [false,true]){const html=renderToStaticMarkup(createElement(PostCard,{note:n,detail,truncate:false}));assert.match(html,/class="post-client"><span>via Shared App/);assert.equal((html.match(/via Shared App/g)??[]).length,1);}
+ const cache=new Map([[pubkey,{notes:[n],until:1,more:false,loaded:true,cachedAt:Date.now()}]]),html=renderToStaticMarkup(createElement(UserPage,{pubkey,cache,card:{truncate:false}}));assert.match(html,/via Shared App/);assert.equal(JSON.stringify(n),before);
 });

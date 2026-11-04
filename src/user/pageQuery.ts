@@ -1,3 +1,4 @@
+import {supportedPost} from '../post/comment';
 import {createRxBackwardReq,createRxNostr,isExpired,type RxNostr} from 'rx-nostr';
 import {Subscription} from 'rxjs';
 import {verifiedEvent} from '../nostr/validation';
@@ -52,7 +53,7 @@ export class UserPageQuery{
   await this.discover(signal);
   // Inclusive until: enlarge the bounded overlap instead of subtracting a second.
   for(let limit=60;limit<=MAX_PAGE_LIMIT;limit*=2){
-   const {events,complete}=await this.query([1,6],limit,until,signal),notes=pageSelection(events,seen);
+   const {events,complete}=await this.query([1,6,1111],limit,until,signal),notes=pageSelection(events.filter(e=>supportedPost(e,id=>events.find(n=>n.id===id))),seen);
    const warning=complete?undefined:'一部のリレーの応答が未完了です。再試行時も同じ取得境界を使用します。';
    if(notes.length===PAGE_SIZE)return {notes,more:true,warning,nextUntil:complete?notes.at(-1)!.created_at:until};
    if(events.length<limit)return {notes,more:!complete,warning,nextUntil:complete?notes.at(-1)?.created_at??until:until};

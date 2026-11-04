@@ -21,7 +21,7 @@ test('real kind6 REQ shares history budget/socket; verified embedded JSON adds z
     const m=JSON.parse(raw.toString());
     if(m[0]==='CLOSE'){closes++;active.delete(m[1]);return;}if(m[0]!=='REQ')return;reqs.push(m);active.add(m[1]);
     if(!m[2].ids){
-      feed=m[1];assert.deepEqual(m[2],{kinds:[1,6],authors:[key],limit:100});
+      feed=m[1];assert.deepEqual(m[2],{kinds:[1,6,1111],authors:[key],limit:100});
       for(const event of [plain,embedded,embedded,fallback,nonfollow,{...embedded,id:'0'.repeat(64)},{...embedded,sig:'0'.repeat(128)}])ws.send(JSON.stringify(['EVENT',feed,event]));
     }else{
       assert.deepEqual(m[2].kinds,[1]);assert.deepEqual(m[2].ids,[missing.id]);assert.equal(m[2].limit,1);

@@ -65,7 +65,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     const owner=composer.getSnapshot().owner;
     if(!owner){setComposeError('返信・引用にはログインが必要です。');return;}
     try{
-      const target=await resolveComposeTarget(event,getQuote??getEvent,job.signal);
+      const target=await resolveComposeTarget(event,getQuote??getEvent,job.signal,mode==='reply');
       if(job.signal.aborted||composer.getSnapshot().owner!==owner||composer.getSnapshot().busy)return;
       composer.setTarget({mode,...target});
       setComposeRequest({sequence:Date.now(),opener,placement});

@@ -1,3 +1,5 @@
+import {isExpired} from 'rx-nostr';
+import {referenceMatches} from '../post/comment';
 import type {ErrorSink} from '../communication/history';
 import {recordEventSource} from './eventSource';
 import { createRxBackwardReq, type RxNostr } from 'rx-nostr';
@@ -35,13 +37,13 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
       }
     }));
     subscriptions.add(rx.use(req,{on:{relays:candidates}}).subscribe({
-      next:({event,from})=>{if(event.id===reference.id && event.kind===1){recordEventSource(event,from);complete(undefined,event);}},
+      next:({event,from})=>{if(referenceMatches(reference,event) && !isExpired(event)){recordEventSource(event,from);complete(undefined,event);}},
       // rx-nostr can finish a backward stream before the raw EOSE observer
       // runs. Classify the result after that same message dispatch completes.
       complete:()=>queueMicrotask(()=>complete(new LookupError(candidates.every(url=>eose.has(url))?'not-found':'network'))),
       error:()=>complete(new LookupError('network')),
     }));
-    req.emit({ids:[reference.id],kinds:[1],limit:1,until:Math.floor(Date.now()/1000)+600});
+    req.emit({ids:[reference.id],kinds:[reference.expectedKind??1],limit:1,until:Math.floor(Date.now()/1000)+600});
     req.over();
   });
 }

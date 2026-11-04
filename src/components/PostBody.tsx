@@ -30,7 +30,7 @@ interface FoldLayout {head:BodyCut;tail:BodyCut;max:number;headHeight:number;tai
 export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean}){
   const openMedia=useContext(MediaContext);
   const lookup=useContext(ProfileContext),pending=useRef(new Map<string,AbortController>());
-  const kotatsu=useContext(KotatsuContext)&&note.kind===1;
+  const kotatsu=useContext(KotatsuContext)&&(note.kind===1||note.kind===1111);
   const sourceTokens=bodyTokens(note,content);
   const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
   const tokens=lines?.tokens??sourceTokens,root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);

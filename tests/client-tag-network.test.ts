@@ -65,3 +65,13 @@ test('safe hint shares the same temporary budget without changing defaults or du
  await query({...reference,relayHint:'ws://127.0.0.1'},signal());assert.equal(hint.requests.length,1);
  }finally{rx.dispose();await normal.close();await hint.close();}
 });
+
+import {clientTag} from '../src/clientInfo/data';
+test('kind1/6/1111 client references share one verified descriptor query and cache without new subscriptions',async()=>{
+ const r=await relay([await sign(31990,'{"website":"https://shared.example.com"}')]),rx=transport([r.url]),repo=new ClientRepository(clientInfoQuery(rx,new RelayHintBudget(),()=>[]));
+ try{
+ const notes=await Promise.all([1,6,1111].map(kind=>sign(kind,'body',1,[['client','Shared',reference.address]]))),before=JSON.stringify(notes);
+ const urls=await Promise.all(notes.map(n=>repo.get(clientTag(n)!.reference!,signal())));assert.deepEqual(urls,Array(3).fill('https://shared.example.com/'));assert.equal(r.requests.length,1);assert.deepEqual(r.requests[0][2].kinds,[31990]);assert.deepEqual(r.requests[0][2].authors,[pubkey]);assert.deepEqual(r.requests[0][2]['#d'],['app']);
+ for(const n of notes)assert.equal(await repo.get(clientTag(n)!.reference!,signal()),'https://shared.example.com/');assert.equal(r.requests.length,1);await wait(()=>r.live.size===0);assert.equal(r.stats().connects,1);assert.equal(JSON.stringify(notes),before);
+ }finally{repo.dispose();rx.dispose();await r.close();}
+});
