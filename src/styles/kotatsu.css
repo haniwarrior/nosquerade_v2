@@ -39,7 +39,7 @@
  --color-composer-underlay: #ffe9e0;
 }
 /* Color-only transitions: no dimensions, typography, opacity or state colors. */
-:where(.page-navigation button, .post-card, .post-top, .quote-card, .quote-card__time, .composer__input, .composer__btn, .composer-target, .composer-target button, .post-action, .header-controls button, .account-panel, .account-panel button:not(.broadcast-switch), .relay-row input, .image-settings select, .server-preview, .post-modal, .post-modal__back, .post-modal__close, .user-info, .user-info__close, .compose-modal, .compose-modal__header button, .emoji-modal, .emoji-modal>header button, .new-posts__button, .post-body__toggle) { transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+:where(.follow-confirm button, .page-navigation button, .post-card, .post-top, .quote-card, .quote-card__time, .composer__input, .composer__btn, .composer-target, .composer-target button, .post-action, .header-controls button, .account-panel, .account-panel button:not(.broadcast-switch), .relay-row input, .image-settings select, .server-preview, .post-modal, .post-modal__back, .post-modal__close, .user-info, .user-info__close, .compose-modal, .compose-modal__header button, .emoji-modal, .emoji-modal>header button, .new-posts__button, .post-body__toggle) { transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out, border-color var(--kotatsu-color-duration, 2s) ease-in-out; }
 @media (prefers-reduced-motion: reduce) {
  .kotatsu-background, .kotatsu-background ~ .topbar::before { transition-duration: 0s; }
  :root { --kotatsu-color-duration: 0s; }

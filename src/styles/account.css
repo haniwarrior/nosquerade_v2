@@ -1,5 +1,5 @@
 .header-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.header-controls button, .account-panel button, .page-navigation button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); box-shadow: 2px 2px 4px -1px #0002; font-size: 12px; }
+.header-controls button, .account-panel button, .page-navigation button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); font-size: 12px; }
 .header-controls button:hover, .account-panel button:hover, .page-navigation button:hover:hover { background: var(--color-button-hover, #f3f4f6); }
 .header-controls button:disabled, .account-panel button:disabled, .page-navigation button:disabled:disabled { opacity: .5; cursor: default; }
 .account-key { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
@@ -43,9 +43,9 @@
 .relay-editor__add { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .relay-editor__add input { min-width: 0; flex: 1; width: 100%; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); color: var(--color-text); font: inherit; }
 .relay-editor__actions { margin: 16px 0; }
-.account-panel button.relay-save { background: #2563eb; border-color: #2563eb; color: #fff; -webkit-text-fill-color: currentColor; }
-.account-panel button.relay-save:hover { background: #1d4ed8; }
-.account-panel button.relay-cancel { background: color-mix(in srgb, var(--color-card) 80%, #9ca3af); color: var(--color-text); }
+:is(.account-panel button.relay-save, button.button-primary) { background: var(--color-button-primary); border-color: var(--color-button-primary); color: var(--color-button-primary-text); -webkit-text-fill-color: currentColor; }
+:is(.account-panel button.relay-save, button.button-primary):hover { background: var(--color-button-primary-hover); }
+:is(.account-panel button.relay-cancel, button.button-secondary) { background: var(--color-button-secondary); color: var(--color-text); }
 .communication-history { margin-top: 16px; overflow-wrap: anywhere; }
 .communication-history > summary { cursor: pointer; list-style: none; }
 .communication-history > summary::-webkit-details-marker { display: none; }
@@ -55,7 +55,7 @@
 .communication-history__rows li { margin: 12px 0; }
 .communication-history__rows p { margin: 4px 0; }
 
-.account-panel button.relay-cancel:hover { background: color-mix(in srgb, var(--color-card) 70%, #9ca3af); }
+:is(.account-panel button.relay-cancel, button.button-secondary):hover { background: var(--color-button-secondary-hover); }
 
 .page-navigation { justify-content: flex-end; margin-bottom: 12px; }
 .user-page { background: transparent; }

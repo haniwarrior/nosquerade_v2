@@ -31,7 +31,7 @@
 /* Legacy footer proportions; shrink equal columns only when the card needs it. */
 .post-card__footer { margin-top: 10px; }
 .post-actions { --action-width: 48px; --action-gap: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, var(--action-width))) minmax(0, 1fr) minmax(0, var(--action-width)); align-items: center; gap: var(--action-gap); min-width: 0; }
-.post-action { display: flex; align-items: center; justify-content: center; min-width: 0; height: 24px; padding: 0; border: 1px solid var(--color-control-border, #e6e6e9); border-radius: 8px; background: var(--color-button, #fff); color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 14px; line-height: 1; letter-spacing: .02em; white-space: nowrap; cursor: default; box-shadow: 2px 2px 3px -1px #0002; }
+.post-action { display: flex; align-items: center; justify-content: center; min-width: 0; height: 24px; padding: 0; border: 1px solid var(--color-control-border, #e6e6e9); border-radius: 8px; background: var(--color-button, #fff); color: var(--color-text); -webkit-text-fill-color: currentColor; font-size: 14px; line-height: 1; letter-spacing: .02em; white-space: nowrap; cursor: default; box-shadow: var(--shadow-button); }
 .post-action--right { grid-column: 6; }
 @media (max-width: 420px) { .post-actions { --action-gap: 6px; } }
 

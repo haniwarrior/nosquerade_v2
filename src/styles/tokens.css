@@ -9,6 +9,12 @@
   --color-body: #111827;
   --radius-card: 12px;
   --radius-strip: 8px;
+  --shadow-button: 2px 2px 3px -1px #0002;
+  --color-button-primary: #2563eb;
+  --color-button-primary-hover: #1d4ed8;
+  --color-button-primary-text: #fff;
+  --color-button-secondary: color-mix(in srgb, var(--color-card) 80%, #9ca3af);
+  --color-button-secondary-hover: color-mix(in srgb, var(--color-card) 70%, #9ca3af);
   --shadow-card: 1px 1px 4px -1px #0003;
   --width-main: 820px;
 }
