@@ -32,8 +32,9 @@ export class Preferences {
   saveBroadcast(pubkey:string,value:boolean){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:repost-broadcast:'+pubkey,JSON.stringify(value===true));}
   images(pubkey:string):ImageSettings {try{return imageSettings(JSON.parse(this.storage.getItem('nosquerade:images:'+pubkey)??'null'));}catch{return imageSettings(null);}}
   saveImages(pubkey:string,value:ImageSettings){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:images:'+pubkey,JSON.stringify(imageSettings(value)));}
-  session():string|undefined {try{const v=JSON.parse(this.storage.getItem(SESSION_KEY)??'null');return v?.continueLogin===true&&validKey(v.pubkey)?v.pubkey:undefined;}catch{return;}}
-  saveSession(pubkey:string){this.storage.setItem(SESSION_KEY,JSON.stringify({pubkey,continueLogin:true}));}
+  sessionInfo():import('./signer').Session|undefined {try{const v=JSON.parse(this.storage.getItem(SESSION_KEY)??'null');if(v?.continueLogin===true&&validKey(v.pubkey)&&(v.method===undefined||v.method==='nip07'||v.method==='nosskey'))return {pubkey:v.pubkey,method:v.method??'nip07'};}catch{/* Corrupt markers are not authentication. */}}
+  session():string|undefined {return this.sessionInfo()?.pubkey;}
+  saveSession(pubkey:string,method:import('./signer').LoginMethod='nip07'){if(!validKey(pubkey))throw Error('公開鍵が不正です。');this.storage.setItem(SESSION_KEY,JSON.stringify({pubkey,method,continueLogin:true}));}
   clearSession(){this.storage.removeItem(SESSION_KEY);}
   manual(pubkey:string):{relays:RelaySetting[]|null;notice?:string}{
     try{const policy=this.relayPolicy(pubkey);if(policy?.app)return {relays:policy.app};const raw=this.storage.getItem(RELAY_PREFIX+pubkey);return {relays:raw===null?null:validateSettings(JSON.parse(raw))};}

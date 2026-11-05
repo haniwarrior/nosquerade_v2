@@ -15,6 +15,7 @@
     "emoji-picker-element": "1.29.1",
     "emoji-picker-element-data": "1.8.0",
     "emoji-regex": "11.0.0",
+    "nosskey-iframe": "0.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "rx-nostr": "3.7.8",

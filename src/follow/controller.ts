@@ -1,4 +1,5 @@
-import type {AccountController} from '../account/controller';import type {AccountQueryResult} from '../nostr/replaceable';import type {Publish} from '../nostr/publish';import {extensionCall,type Extension} from '../account/nip07';import {followKeys,latestEvent} from '../account/events';import type {Note} from '../timeline/store';import {validKey} from '../account/preferences';import {validFollow,sameFollows,followDifferences,followTemplate,wants,type FollowDifference} from './events';
+import {signerCall} from '../account/signer';
+import type {AccountController} from '../account/controller';import type {AccountQueryResult} from '../nostr/replaceable';import type {Publish} from '../nostr/publish';import {type Extension} from '../account/nip07';import {followKeys,latestEvent} from '../account/events';import type {Note} from '../timeline/store';import {validKey} from '../account/preferences';import {validFollow,sameFollows,followDifferences,followTemplate,wants,type FollowDifference} from './events';
 export interface FollowActionState {confirming?:boolean;phase:'idle'|'login'|'fetching'|'confirm'|'signing'|'publishing'|'fetch-error'|'error';target?:string;wanted?:boolean;differences?:FollowDifference[];error?:string}
 interface Ports {account:AccountController;query:(owner:string,signal:AbortSignal)=>Promise<AccountQueryResult>;provider:()=>Extension|undefined;publish:Publish}
 export class FollowController{
@@ -6,7 +7,7 @@ export class FollowController{
  private operation?:{owner:string;target:string;wanted:boolean;a:readonly string[];base?:Note};private retry?:{key:string;event:Note};
  readonly account:AccountController;
  constructor(private ports:Ports){this.account=ports.account;this.signature=this.context();this.stop=this.account.subscribe(()=>{const next=this.context();if(next!==this.signature){this.signature=next;this.retry=undefined;this.cancel();}});}
- private context(){const s=this.account.getSnapshot();return JSON.stringify([s.pubkey,s.relaysReady,s.relays.map(r=>[r.url,r.read,r.write]).sort()]);}
+ private context(){const s=this.account.getSnapshot();return JSON.stringify([s.pubkey,s.method,s.relaysReady,s.relays.map(r=>[r.url,r.read,r.write]).sort()]);}
  getSnapshot=()=>this.state;subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
  private set(state:FollowActionState){this.state=state;this.listeners.forEach(fn=>fn());}
  cancel=()=>{this.epoch++;this.job?.abort();this.job=undefined;this.operation=undefined;this.set({phase:'idle'});};
@@ -49,18 +50,18 @@ export class FollowController{
    const urls=this.account.getSnapshot().relays.filter(r=>r.write).map(r=>r.url);if(!urls.length)throw Error('write有効リレーがありません。');
    release=this.account.acquireFollowWrite(op.owner);
    const provider=this.ports.provider();if(!provider?.signEvent)throw Error('NIP-07の署名機能が見つかりません。');
-   const before=await extensionCall(()=>provider.getPublicKey(),signal);if(before!==op.owner||this.ports.provider()!==provider)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
+   const before=await signerCall(provider,()=>provider.getPublicKey(),signal);if(before!==op.owner||this.ports.provider()!==provider)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
    const newer=await validFollow(this.account.getSnapshot().follow.event,op.owner);if(newer&&latestEvent(op.base,newer,op.owner,3)?.id!==op.base?.id)throw Error('フォローリストが更新されました。再取得して確認してください。');
    const key=JSON.stringify([op.owner,op.target,op.wanted,op.base?.id]);let signed=this.retry?.key===key?this.retry.event:undefined;
    if(!signed){const template=followTemplate(op.base,op.target,op.wanted);
     signaturePending=true;const signing=Promise.resolve().then(()=>provider.signEvent!(structuredClone(template)));
     void signing.then(()=>{signaturePending=false;if(deferRelease)release?.();},()=>{signaturePending=false;if(deferRelease)release?.();});
-    const value=await extensionCall(()=>signing,signal) as Note;
+    const value=await signerCall(provider,()=>signing,signal) as Note;
     if(!this.current(epoch,op.owner))return;
     if(!await validFollow(value,op.owner)||value.created_at!==template.created_at||value.content!==template.content||JSON.stringify(value.tags)!==JSON.stringify(template.tags))throw Error('署名結果が要求したフォローリストと一致しません。');
     signed=structuredClone(value);this.retry={key,event:signed};
    }
-   const after=await extensionCall(()=>provider.getPublicKey(),signal);if(after!==op.owner||this.ports.provider()!==provider)throw Error('拡張のアカウントが変更されました。ログインし直してください。');if(!this.current(epoch,op.owner))return;
+   const after=await signerCall(provider,()=>provider.getPublicKey(),signal);if(after!==op.owner||this.ports.provider()!==provider)throw Error('拡張のアカウントが変更されました。ログインし直してください。');if(!this.current(epoch,op.owner))return;
    const fresh=await validFollow(this.account.getSnapshot().follow.event,op.owner);if(fresh&&latestEvent(op.base,fresh,op.owner,3)?.id!==op.base?.id)throw Error('署名中にフォローリストが更新されました。再取得してください。');
    this.set({phase:'publishing',target:op.target,wanted:op.wanted});const result=await this.ports.publish(signed,urls,signal);if(!this.current(epoch,op.owner))return;
    if(!result.accepted)throw Error('writeリレーで受理を確認できませんでした。再取得して再試行できます。');

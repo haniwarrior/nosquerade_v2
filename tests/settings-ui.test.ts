@@ -48,8 +48,10 @@ for(const logged of [false,true])test(`auth entry placement ${logged?'logged in'
  const snapshot=state(logged),c=controller(snapshot),header=renderToStaticMarkup(createElement(AccountHeader,{controller:c,openPanel:()=>{}})),login=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:c}));
  assert.match(header,/aria-label="設定"/);assert.equal((header.match(/<button/g)??[]).length,1);
  if(logged){assert.equal(login,'');const home=render('home');assert.match(home,/>ログアウト<\/button><\/div><\/section>/);assert.doesNotMatch(render('settings'),/ログアウト/);assert.doesNotMatch(render('follows'),/ログアウト/);}
- else {assert.match(login,/>NIP-07でログイン<\/button>/);assert.doesNotMatch(login,/disabled/);assert.doesNotMatch(render('home',false),/ログアウト/);}
+ else {assert.match(login,/>NIP-07でログイン<\/button>/);assert.match(login,/>NossKeyでログイン<\/button>/);assert.equal((login.match(/<button/g)??[]).length,2);assert.doesNotMatch(login,/disabled/);assert.doesNotMatch(render('home',false),/ログアウト/);}
 });
 test('home login retains busy disabling, exact label, status and existing cancel action',()=>{
- const snapshot=state(false);snapshot.busy=true;const html=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:controller(snapshot)}));assert.match(html,/aria-busy="true"/);assert.match(html,/disabled=""[^>]*>NIP-07でログイン/);assert.match(html,/role="status">確認中…/);assert.match(html,/>中止<\/button>/);
+ const snapshot=state(false);snapshot.busy=true;const html=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:controller(snapshot)}));assert.match(html,/aria-busy="true"/);assert.match(html,/disabled=""[^>]*>NIP-07でログイン/);assert.match(html,/role="status">NIP-07で確認中…/);assert.match(html,/>中止<\/button>/);
 });
+
+test('NossKey busy method and NO_KEY link are exposed without changing settings header',()=>{const snapshot=state(false);snapshot.busy=true;snapshot.pendingMethod='nosskey';const html=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:controller(snapshot)}));assert.equal((html.match(/disabled=""/g)??[]).length,2);assert.match(html,/NossKeyで確認中/);snapshot.busy=false;snapshot.error='No key';snapshot.showNosskeyLink=true;const area=renderToStaticMarkup(createElement(AccountArea,{controller:controller(snapshot),panel:undefined,openPanel:()=>{},close:()=>{},connections:[]}));assert.match(area,/href="https:\/\/nosskey.app" target="_blank" rel="noopener noreferrer"/);});

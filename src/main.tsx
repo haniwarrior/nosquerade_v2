@@ -1,3 +1,5 @@
+import {getNosskeyClient,disposeNosskey} from './account/nosskey';
+import './styles/nosskey.css';
 import {FollowController} from './follow/controller';
 import {TimelineDatabase} from './persistence/database';
 import {TimelinePersistence} from './persistence/controller';
@@ -31,13 +33,14 @@ const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setIte
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
 const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position,cache.replyParents);},
+  nosskey:getNosskeyClient,
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences,
   setRelays:relays=>stop.setRelays(relays),
   query:(key,kind,signal)=>stop.queryAccount(key,kind,signal),
 });
-const composer=new ComposerController(account,()=>(window as unknown as {nostr?:Extension}).nostr,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
-const followController=new FollowController({account,provider:()=>(window as unknown as {nostr?:Extension}).nostr,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
+const composer=new ComposerController(account,account.getSigner,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
+const followController=new FollowController({account,provider:account.getSigner,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled)=>stop.setTimeline(owner,authors,enabled),owner=>stop.setReactionAccount(owner));
 const syncReplyFilter=()=>{const state=account.getSnapshot(),feed=followTimeline(state);stop.setReplyFilter(state.relaysReady===false||feed.status==='loading'?undefined:state.pubkey,composer.getSnapshot().replyFilter);};
 const replyAccountOff=account.subscribe(syncReplyFilter),replyComposerOff=composer.subscribe(syncReplyFilter);syncReplyFilter();
@@ -63,7 +66,7 @@ const getProfileInfo:ProfileInfoLookup=Object.assign((reference:Parameters<Profi
 const root = createRoot(document.getElementById('root')!);
 root.render(<StrictMode><App followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
-  history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);replyAccountOff();replyComposerOff();followController.dispose();composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
+  disposeNosskey();history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);replyAccountOff();replyComposerOff();followController.dispose();composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);
   window.removeEventListener('pagehide', hide);
   window.removeEventListener('pageshow', show);

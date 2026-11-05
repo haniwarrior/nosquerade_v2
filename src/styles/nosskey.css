@@ -1,0 +1,6 @@
+/* The SDK iframe stays in this same dialog for the entire page lifetime. */
+.nosskey-overlay { position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;padding:16px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden;align-items:center;justify-content:center; }
+.nosskey-overlay:not([open]) { display:none;pointer-events:none; }
+.nosskey-overlay[open] { display:flex; }
+.nosskey-overlay::backdrop { background:rgba(0,0,0,.45); }
+.nosskey-overlay iframe { width:min(420px,100%);height:min(560px,100%);border:0;border-radius:12px;background:#fff;flex:none; }

@@ -18,7 +18,8 @@ export function AccountHomeLogin({controller}:{controller:AccountController}){
   if(state.pubkey)return null;
   return <div className="home-auth panel-actions" aria-busy={state.busy}>
     <button type="button" disabled={state.busy} onClick={controller.login}>NIP-07でログイン</button>
-    {state.busy&&<><span className="fine-print" role="status">確認中…</span><button type="button" onClick={controller.logout}>中止</button></>}
+    <button type="button" disabled={state.busy} onClick={controller.loginNosskey}>NossKeyでログイン</button>
+    {state.busy&&<><span className="fine-print" role="status">{state.pendingMethod==='nosskey'?'NossKeyで確認中…':'NIP-07で確認中…'}</span><button type="button" onClick={controller.logout}>中止</button></>}
   </div>;
 }
 export function AccountArea({controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
@@ -30,7 +31,7 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,re
   const [page,setPage]=useState(0);
   useEffect(()=>setPage(0),[state.follow.keys]);
   return <>
-    {state.error&&<p className="notice" role="alert">{state.error}</p>}
+    {state.error&&<p className="notice" role="alert">{state.error}{state.showNosskeyLink&&<> <a href="https://nosskey.app" target="_blank" rel="noopener noreferrer">NossKeyを開く</a></>}</p>}
     {state.notice&&<p className="account-notice" role="status">{state.notice}</p>}
     {panel==='home'&&<section className="account-panel" aria-label="設定トップ">
       <div className="panel-title"><h2>設定</h2><button onClick={close}>← 戻る</button></div>
