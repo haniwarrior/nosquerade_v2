@@ -32,7 +32,7 @@ import type { TimelineStore } from './timeline/store';
 import { useMemo } from 'react';
 import {followTimeline} from './timeline/follow';
 import type { AccountController } from './account/controller';
-import {AccountHeader, AccountArea, type AccountPanelKind} from './components/AccountPanel';
+import {AccountHeader, AccountHomeLogin, AccountArea, type AccountPanelKind} from './components/AccountPanel';
 import { DetailController } from './detail/controller';
 import { PostDetailModal } from './components/PostDetailModal';
 import type { Lookup } from './nostr/repository';
@@ -151,6 +151,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
       <div className="new-posts" aria-live="polite">{active && homePending > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {homePending}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
       {feed&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
+      {account&&!panel&&!viewingUser&&<AccountHomeLogin controller={account}/>}
       {active&&(notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{notes.length>0?'現在の返信表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
       <section aria-label="タイムライン">{active && homeNotes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingUser&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingUser&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
       </div>

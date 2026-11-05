@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {AccountArea,AccountHeader} from '../src/components/AccountPanel';
+import {AccountArea,AccountHeader,AccountHomeLogin} from '../src/components/AccountPanel';
 import type {AccountController,AccountState} from '../src/account/controller';
 import {TimelineStore,type Note} from '../src/timeline/store';
 const key='a'.repeat(64);
 const state=(logged=true):AccountState=>({pubkey:logged?key:undefined,busy:false,relays:[],source:'manual',follow:{status:'ready',keys:[]},server:{status:'idle'}});
 function controller(snapshot:AccountState){return {subscribe:()=>()=>{},getSnapshot:()=>snapshot} as unknown as AccountController;}
 const render=(panel:'home'|'settings'|'follows'|undefined,logged=true)=>renderToStaticMarkup(createElement(AccountArea,{controller:controller(state(logged)),panel,openPanel:()=>{},close:()=>{},connections:[]}));
-test('header exposes settings and authentication only; timeline has no account npub',()=>{
+test('header exposes only the accessible settings icon; timeline has no account npub',()=>{
   const html=renderToStaticMarkup(createElement(AccountHeader,{controller:controller(state()),openPanel:()=>{}}));
-  assert.match(html,/>設定<\/button>/);assert.match(html,/>ログアウト<\/button>/);assert.doesNotMatch(html,/フォロー|リレー設定|npub/);
+  assert.match(html,/aria-label="設定"[^>]*>⚙️<\/button>/);assert.doesNotMatch(html,/ログイン|ログアウト/);assert.doesNotMatch(html,/フォロー|リレー設定|npub/);
   assert.doesNotMatch(render(undefined),/npub1|ログイン中/);
 });
 test('settings home shows account and whole-row menu; guest menus disabled',()=>{
@@ -42,4 +42,14 @@ test('image preferences stay on home while relay editor has its own return navig
  const home=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'home',openPanel:()=>{},close:()=>{},connections:[]}));
  assert.match(home,/aria-label="アップロード先"/);assert.match(home,/aria-label="画像縮小"/);assert.equal((home.match(/<option /g)??[]).length,7);
  const relay=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'settings',openPanel:()=>{},close:()=>{},connections:[]}));assert.doesNotMatch(relay,/aria-label="画像縮小"/);assert.match(relay,/← 設定へ戻る/);assert.match(relay,/>保存<\/button>/);
+});
+
+for(const logged of [false,true])test(`auth entry placement ${logged?'logged in':'guest'}`,()=>{
+ const snapshot=state(logged),c=controller(snapshot),header=renderToStaticMarkup(createElement(AccountHeader,{controller:c,openPanel:()=>{}})),login=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:c}));
+ assert.match(header,/aria-label="設定"/);assert.equal((header.match(/<button/g)??[]).length,1);
+ if(logged){assert.equal(login,'');const home=render('home');assert.match(home,/>ログアウト<\/button><\/div><\/section>/);assert.doesNotMatch(render('settings'),/ログアウト/);assert.doesNotMatch(render('follows'),/ログアウト/);}
+ else {assert.match(login,/>NIP-07でログイン<\/button>/);assert.doesNotMatch(login,/disabled/);assert.doesNotMatch(render('home',false),/ログアウト/);}
+});
+test('home login retains busy disabling, exact label, status and existing cancel action',()=>{
+ const snapshot=state(false);snapshot.busy=true;const html=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:controller(snapshot)}));assert.match(html,/aria-busy="true"/);assert.match(html,/disabled=""[^>]*>NIP-07でログイン/);assert.match(html,/role="status">確認中…/);assert.match(html,/>中止<\/button>/);
 });

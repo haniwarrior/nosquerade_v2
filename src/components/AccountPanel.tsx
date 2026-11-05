@@ -9,13 +9,16 @@ import type {AccountController,AccountState} from '../account/controller';
 import {npub} from '../account/nip07';
 import type {RelayView,TimelineReport,ReactionReport} from '../timeline/store';
 export type AccountPanelKind='home'|'settings'|'follows'|undefined;
-export function AccountHeader({controller,openPanel}:{controller:AccountController;openPanel:(panel:AccountPanelKind)=>void}){
+export function AccountHeader({openPanel}:{controller:AccountController;openPanel:(panel:AccountPanelKind)=>void}){
+  return <div className="header-controls"><button type="button" aria-label="設定" onClick={()=>openPanel('home')}>⚙️</button></div>;
+}
+/** Authentication remains owned by AccountController; this is the home-only entry UI. */
+export function AccountHomeLogin({controller}:{controller:AccountController}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
-  return <div className="header-controls">
-    <button onClick={()=>openPanel('home')}>設定</button>
-    {state.pubkey?<button onClick={controller.logout}>ログアウト</button>:
-      <button disabled={state.busy} onClick={controller.login}>{state.busy?'確認中…':'NIP-07でログイン'}</button>}
-    {state.busy&&!state.pubkey&&<button onClick={controller.logout}>中止</button>}
+  if(state.pubkey)return null;
+  return <div className="home-auth panel-actions" aria-busy={state.busy}>
+    <button type="button" disabled={state.busy} onClick={controller.login}>NIP-07でログイン</button>
+    {state.busy&&<><span className="fine-print" role="status">確認中…</span><button type="button" onClick={controller.logout}>中止</button></>}
   </div>;
 }
 export function AccountArea({controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
@@ -36,6 +39,7 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,re
         {([{panel:'settings',label:'リレー設定'},{panel:'follows',label:'フォローリスト'}] as const).map(item=><button key={item.panel} disabled={!state.pubkey} onClick={()=>openPanel(item.panel)}><span>{item.label}</span><span aria-hidden="true">›</span></button>)}
       </nav>
       {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer}/><hr/><ImageSettingsPanel controller={composer}/></>}
+      {state.pubkey&&<div className="panel-actions account-logout"><button type="button" onClick={controller.logout}>ログアウト</button></div>}
     </section>}
     {state.pubkey&&<><section hidden={panel!=='settings'} className="account-panel" aria-label="リレー設定">
       <RelayEditor controller={controller} state={state} connections={connections} onCancel={()=>openPanel('home')}/>
