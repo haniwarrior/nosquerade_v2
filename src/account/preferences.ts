@@ -1,3 +1,4 @@
+import {replyFilterSettings,type ReplyFilterSettings} from '../replyFilter/data';
 import type {RelayPolicy} from './relayPolicy';
 import type {CommunicationError} from '../communication/history';
 import {DEFAULT_REACTION,unicodeEmoji} from '../reaction/events';
@@ -21,6 +22,8 @@ export class Preferences {
   saveOwnReactions(pubkey:string,events:readonly Note[]){if(!validKey(pubkey))throw Error('アカウントが不正です。');const selected:Note[]=[];let size=2;for(const e of events.slice(0,REACTION_CACHE_COUNT)){const bytes=new TextEncoder().encode(JSON.stringify(e)).length+1;if(size+bytes>REACTION_CACHE_BYTES)continue;selected.push(e);size+=bytes;}this.storage.setItem('nosquerade:own-reactions:'+pubkey,JSON.stringify(selected));}
   includeClientTag(pubkey:string):boolean {try{const value=JSON.parse(this.storage.getItem('nosquerade:include-client-tag:'+pubkey)??'null');return typeof value==='boolean'?value:true;}catch{return true;}}
   saveIncludeClientTag(pubkey:string,value:boolean){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:include-client-tag:'+pubkey,JSON.stringify(value===true));}
+  replyFilter(pubkey:string):ReplyFilterSettings{try{return replyFilterSettings(JSON.parse(this.storage.getItem('nosquerade:reply-filter:'+pubkey)??'null'));}catch{return replyFilterSettings(null);}}
+  saveReplyFilter(pubkey:string,value:ReplyFilterSettings){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:reply-filter:'+pubkey,JSON.stringify(replyFilterSettings(value)));}
   replyWithComment(pubkey:string):boolean {if(!validKey(pubkey))return false;try{return JSON.parse(this.storage.getItem('nosquerade:reply-kind1111:'+pubkey)??'false')===true;}catch{return false;}}
   saveReplyWithComment(pubkey:string,value:boolean){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:reply-kind1111:'+pubkey,JSON.stringify(value===true));}
   kotatsu(pubkey:string):boolean {if(!validKey(pubkey))return false;try{return JSON.parse(this.storage.getItem('nosquerade:kotatsu:'+pubkey)??'false')===true;}catch{return false;}}

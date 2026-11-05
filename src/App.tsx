@@ -1,3 +1,4 @@
+import {captureReplyAnchor,restoreReplyAnchor,type ReplyAnchor} from './replyFilter/scroll';
 import type {FollowController} from './follow/controller';
 import {UserPage,type UserPageState,type PageTransportFactory} from './components/UserPage';
 import {UserPageContext,useUserRoute} from './user/navigation';
@@ -87,7 +88,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
   const timelineScroll=useRef(0);
   function navigate(next:AccountPanelKind) {
-    if(!panel&&!viewingUser&&next) timelineScroll.current=window.scrollY;
+    if(!panel&&!viewingUser&&next){timelineScroll.current=window.scrollY;replyAnchor.current=captureReplyAnchor();}
     if(next&&viewingUser&&!panel)route.savePosition();
     if(next) store.pause(true);
     history.replaceState({...history.state,nosqueradePanel:next},'');
@@ -109,7 +110,10 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     detailOpener.current=opener;
     store.pause(true);detail.open(reference,origin);
   }
-  const {notes, pendingCount, pendingOverflow, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const replyAnchor=useRef<ReplyAnchor[]>([]),lastProjection=useRef(store.getSnapshot().visibleNotes);
+  const subscribeHome=useCallback((notify:()=>void)=>store.subscribe(()=>{const next=store.getSnapshot().visibleNotes;if(next!==lastProjection.current){const anchor=captureReplyAnchor();if(anchor.length)replyAnchor.current=anchor;lastProjection.current=next;}notify();}),[store]);
+  const {notes, visibleNotes, visiblePendingCount, pendingCount, pendingOverflow, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
+  const homeNotes=visibleNotes??notes,homePending=visiblePendingCount??pendingCount;
   const active=(!feed||!!accountState?.pubkey)&&(timelineOwner===undefined||timelineOwner===accountState?.pubkey);
   useReactionVisibility(composer,useMemo(()=>({notes,detail:detailState.note?.id,open:detailState.open,panel,owner:accountState?.pubkey}),[notes,detailState.note?.id,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
   useLayoutEffect(()=>{
@@ -120,6 +124,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     if(!restoration||viewingUser)return;
     return restoreTimelinePosition(restoration.position,()=>{timelineScroll.current=window.scrollY;store.finishRestore();});
   },[restoration,store,viewingUser]);
+  useLayoutEffect(()=>{if(!panel&&!viewingUser&&!detailState.open){const anchors=replyAnchor.current;return restoreReplyAnchor(anchors,()=>{if(replyAnchor.current===anchors)replyAnchor.current=[];});}},[homeNotes,panel,viewingUser,detailState.open]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
     const scroll = () => {if(!panel&&!viewingUser)store.setAtTop(window.scrollY <= 8);};
@@ -143,11 +148,11 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
       <div hidden={!!panel||viewingUser}>
 
 
-      <div className="new-posts" aria-live="polite">{active && pendingCount > 0 &&
-        <button className="new-posts__button" onClick={reveal}>新着 {pendingCount}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
+      <div className="new-posts" aria-live="polite">{active && homePending > 0 &&
+        <button className="new-posts__button" onClick={reveal}>新着 {homePending}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
       {feed&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='guest'?'フォロータイムラインを見るには、NIP-07でログインしてください。':feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
-      {active&&(!feed||feed.status==='ready')&&notes.length===0&&<p className="empty">{!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
-      <section aria-label="タイムライン">{active && notes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingUser&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingUser&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
+      {active&&(notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{notes.length>0?'現在の返信表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
+      <section aria-label="タイムライン">{active && homeNotes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingUser&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingUser&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
       </div>
     </main>
     <PostDetailModal prefetchEnabled={accountState?.relaysReady!==false} operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>

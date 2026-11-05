@@ -13,7 +13,7 @@ export class TimelinePersistence{
  bind(account:AccountController,store:TimelineStore,position:()=>ScrollPosition|undefined=()=>undefined){
   let notes=store.getSnapshot().notes,owner=account.getSnapshot().pubkey,event=account.getSnapshot().follow.event,verifiedAt=account.getSnapshot().follow.verifiedAt;
   const check=()=>{const a=account.getSnapshot(),s=store.getSnapshot();if(notes!==s.notes||owner!==a.pubkey||event!==a.follow.event||verifiedAt!==a.follow.verifiedAt){notes=s.notes;owner=a.pubkey;event=a.follow.event;verifiedAt=a.follow.verifiedAt;this.schedule();}};
-  this.capture=()=>{const a=account.getSnapshot(),s=store.getSnapshot();if(!a.pubkey||s.owner!==a.pubkey||!a.follow.event||!a.follow.verifiedAt||store.isRestoring())return;return packCache(a.pubkey,a.follow.event,a.follow.verifiedAt,s.notes,position());};
+  this.capture=()=>{const a=account.getSnapshot(),s=store.getSnapshot();if(!a.pubkey||s.owner!==a.pubkey||!a.follow.event||!a.follow.verifiedAt||store.isRestoring())return;return packCache(a.pubkey,a.follow.event,a.follow.verifiedAt,s.notes,position(),store.knownEvent);};
   const a=account.subscribe(check),b=store.subscribe(check);this.release=()=>{a();b();};
  }
  private capture:()=>TimelineCache|undefined=()=>undefined;

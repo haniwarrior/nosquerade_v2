@@ -1,3 +1,4 @@
+import {showReply,directOwn,replyRelation,limitForeign,PARENT_BYTES,PARENT_COUNT,type ReplyFilterSettings,type Known} from '../replyFilter/data';
 import {supportedPost,supportedComment} from '../post/comment';
 import type {ScrollPosition} from '../persistence/data';
 import {reactionTarget,type KnownEvent} from '../post/reaction';
@@ -9,6 +10,7 @@ export type RelayView = { url: string; state: ConnectionState; closed: boolean }
 export interface TimelineReport {url:string;totalAuthors:number;parts:number;sent:number;confirmed:number;failedAuthors:number;waitingAuthors:number;error?:string}
 export interface ReactionReport {url:string;status:'planning'|'sent'|'live'|'skipped'|'closed'|'error';message?:string}
 export interface TimelineSnapshot {
+  visibleNotes?:readonly Note[];visiblePendingCount?:number;
   owner?:string; restoration?:{token:number;position?:ScrollPosition};
   reactionReports:readonly ReactionReport[];
   timelineReports:readonly TimelineReport[];
@@ -35,6 +37,16 @@ export class TimelineStore {
   private pending: Note[] = [];
   private reactionOwner?:string;
   private knownReactionTarget?:KnownEvent;
+  private filter?:{owner?:string;authors:Set<string>;settings:ReplyFilterSettings;known?:Known};
+  private parents=new Map<string,Note>();
+  knownEvent=(id:string):Note|undefined=>this.findEvent(id)??this.parents.get(id)??this.filter?.known?.(id);
+  replyParents=()=>[...this.parents.values()];
+  retainedEvents=()=>[...this.snapshot.notes,...this.pending];
+  setReplyFilter=(owner:string|undefined,authors:readonly string[],settings:ReplyFilterSettings,known?:Known)=>{this.filter={owner,authors:new Set(authors),settings,known};this.refreshReplyView();};
+  rememberReplyParent=(event:Note)=>{this.parents.delete(event.id);this.parents.set(event.id,event);let size=[...this.parents.values()].reduce((n,e)=>n+bytes(e),0);while(this.parents.size>PARENT_COUNT||size>PARENT_BYTES){const id=this.parents.keys().next().value!;size-=bytes(this.parents.get(id)!);this.parents.delete(id);}this.refreshReplyView();};
+  private visible=(notes:readonly Note[])=>this.filter?notes.filter(n=>showReply(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.knownEvent)):notes;
+  refreshReplyView=()=>{const notes=this.visible(this.snapshot.notes),pending=this.visible(this.pending).length;if(this.snapshot.visibleNotes?.length===notes.length&&this.snapshot.visibleNotes.every((n,i)=>n===notes[i])&&this.snapshot.visiblePendingCount===pending)return;this.publish({visibleNotes:notes,visiblePendingCount:pending});};
+  private foreign=(n:Note)=>!!this.filter&&n.kind!==7&&n.pubkey!==this.filter.owner&&!this.filter.authors.has(n.pubkey);
   private atTop = true;
   private paused = false;private restoring=false;private restoreSequence=0;
   pause = (value: boolean) => {this.paused=value;};
@@ -64,7 +76,7 @@ export class TimelineStore {
     if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
   };
   reset = (keepReactions=false,owner=this.snapshot.owner) => {
-    this.restoring=false;
+    this.restoring=false;this.parents.clear();
     this.pending=keepReactions?this.pending.filter(n=>n.kind===7):[];this.seen.clear();
     const notes=keepReactions?this.snapshot.notes.filter(n=>n.kind===7):[];
     for(const n of [...notes,...this.pending])this.seen.add(n.id);
@@ -72,16 +84,17 @@ export class TimelineStore {
   };
   /** Same-account changes retain visible intersection and pending state; never bump revision. */
   retainAuthors=(authors:readonly string[])=>{
-    const allowed=new Set(authors),keep=(n:Note)=>n.kind===7||allowed.has(n.pubkey);
+    const allowed=new Set(authors),keep=(n:Note)=>n.kind===7||allowed.has(n.pubkey)||n.pubkey===this.snapshot.owner&&replyRelation(n,this.knownEvent).reply||directOwn(n,this.snapshot.owner,this.knownEvent);
     const removed=[...this.snapshot.notes,...this.pending].filter(n=>!keep(n));for(const n of removed)this.seen.delete(n.id);
     this.pending=this.pending.filter(keep);this.publish({notes:this.snapshot.notes.filter(keep),pendingCount:this.pending.length,pendingOverflow:!!this.pending.length&&this.snapshot.pendingOverflow});
   };
-  restore=(notes:readonly Note[],position?:ScrollPosition)=>{
+  restore=(notes:readonly Note[],position?:ScrollPosition,parents:readonly Note[]=[])=>{
+    for(const parent of parents)this.rememberReplyParent(parent);
     notes=notes.filter(n=>n.kind===7||supportedPost(n,id=>notes.find(e=>e.id===id)));
     if(!notes.length)return;
     this.restoring=true;this.atTop=false;
     const known=new Map([...this.snapshot.notes,...notes].map(n=>[n.id,n]));
-    const merged=bounded([...known.values()].filter(n=>n.kind===7||supportedPost(n,id=>known.get(id))),VISIBLE_LIMIT);
+    const merged=bounded(limitForeign([...known.values()].filter(n=>n.kind===7||supportedPost(n,id=>known.get(id))).sort(compare),this.foreign),VISIBLE_LIMIT);
     for(const note of merged)this.seen.add(note.id);
     while(this.seen.size>SEEN_LIMIT)this.seen.delete(this.seen.values().next().value!);
     this.publish({notes:merged,restoration:{token:++this.restoreSequence,position}});
@@ -95,6 +108,7 @@ export class TimelineStore {
   };
   private publish(update: Partial<TimelineSnapshot>) {
     this.snapshot = { ...this.snapshot, ...update };
+    if(this.filter){const visible=this.visible(this.snapshot.notes);const old=this.snapshot.visibleNotes;this.snapshot={...this.snapshot,visibleNotes:old?.length===visible.length&&old.every((n,i)=>n===visible[i])?old:visible,visiblePendingCount:this.visible(this.pending).length};}
     this.listeners.forEach(listener => listener());
   }
   setAtTop = (value: boolean) => {
@@ -104,6 +118,7 @@ export class TimelineStore {
   };
   /** History stays capped across all kinds, independently of EOSE and arrival order. */
   private select(notes:Note[],count:number){
+    notes=limitForeign([...notes].sort(compare),this.foreign);
     const history=notes.filter(n=>n.created_at<=this.startedAt).sort(compare).slice(0,HISTORY_LIMIT);
     return bounded([...history,...notes.filter(n=>n.created_at>this.startedAt)],count);
   }
@@ -115,8 +130,8 @@ export class TimelineStore {
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
     if (!this.atTop || this.paused) {
-      const history=new Set([...this.snapshot.notes,...this.pending,event].filter(n=>n.created_at<=this.startedAt).sort(compare).slice(0,HISTORY_LIMIT).map(n=>n.id));
-      const combined = [...this.pending, event].filter(n=>n.created_at>this.startedAt||history.has(n.id));
+      const history=new Set(limitForeign([...this.snapshot.notes,...this.pending,event].sort(compare),this.foreign).filter(n=>n.created_at<=this.startedAt).slice(0,HISTORY_LIMIT).map(n=>n.id));
+      const combined = limitForeign([...this.pending, event].sort(compare),this.foreign).filter(n=>n.created_at>this.startedAt||history.has(n.id));
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,
         pendingOverflow: this.snapshot.pendingOverflow || this.pending.length < combined.length });

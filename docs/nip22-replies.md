@@ -74,3 +74,7 @@ PostBodyのkind:1限定条件をkind:1／1111共通へ変更し、上記AA方針
 ## 追補：clientタグの送受信
 
 kind:1111除外を撤廃。送信は共通postClientTags、受信は共通clientTag／ClientAttributionを利用する。設定ON/OFF・署名済み再送の不変性、kind:1/6/1111表示・共有descriptor取得とキャッシュの回帰テストを追加し、全360件・ビルド・差分チェック成功。新しい購読方式や予算は追加せず、既存の表示範囲による遅延取得を維持。詳細はclientタグの送信・表示記録を参照。
+
+## 返信表示フィルタ
+
+NIP-22の直接親を既存referenceMatchesで照合し、NIP-10と共通のホーム表示条件を適用します。P/pや任意Mentionから親著者を推測せず、追加の自分宛受信は実親が本人と確認できたものだけ採用します。NIP-22のkind:1起点制限・詳細遡り・送信・clientタグ・AAは変更しません。詳細は [reply-filter.md](reply-filter.md) を参照してください。

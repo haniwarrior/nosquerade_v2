@@ -12,7 +12,7 @@ import {AccountController} from './account/controller';
 import {Preferences,SESSION_KEY} from './account/preferences';
 import type {Extension} from './account/nip07';
 import { App } from './App';
-import {watchFollowTimeline} from './timeline/follow';
+import {watchFollowTimeline,followTimeline} from './timeline/follow';
 import { TimelineStore } from './timeline/store';
 import { createTimelineClient } from './nostr/client';
 import type { Lookup } from './nostr/repository';
@@ -30,7 +30,7 @@ let stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,sour
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
-const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position);},
+const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position,cache.replyParents);},
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences,
   setRelays:relays=>stop.setRelays(relays),
@@ -39,6 +39,8 @@ const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>c
 const composer=new ComposerController(account,()=>(window as unknown as {nostr?:Extension}).nostr,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
 const followController=new FollowController({account,provider:()=>(window as unknown as {nostr?:Extension}).nostr,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled)=>stop.setTimeline(owner,authors,enabled),owner=>stop.setReactionAccount(owner));
+const syncReplyFilter=()=>{const state=account.getSnapshot(),feed=followTimeline(state);stop.setReplyFilter(state.relaysReady===false||feed.status==='loading'?undefined:state.pubkey,composer.getSnapshot().replyFilter);};
+const replyAccountOff=account.subscribe(syncReplyFilter),replyComposerOff=composer.subscribe(syncReplyFilter);syncReplyFilter();
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});
 const background=()=>{if(document.visibilityState==='hidden')void persistence.flush();};document.addEventListener('visibilitychange',background);
@@ -47,7 +49,7 @@ if(document.readyState==='complete')restore();else window.addEventListener('load
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
 window.addEventListener('storage',storage);
 const hide = () => {persistence.suspend();followController.cancel();composer.suspend();account.suspend();stop();};
-const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
+const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();syncReplyFilter();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
 const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
@@ -61,7 +63,7 @@ const getProfileInfo:ProfileInfoLookup=Object.assign((reference:Parameters<Profi
 const root = createRoot(document.getElementById('root')!);
 root.render(<StrictMode><App followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
-  history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);followController.dispose();composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
+  history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);replyAccountOff();replyComposerOff();followController.dispose();composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);
   window.removeEventListener('pagehide', hide);
   window.removeEventListener('pageshow', show);
