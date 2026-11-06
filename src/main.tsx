@@ -1,4 +1,3 @@
-import {initializeSwipeDiagnostics} from './modal/swipeDiagnostics';
 import {getNosskeyClient,disposeNosskey} from './account/nosskey';
 import './styles/nosskey.css';
 import {FollowController} from './follow/controller';
@@ -25,7 +24,6 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/post-card.css';
 
-initializeSwipeDiagnostics();
 const diagnostic=import.meta.env.DEV&&new URLSearchParams(location.search).get('diagnostics')==='1'?createDiagnostics(record=>console.debug('[nosquerade]',record)):undefined;
 const originalScrollRestoration=history.scrollRestoration;history.scrollRestoration='manual';
 const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);

@@ -277,4 +277,4 @@ NossKey対応：ホームにNIP-07／NossKeyの2ボタンを縦・中央配置�
 
 モーダルの下スワイプ終了：画像、動画の安全な上余白、ユーザー情報／投稿詳細／投稿オーバーレイのヘッダーに対応。約120pxで確定し、画面下への移動・フェード後に既存の終了処理を使う。本文スクロール・動画コントロール・絵文字ピッカー・NossKey承認は対象外。投稿フォームはキーボードの可能性がある間は無効で、スワイプ終了時は下書き・添付URLを保持し、返信／引用対象は通常の終了と同じく解除する。設計とiOS実機の未確認事項：[docs/swipe-dismiss-modal.md](docs/swipe-dismiss-modal.md)。
 
-iPhone PWAの実機ログに基づき、非passive touchmove/endを各dialogへタッチ前に登録する方式へ修正（実機での改善再確認は未完了）。調査用ビルドでは `?swipeDiagnostics=1` を明示したときだけ画面内診断を有効化できる。通常時は無効・外部送信なし。導入・実機比較手順と未確定の仮説：[docs/swipe-dismiss-diagnostics.md](docs/swipe-dismiss-diagnostics.md)。
+iOS Safariでのキャンセル不能イベントに対応し、非passive touchmove/endを各dialogへタッチ開始前に登録する。画像・投稿詳細は利用者のiPhone実機で即座の下スワイプ終了とリスナー解放を確認済み。一時的なスワイプ診断機能は撤去済み。調査経緯：[docs/swipe-dismiss-diagnostics.md](docs/swipe-dismiss-diagnostics.md)。

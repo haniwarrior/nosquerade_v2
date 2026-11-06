@@ -59,46 +59,26 @@ document.fullscreenElement／iOSのwebkitDisplayingFullscreenを確認する。�
 
 ## 変更ファイル
 
-- src/modal/swipe.ts、useSwipeDismiss.ts：共通処理
+- src/modal/swipe.ts、swipeListeners.ts、useSwipeDismiss.ts：共通処理と事前登録
 - src/styles/modal-swipe.css：追従・背景・終了／復帰・reduced-motion
-- src/components/MediaModal.tsx、PostDetailModal.tsx、UserInfoModal.tsx、Composer.tsx：Hook接続とフォームの対象保持
+- src/components/MediaModal.tsx、PostDetailModal.tsx、UserInfoModal.tsx、Composer.tsx：Hook接続とフォーム終了処理
 - src/styles/media-modal.css：動画の安全領域と画面内最大高さ
 - tests/swipe-dismiss.test.ts：方向・閾値・復帰・幾何計算・キーボード・対象範囲の回帰
 - tests/swipe-modal.html、swipe-modal-narrow.html、swipe-modal.tsx：通信なしの実コンポーネント検証ページ
 - README、当記録
 
-## 検証結果と制約
+## 最終仕様と検証（2026-11-07）
 
-`npm test` 399件成功。既存のNIP-07/NossKey署名、通信、アップロード、キャッシュ、モーダル関連テストも実行。`npm run build`（tsc -b含む）成功、既存の500kB超チャンク警告のみ。独立したlint/typecheckスクリプトはない。`git diff --check`成功。
+一時的な診断機能は完全撤去した。src/main.tsxの既存の通信診断・通信エラー履歴は維持する。タッチ前のdialogリスナー登録、cancelable=false時の中断、最前面判定、既存終了callbackは変えていない。調査の経緯は[swipe-dismiss-diagnostics.md](swipe-dismiss-diagnostics.md)に記録する。
 
-Safariの1025pxと320px iframeで専用ページがPASS。通常／こたつの両テーマで画像の白枠ごとの移動、本体とbackdropの実際のopacity、短いスワイプの復帰、方向除外、複数指、touchcancel、resize、終了前のdialog/body固定保持、スクロール復元を検証した。動画はローカルMP4を実際に再生し、video要素の除外、キャンセル時の再生継続、確定後の停止とsrc解放を確認した。詳細の本文除外・途中scrollTop・参照履歴の戻る、詳細→メディア／ユーザー情報→詳細、前面承認優先、投稿フォームの編集フォーカス時の無効化と下書き／対象保持を確認した。transitionend不発fallback、disposeでの遅いcallback破棄、reduced-motionの即時終了も確認した。
+投稿フォームのスワイプ専用preserveTarget引数は撤去済み。×／背景と共通のonCloseをアニメーション完了後に一度だけ実行し、返信・引用対象を解除する。下書き本文・添付URLは保持し、中断／復帰時には対象を解除しない。Escapeの既存対象解除、送信成功、ファイル選択キャンセルは変更していない。
 
-ブラウザー検証は合成したTouch形状のイベントを実際のイベントリスナーへ渡す方式。使用可能なPCの操作ツールはマウス／キー入力のため、**実際の指・trusted Touch入力・iPhone実機・iOS Safari PWAは未確認**。PC Safariの幅変更だけで実機のジェスチャー競合が解消したとは断言しない。合成イベントはOSの動画コントロール、スクロール判定、キーボード、Storage Access／WebAuthn UIを再現しない。公開リレーへの投稿はしていない。
+利用者のiPhone Safari実機では画像・投稿詳細の即座の下スワイプ、cancelable=true、preventDefault成功、dismiss、Hook／リスナー解放を確認済み。以下のPC Safari検証は合成Touchイベントであり、実機確認とは区別する。
 
-実機では、低速／速い下スワイプの追従、上横斜め・ピンチ・複数指・指の中断、本文の通常スクロール、iOS動画の再生／シーク／全画面と透明余白での終了、キーボード表示／閉じた後／フローティング状態、PWAの回転・アドレスバー・safe area、モーダルを重ねた連続開閉、NossKeyの実承認中の操作隔離、終了後のタイムライン位置とフォーカスを確認する。
+ブラウザー検証ページtests/swipe-modal.html／swipe-modal-narrow.htmlでは通常・こたつ両テーマで縦長／横長画像、白枠ごとの移動、本体／背景opacity、短いスワイプの復帰、方向除外、複数指、touchcancel、resize、終了前のdialog/body固定保持とスクロール復元を確認する。ローカルMP4を再生してvideo本体の除外、キャンセル時の再生継続、確定後の停止／src解放を確認する。詳細本文の除外・scrollTop・履歴、重なり、模擬NossKey承認優先、編集フォーカスでの無効化、返信／引用対象解除・下書きURL保持、一回終了、fallback・dispose・reduced-motionも確認する。
 
-作業ブランチを維持し、mainへのマージは行わない。旧版とWayne's Noteは変更しない。
+tests/swipe-listeners.test.tsは事前登録、passive/capture指定、非対象操作非干渉、反復登録解除、複数dialogの独立した寿命を検証する。共通UIテストでも実Hookのタッチ前登録、登録数、非対象move、キャンセル不能move、解除を確認する。
 
-## iPhone PWAの不動作調査
+iPhone実機で未確認：ユーザー情報、動画の安全領域と標準シーク／全画面、投稿フォームのキーボード／ファイル選択／下書き、ピンチ、回転・safe area、NossKeyの実承認、今回の診断撤去後の再確認。PCの合成イベントはtrusted Touch入力、OS動画コントロール、ソフトキーボード、実際のWebAuthn承認を再現しない。公開リレーへのテスト投稿は行わない。
 
-実機で画像の反応差・待ってからのスワイプだけ反応する場合、および詳細／ユーザー情報の不動作が報告された。根本修正を行う前の診断モードと仮説の切り分けは [swipe-dismiss-diagnostics.md](swipe-dismiss-diagnostics.md) を参照。前述の合成イベントPASSは実機の正常動作を保証しない。
-
-## 実機ログに基づく登録方式の修正（2026-11-07）
-
-利用者の実機ログでは、画像・詳細・ユーザー情報で開始と方向判定には成功し、方向確定時のcancelable=falseでmove-not-cancelableとなっていた。touchstart中にdocumentへ非passiveリスナーを追加する方式を廃止し、src/modal/swipeListeners.tsでdialogへ事前登録する。対象外の本文・操作要素ではpreventDefaultしない。touchの対象は開始要素に保持されるため、指が領域外に出てもdialogで追跡できる。ジェスチャー終了時は追跡だけを解除し、リスナー自体はHook終了時に同じ関数とcapture指定で確実に解除する。画像は専用surface全体へtouch-actionを適用し、白枠・読み込み領域でも起点条件を揃えた。動画には適用しない。
-
-cancelable=falseの安全側中断、距離・速度条件、既存cleanup、top layer判定は変更していない。診断は事前登録とジェスチャー解放を別記録にし、既存の明示的opt-inを維持した。
-
-npm testは408件成功。npm run build成功（既存チャンクサイズ警告のみ）。Safariの1025px／320pxで通常・こたつ両テーマの合成Touchテストが成功。縦長・横長画像、動画再生と解放、詳細履歴、前面承認優先、下書き保持を確認した。tests/swipe-listeners.test.tsでタッチ前の登録、非対象イベント非干渉、20回の登録解除と独立した複数dialogの寿命を検証する。診断用UIテストでも実dialogの登録数と解除を検査する。
-
-iPhone実機／PWAのtrusted Touch入力は未確認。即座のスワイプで方向確定moveがcancelable=trueとなること、本文慣性スクロールと動画の標準操作を実機で再確認する。WebKitの過去の報告との一致は、現行OSの同一内部バグの証明ではない。
-
-最終確認：`git diff --check`成功。Safari診断自己検証はPC幅でON/OFF、320pxでONがPASS。診断用事前登録・対象外moveの非抑制・全リスナー解除も成功した。
-
-## 投稿フォーム終了時の対象解除（2026-11-07）
-
-以前のonClose(preserveTarget)によるスワイプ専用の対象保持を撤去した。ComposeOverlayのonCloseを引数なしに統一し、useSwipeDismissへ直接渡す。アニメーション完了後の既存終了経路・スクロール／フォーカス復元はそのまま使用する。署名・送信やアップロード処理には変更なし。
-
-回帰UIテストでは返信・引用それぞれで、短いスワイプの対象保持、確定とアニメーション中の保持、終了callback一回、終了後の対象解除、再表示での通常モード、下書きと添付URL保持、スクロール復元を確認する。
-
-検証結果：npm test 408件成功、npm run build成功（既存チャンクサイズ警告のみ）、git diff --check成功。PC Safariの1025px／320px合成Touchテストで返信・引用の解除と下書きURL保持・中断時保持・一回終了を確認。既存投稿UIページでも×／Escape／背景、成功／失敗、フォーカスとスクロール復元が成功。iPhone実機の指操作は今回未確認。公開リレーへの実投稿なし。
+最終検証：npm test 403件成功（診断専用5件を撤去）、npm run build成功（既存の500kB超チャンク警告のみ）、git diff --check成功。Safariの1025px／320pxで共通モーダルUIテストがPASS。通常の投稿UIテストも×／Escape／背景・送信成功／失敗・フォーカス／スクロール復元で成功。src・tests・distを検索し、一時診断の識別子・パネル・起動コードが残っていないことを確認した。
