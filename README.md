@@ -276,3 +276,5 @@ kind:1起点のkind:1111返信を、フォロータイムライン・ユーザ�
 NossKey対応：ホームにNIP-07／NossKeyの2ボタンを縦・中央配置。NossKeyのiframeはログアウトしても保持し、署名は共通Signerで検証する。パスキー認証・署名はnosskey.appの稼働に依存する。セッション移行、リレー・全署名経路、SDK/native dialog共存、iOS Safari PWAでの未検証項目は [docs/nosskey-login.md](docs/nosskey-login.md) を参照。
 
 モーダルの下スワイプ終了：画像、動画の安全な上余白、ユーザー情報／投稿詳細／投稿オーバーレイのヘッダーに対応。約120pxで確定し、画面下への移動・フェード後に既存の終了処理を使う。本文スクロール・動画コントロール・絵文字ピッカー・NossKey承認は対象外。投稿フォームはキーボードの可能性がある間は無効で、スワイプ終了時も下書き・返信／引用対象を保持する。設計とiOS実機の未確認事項：[docs/swipe-dismiss-modal.md](docs/swipe-dismiss-modal.md)。
+
+iPhone PWAでの下スワイプ不動作は調査中。調査用ビルドでは `?swipeDiagnostics=1` を明示したときだけ画面内診断を有効化できる。通常時は無効・外部送信なし。導入・実機比較手順と未確定の仮説：[docs/swipe-dismiss-diagnostics.md](docs/swipe-dismiss-diagnostics.md)。

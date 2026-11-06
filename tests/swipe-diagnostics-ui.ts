@@ -1,0 +1,20 @@
+import {attachSwipeDismiss} from '../src/modal/useSwipeDismiss';import {initializeSwipeDiagnostics} from '../src/modal/swipeDiagnostics';
+import '../src/styles/tokens.css';import '../src/styles/base.css';import '../src/styles/user-info.css';
+const delay=(ms:number)=>new Promise(r=>setTimeout(r,ms)),frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),check=(v:unknown,s:string)=>{if(!v)throw Error(s);};
+const logs=()=>document.querySelector<HTMLElement>('.swipe-diag-panel pre')?.textContent??'';
+const fire=(target:EventTarget,type:string,dy=0,cancelable=true)=>{const e=new Event(type,{bubbles:true,cancelable});const p={identifier:1,clientX:innerWidth/2,clientY:innerHeight/2+dy};Object.defineProperties(e,{touches:{value:type==='touchend'?[]:[p]},changedTouches:{value:[p]}});target.dispatchEvent(e);return e;};
+async function run(){let dialog:HTMLDialogElement|undefined,cleanup:(()=>void)|undefined;try{
+ initializeSwipeDiagnostics();const enabled=new URLSearchParams(location.search).get('swipeDiagnostics')==='1';
+ dialog=document.createElement('dialog');dialog.className='user-info';const h=document.createElement('header');h.className='user-info__header';const label=document.createElement('h2');label.textContent='PRIVATE_POST_CONTENT';label.classList.add('key-'+'a'.repeat(64));label.setAttribute('data-pubkey','a'.repeat(64));const close=document.createElement('button');close.textContent='×';const body=document.createElement('p');body.textContent='body';h.append(label,close);dialog.append(h,body);document.body.append(dialog);dialog.showModal();cleanup=attachSwipeDismiss(dialog,()=>({handle:'.user-info__header',onDismiss:()=>{}}));await delay(250);
+ if(!enabled){check(!document.querySelector('[data-swipe-diagnostics]'),'normal mode has no UI');fire(label,'touchstart');fire(label,'touchmove',80);fire(label,'touchend',80);await delay(350);check(!document.querySelector('[data-swipe-diagnostics]'),'normal mode stays off');}
+ else{
+  const initial=logs();fire(label,'touchstart');fire(label,'touchmove',80,false);await delay(250);check(logs()===initial,'no diagnostic DOM writes while finger down');fire(label,'touchend',80);await delay(250);check(logs().includes('start.adopted')&&logs().includes('move-not-cancelable'),'noncancelable reason');check(logs().includes('document.capture.touchstart')&&logs().includes('document.bubble.touchend'),'event propagation');
+  fire(close,'touchstart');fire(close,'touchend');fire(body,'touchstart');fire(body,'touchend');fire(label.firstChild!,'touchstart');fire(label.firstChild!,'touchend');await delay(250);check(logs().includes('control-target')&&logs().includes('handle-not-matched')&&logs().includes('target-not-element'),'target rejection reasons');
+  const hit=document.elementFromPoint;try{document.elementFromPoint=()=>document.body;fire(label,'touchstart');fire(label,'touchend');}finally{document.elementFromPoint=hit;}await delay(250);check(logs().includes('center-hit-not-this-dialog'),'top hit reason');
+  fire(label,'touchstart');check(fire(label,'touchmove',60).defaultPrevented,'existing preventDefault still works');await frame();fire(label,'touchend',60);await delay(450);check(logs().includes('preventDefault')&&logs().includes('computedOpacity')&&logs().includes('end.decision'),'paint and decision');
+  fire(label,'touchstart');cleanup();cleanup=undefined;fire(label,'touchend');await delay(250);check(logs().includes('hook.cleanup')&&logs().includes('listeners.removed'),'cleanup traced');
+  check(!logs().includes('PRIVATE_POST_CONTENT')&&!logs().includes('a'.repeat(64)),'no text or pubkey');check(logs().includes('handle.styles')&&logs().includes('pan-x'),'CSS scope recorded after release');
+ }
+ cleanup?.();dialog.close();dialog.remove();document.getElementById('result')!.textContent=`PASS diagnostics ${enabled?'ON':'OFF'}：拒否理由・伝播・描画・終了判定・解放・機密非記録・タッチ中DOM更新なし`;
+ }catch(e){cleanup?.();dialog?.close();dialog?.remove();document.title='FAIL '+e;document.getElementById('result')!.textContent=document.title;}}
+document.getElementById('run')!.onclick=()=>void run();if(location.search.includes('run'))void run();
