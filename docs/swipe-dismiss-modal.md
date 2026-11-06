@@ -55,7 +55,7 @@ document.fullscreenElement／iOSのwebkitDisplayingFullscreenを確認する。�
 
 フォーカス中の編集要素、layout viewportとvisual viewport／初期寸法との差、ピンチ倍率を組み合わせる。textarea等にフォーカスがあれば、フローティング／ハードウェアキーボードでも安全側で無効化する。viewport情報なし・不正値・倍率差・大きな高さ差も無効。アドレスバー程度の小さな差だけではキーボードと判定しない。フォーカスやviewportがドラッグ途中で変わればキャンセルする。キーボードの厳密な可視状態を公開する共通ブラウザーAPIではないため、実機確認を要する。
 
-既存の×／背景終了はclearTargetを実行していた。今回の「スワイプでは返信・引用対象も保持」という要件に合わせ、同じオーバーレイ終了callbackへpreserveTargetを渡す。スワイプだけはターゲットを解除せずsetOpen(false)と既存cleanupを実行する。通常の×／背景／Escapeの挙動は変更しない。本文・添付URL・Controller・送信処理は作り直さない。
+投稿フォームはスワイプ確定時にも×／背景終了と同じonCloseを実行し、clearTargetで返信・引用対象を解除して通常投稿モードへ戻る。本文・添付URLは保持する。Escapeによる対象解除、送信成功、ファイル選択キャンセルの処理は変更しない。スワイプ中断・復帰ではonCloseを呼ばず、対象も保持する。
 
 ## 変更ファイル
 
@@ -94,3 +94,11 @@ npm testは408件成功。npm run build成功（既存チャンクサイズ警�
 iPhone実機／PWAのtrusted Touch入力は未確認。即座のスワイプで方向確定moveがcancelable=trueとなること、本文慣性スクロールと動画の標準操作を実機で再確認する。WebKitの過去の報告との一致は、現行OSの同一内部バグの証明ではない。
 
 最終確認：`git diff --check`成功。Safari診断自己検証はPC幅でON/OFF、320pxでONがPASS。診断用事前登録・対象外moveの非抑制・全リスナー解除も成功した。
+
+## 投稿フォーム終了時の対象解除（2026-11-07）
+
+以前のonClose(preserveTarget)によるスワイプ専用の対象保持を撤去した。ComposeOverlayのonCloseを引数なしに統一し、useSwipeDismissへ直接渡す。アニメーション完了後の既存終了経路・スクロール／フォーカス復元はそのまま使用する。署名・送信やアップロード処理には変更なし。
+
+回帰UIテストでは返信・引用それぞれで、短いスワイプの対象保持、確定とアニメーション中の保持、終了callback一回、終了後の対象解除、再表示での通常モード、下書きと添付URL保持、スクロール復元を確認する。
+
+検証結果：npm test 408件成功、npm run build成功（既存チャンクサイズ警告のみ）、git diff --check成功。PC Safariの1025px／320px合成Touchテストで返信・引用の解除と下書きURL保持・中断時保持・一回終了を確認。既存投稿UIページでも×／Escape／背景、成功／失敗、フォーカスとスクロール復元が成功。iPhone実機の指操作は今回未確認。公開リレーへの実投稿なし。

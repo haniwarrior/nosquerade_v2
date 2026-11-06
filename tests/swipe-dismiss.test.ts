@@ -28,11 +28,11 @@ test('composer keyboard gate combines focused editors, viewport gap, scale and m
  assert.equal(keyboardMayBeOpen({...clear,scale:1.3}),true);assert.equal(keyboardMayBeOpen({...clear,visualHeight:undefined}),true);
  assert.equal(keyboardMayBeOpen({...clear,visualHeight:NaN}),true);assert.equal(keyboardMayBeOpen({...clear,visualHeight:0}),true);
 });
-test('only intended native dialogs opt in; existing close cleanup is reused and composer target is retained on swipe',()=>{
+test('only intended native dialogs opt in; existing close cleanup is reused and composer target is cleared through the shared close on swipe',()=>{
  const read=(file:string)=>readFileSync(new URL('../src/'+file,import.meta.url),'utf8');
  for(const file of ['components/PostDetailModal.tsx','components/MediaModal.tsx','components/UserInfoModal.tsx','components/Composer.tsx'])assert.match(read(file),/useSwipeDismiss\(dialog/);
  for(const file of ['components/EmojiPickerModal.tsx','account/nosskey.ts'])assert.doesNotMatch(read(file),/useSwipeDismiss|attachSwipeDismiss/);
- assert.match(read('components/Composer.tsx'),/onDismiss:\(\)=>onClose\(true\)/);assert.match(read('components/Composer.tsx'),/if\(!preserveTarget\)controller.clearTarget\(\)/);assert.match(read('components/Composer.tsx'),/!pickerGuard.active.*!controller.getSnapshot\(\).busy.*!controller.getSnapshot\(\).uploading/);
+ assert.match(read('components/Composer.tsx'),/onDismiss:onClose/);assert.match(read('components/Composer.tsx'),/onClose=\{\(\)=>\{controller.clearTarget\(\);setOpen\(false\);\}\}/);assert.match(read('components/Composer.tsx'),/!pickerGuard.active.*!controller.getSnapshot\(\).busy.*!controller.getSnapshot\(\).uploading/);
  assert.match(read('components/MediaModal.tsx'),/player.pause\(\)/);assert.match(read('components/MediaModal.tsx'),/webkitDisplayingFullscreen/);
  const css=read('styles/modal-swipe.css');assert.doesNotMatch(css,/touch-action:\s*none/);assert.match(css,/prefers-reduced-motion/);
 });
