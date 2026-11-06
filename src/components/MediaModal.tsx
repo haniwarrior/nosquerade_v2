@@ -1,3 +1,4 @@
+import {useSwipeDismiss} from '../modal/useSwipeDismiss';
 import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
 import {useLayoutEffect,useRef,useState} from 'react';
 import type {MediaTarget} from '../media/context';
@@ -6,6 +7,7 @@ import '../styles/media-modal.css';
 export function MediaModal({target,opener,onClose,onAcquire,onRelease}:{target:MediaTarget;opener:HTMLElement|null;onClose:()=>void;onAcquire:()=>void;onRelease:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),surface=useRef<HTMLDivElement>(null),video=useRef<HTMLVideoElement>(null);
   const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
+  useSwipeDismiss(dialog,{handle:'.media-modal__surface',onDismiss:onClose,canStart:()=>!document.fullscreenElement&&!(video.current as HTMLVideoElement&{webkitDisplayingFullscreen?:boolean}|null)?.webkitDisplayingFullscreen});
   useLayoutEffect(()=>{
     const element=dialog.current!,player=video.current;
     const input=modalFocusInput(element,currentKeyboard());
@@ -29,9 +31,9 @@ export function MediaModal({target,opener,onClose,onAcquire,onRelease}:{target:M
   return <dialog ref={dialog} className="media-modal" aria-label={target.kind==='image'?'画像の表示':'動画の表示'}
     onCancel={event=>{event.preventDefault();event.stopPropagation();onClose();}}
     onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <div ref={surface} className="media-modal__surface" tabIndex={-1} onClick={event=>event.stopPropagation()} aria-busy={status==='loading'}>
+    <div ref={surface} className={`media-modal__surface${target.kind==='video'?' media-modal__surface--video':''}`} tabIndex={-1} onClick={event=>event.stopPropagation()} aria-busy={status==='loading'}>
       {target.kind==='image'?<figure className="media-modal__photo">
-        {!failed&&<img src={target.url} alt="投稿の画像" referrerPolicy="no-referrer" onLoad={()=>setStatus('ready')} onError={()=>setStatus('error')}/>}
+        {!failed&&<img draggable={false} src={target.url} alt="投稿の画像" referrerPolicy="no-referrer" onLoad={()=>setStatus('ready')} onError={()=>setStatus('error')}/>}
         {status!=='ready'&&<p role="status">{failed?'画像を読み込めませんでした':'画像を読み込んでいます…'}</p>}
       </figure>:<>
         {!failed&&<video ref={video} src={target.url} controls playsInline preload="metadata" onLoadedMetadata={()=>setStatus('ready')} onError={()=>setStatus('error')}/>}

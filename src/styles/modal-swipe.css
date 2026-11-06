@@ -1,0 +1,13 @@
+/* Individual translate composes with the composer's existing translateY(-50%). */
+.modal-swipe[data-swipe] { translate: 0 var(--swipe-y, 0px); opacity: var(--swipe-opacity, 1); will-change: translate, opacity; }
+.modal-swipe::backdrop { opacity: var(--swipe-dim, 1); }
+.modal-swipe[data-swipe="dragging"], .modal-swipe[data-swipe="dragging"]::backdrop { transition: none; }
+.modal-swipe[data-swipe="closing"] { transition: translate 250ms ease-out, opacity 250ms ease-out; }
+.modal-swipe[data-swipe="closing"]::backdrop { transition: opacity 250ms ease-out; }
+.modal-swipe[data-swipe="returning"] { transition: translate 200ms ease-out, opacity 200ms ease-out; }
+.modal-swipe[data-swipe="returning"]::backdrop { transition: opacity 200ms ease-out; }
+.modal-swipe:is([data-swipe="closing"],[data-swipe="returning"]) > * { pointer-events: none; }
+/* Only fixed headers and images reserve vertical gestures. Body/video controls stay native. */
+.post-modal__toolbar, .post-modal .post-card--detail > .post-top, .user-info__header, .compose-modal__header, .media-modal__photo { touch-action: pan-x pinch-zoom; user-select: none; }
+.media-modal__photo img { -webkit-user-drag: none; -webkit-touch-callout: none; user-select: none; }
+@media(prefers-reduced-motion:reduce) { .modal-swipe[data-swipe], .modal-swipe[data-swipe]::backdrop { transition: none; } }

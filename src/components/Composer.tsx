@@ -1,3 +1,4 @@
+import {useSwipeDismiss} from '../modal/useSwipeDismiss';
 import {FilePickerGuard} from '../compose/filePicker';
 import type {ComposePlacement} from '../compose/placement';
 import {MEDIA_ACCEPT} from '../upload/media';
@@ -18,10 +19,11 @@ export function ComposerForm({controller,state,pickerGuard}:{controller:Composer
   {state.error&&<p className="composer__error" role="alert">{state.error}</p>}
  </form>;
 }
-function ComposeOverlay({controller,state,onClose,onAcquire,onRelease,opener}:{controller:ComposerController;state:ComposerState;onClose:()=>void;onAcquire:()=>void;onRelease:()=>void;opener:HTMLElement|null}){
+function ComposeOverlay({controller,state,onClose,onAcquire,onRelease,opener}:{controller:ComposerController;state:ComposerState;onClose:(preserveTarget?:boolean)=>void;onAcquire:()=>void;onRelease:()=>void;opener:HTMLElement|null}){
  const pickerGuard=useRef(new FilePickerGuard()).current;
  useEffect(()=>()=>pickerGuard.dispose(),[pickerGuard]);
  const dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null),returnFocus=useRef(opener);returnFocus.current=opener;
+ useSwipeDismiss(dialog,{handle:'.compose-modal__header',onDismiss:()=>onClose(true),keyboardSensitive:true,canStart:()=>!pickerGuard.active&&!controller.getSnapshot().busy&&!controller.getSnapshot().uploading});
  useLayoutEffect(()=>{
   const element=dialog.current!,input=modalFocusInput(element,currentKeyboard()),y=window.scrollY,owns=document.body.style.position!=='fixed';
   const original={position:document.body.style.position,top:document.body.style.top,width:document.body.style.width,overflow:document.body.style.overflow};
@@ -31,7 +33,7 @@ function ComposeOverlay({controller,state,onClose,onAcquire,onRelease,opener}:{c
   return ()=>{cancelAnimationFrame(frame);visualViewport?.removeEventListener('resize',update);visualViewport?.removeEventListener('scroll',update);window.removeEventListener('resize',update);input.dispose();element.close();if(owns){Object.assign(document.body.style,original);window.scrollTo({top:y,behavior:'instant'});}const opener=returnFocus.current;if(opener?.isConnected)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(opener.isConnected)focusForInput(opener,input.keyboard());}));onRelease();};
  },[onAcquire,onRelease]);
  return <dialog ref={dialog} className="compose-modal" aria-label="新規投稿" onCancel={event=>{if(event.target!==event.currentTarget)return;event.preventDefault();event.stopPropagation();if(pickerGuard.active)return;if(state.target)controller.setTarget(undefined);else onClose();}} onClick={event=>{if(event.target!==event.currentTarget||pickerGuard.active)return;const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)onClose();}}>
-  <div className="compose-modal__header"><button className="close-control" ref={close} aria-label="投稿フォームを閉じる" onClick={onClose}>×</button></div><ComposerForm controller={controller} state={state} pickerGuard={pickerGuard}/>
+  <div className="compose-modal__header"><button className="close-control" ref={close} aria-label="投稿フォームを閉じる" onClick={()=>onClose()}>×</button></div><ComposerForm controller={controller} state={state} pickerGuard={pickerGuard}/>
  </dialog>;
 }
 export function ComposerSurface({controller,header,blocked,request,onAcquire,onRelease,inlineHidden=false}:{inlineHidden?:boolean;request?:{sequence:number;opener:HTMLElement;placement:ComposePlacement};controller:ComposerController;header:RefObject<HTMLElement|null>;blocked:boolean;onAcquire:()=>void;onRelease:()=>void}){
@@ -42,5 +44,5 @@ export function ComposerSurface({controller,header,blocked,request,onAcquire,onR
  useEffect(()=>{if(form.current&&floating.current)return observeComposer(form.current,floating.current,header.current,blocked||open);},[state.owner,blocked,open,header]);
  if(!state.owner)return null;
  return <><div ref={form} hidden={inlineHidden} data-compose-inline><ComposerForm controller={controller} state={state}/></div><button ref={floating} type="button" className="compose-floating" aria-label="投稿フォームを開く" style={{visibility:'hidden'}} onClick={event=>{origin.current=event.currentTarget;setOpen(true);}}>🖋️</button>
- {open&&<ComposeOverlay controller={controller} state={state} opener={origin.current} onClose={()=>{controller.clearTarget();setOpen(false);}} onAcquire={onAcquire} onRelease={onRelease}/>}</>;
+ {open&&<ComposeOverlay controller={controller} state={state} opener={origin.current} onClose={preserveTarget=>{if(!preserveTarget)controller.clearTarget();setOpen(false);}} onAcquire={onAcquire} onRelease={onRelease}/>}</>;
 }
