@@ -18,3 +18,7 @@
 .media-modal video { display: block; width: auto; height: auto; max-width: var(--media-width); max-height: var(--media-height); object-fit: contain; background: #000; }
 .media-modal p { margin: 0; font-size: 14px; text-align: center; overflow-wrap: anywhere; }
 .media-modal video + p { position: absolute; pointer-events: none; }
+
+/* Transparent, non-control area for video dismissal. Native player gestures are never intercepted. */
+.media-modal__surface--video { padding-top: 24px; }
+.media-modal__surface--video video { max-height: calc(var(--media-height) - 24px); }

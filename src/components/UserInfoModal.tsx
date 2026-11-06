@@ -1,3 +1,4 @@
+import {useSwipeDismiss} from '../modal/useSwipeDismiss';
 import {ProfileUser} from './ProfileUser';
 import type {UserInfoOrigin} from '../user/context';
 import {restoreUserFocus,userFocusInput} from '../user/focus';
@@ -13,6 +14,7 @@ function UserInfoRow({reference,lookup}:{reference:ProfileReference;lookup?:Prof
 }
 export function UserInfoModal({references,lookup,opener,keyboard=true,origin='mention',onClose,onAcquire,onRelease}:{references:readonly ProfileReference[];lookup?:ProfileInfoLookup;opener:HTMLElement|null;keyboard?:boolean;origin?:UserInfoOrigin;onClose:()=>void;onAcquire:()=>void;onRelease:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null);
+  useSwipeDismiss(dialog,{handle:'.user-info__header',onDismiss:onClose});
   useLayoutEffect(()=>{
     const element=dialog.current!,y=window.scrollY,ownsLock=document.body.style.position!=='fixed';
     const input=userFocusInput(element,keyboard);

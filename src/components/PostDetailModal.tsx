@@ -1,3 +1,4 @@
+import {useSwipeDismiss} from '../modal/useSwipeDismiss';
 import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import type {Lookup} from '../nostr/repository';
@@ -10,6 +11,7 @@ export function PostDetailModal({prefetchEnabled=true,operationError,controller,
   const dialog=useRef<HTMLDialogElement>(null);
   const close=useRef<HTMLButtonElement>(null);
   const content=useRef<HTMLDivElement>(null);
+  useSwipeDismiss(dialog,{enabled:state.open,handle:'.post-modal__toolbar, .post-card--detail > .post-top',onDismiss:controller.close});
   const positions=useRef(new Map<string,number>());
   const remember=()=>{
     if(state.status!=='ready'||!state.note||!content.current)return;
