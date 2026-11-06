@@ -19,7 +19,7 @@ export class SwipeDiagnosticBuffer {
  revision=()=>this.sequence;
  clear=()=>{this.rows=[];this.sequence++;};
 }
-const knownClasses=new Set(('post-modal post-modal__toolbar post-modal__content post-top post-badges post-card post-card--detail post-card__content post-card__footer reply-badge quote-badge repost-badge mention-badge reaction-badge user-info user-info__header user-info__close user-info__list user-info__row user-info__avatar user-info__names compose-modal compose-modal__header composer composer__input composer__buttons composer__btn media-modal media-modal__surface media-modal__surface--video media-modal__photo nosskey-overlay emoji-modal modal-swipe close-control').split(' '));
+const knownClasses=new Set(('post-modal post-modal__toolbar post-modal__content post-top post-badges post-card post-card--detail post-card__content post-card__footer reply-badge quote-badge repost-badge mention-badge reaction-badge user-info user-info__header user-info__close user-info__list user-info__row user-info__avatar user-info__names compose-modal compose-modal__header composer composer__input composer__buttons composer__btn media-modal media-modal__surface media-modal__surface--video media-modal__surface--image media-modal__photo nosskey-overlay emoji-modal modal-swipe close-control').split(' '));
 /** Never include arbitrary classes/IDs/data attributes that could contain a key. */
 export function swipeElementLabel(node:EventTarget|null):string {
  if(!node)return 'null';const n=node as Node;if(n.nodeType===3)return '#text';

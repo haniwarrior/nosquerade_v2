@@ -20,7 +20,7 @@ src/modal/swipe.tsに方向・距離・透明度・終了距離・キーボー�
 
 Touch Eventsを使用する。単指で10px以上、下移動が横移動の1.25倍以上なら方向を確定する。最初の有意な移動が上／横／曖昧な斜めなら、その指では開始し直さない。小さな移動はタップのまま。移動中に上へ戻した場合もtranslateを負値にしない。離した時の最後のmove距離が120px以上なら終了、未満なら復帰する。速度だけでの終了は行わない。
 
-開始候補になる前の本文スクロール・コントロール操作にはpreventDefaultしない。touchstartはpassive。許可領域からの候補がある間だけdocumentのcapture touchmove/endを非passiveで登録し、下方向が成立してcancelableな場合だけpreventDefaultする。途中で非cancelableとなった場合は終了せずキャンセルする。全画面にtouch-action:noneは付けない。固定ヘッダー／画像に限りpan-x pinch-zoomと選択抑制を適用し、動画には適用しない。画像はネイティブドラッグと画像長押しUIとの競合を抑える。
+開始候補になる前の本文スクロール・コントロール操作にはpreventDefaultしない。touchstartはpassive。各dialogのHook初期化時（touchstartより前）にcapture touchmove/endを非passiveで一度だけ登録し、終了時に解除する。採用中の指がないイベントは即座に処理を抜ける。下方向が成立してcancelableな場合だけpreventDefaultする。途中で非cancelableとなった場合は終了せずキャンセルする。全画面にtouch-action:noneは付けない。固定ヘッダー／画像に限りpan-x pinch-zoomと選択抑制を適用し、動画には適用しない。画像はネイティブドラッグと画像長押しUIとの競合を抑える。
 
 Touch Eventsのcancel、複数指、blur/非表示、resize/orientationchange、viewportの変化で復帰／リセットする。次の操作が来ても古い候補やobserverを残さない。Pointer Eventsを併用して二重処理する構成にはしない。
 
@@ -77,8 +77,20 @@ Safariの1025pxと320px iframeで専用ページがPASS。通常／こたつの�
 
 実機では、低速／速い下スワイプの追従、上横斜め・ピンチ・複数指・指の中断、本文の通常スクロール、iOS動画の再生／シーク／全画面と透明余白での終了、キーボード表示／閉じた後／フローティング状態、PWAの回転・アドレスバー・safe area、モーダルを重ねた連続開閉、NossKeyの実承認中の操作隔離、終了後のタイムライン位置とフォーカスを確認する。
 
-作業ブランチを維持し、commit/push/mainへのマージは行わない。旧版とWayne's Noteは変更しない。
+作業ブランチを維持し、mainへのマージは行わない。旧版とWayne's Noteは変更しない。
 
 ## iPhone PWAの不動作調査
 
 実機で画像の反応差・待ってからのスワイプだけ反応する場合、および詳細／ユーザー情報の不動作が報告された。根本修正を行う前の診断モードと仮説の切り分けは [swipe-dismiss-diagnostics.md](swipe-dismiss-diagnostics.md) を参照。前述の合成イベントPASSは実機の正常動作を保証しない。
+
+## 実機ログに基づく登録方式の修正（2026-11-07）
+
+利用者の実機ログでは、画像・詳細・ユーザー情報で開始と方向判定には成功し、方向確定時のcancelable=falseでmove-not-cancelableとなっていた。touchstart中にdocumentへ非passiveリスナーを追加する方式を廃止し、src/modal/swipeListeners.tsでdialogへ事前登録する。対象外の本文・操作要素ではpreventDefaultしない。touchの対象は開始要素に保持されるため、指が領域外に出てもdialogで追跡できる。ジェスチャー終了時は追跡だけを解除し、リスナー自体はHook終了時に同じ関数とcapture指定で確実に解除する。画像は専用surface全体へtouch-actionを適用し、白枠・読み込み領域でも起点条件を揃えた。動画には適用しない。
+
+cancelable=falseの安全側中断、距離・速度条件、既存cleanup、top layer判定は変更していない。診断は事前登録とジェスチャー解放を別記録にし、既存の明示的opt-inを維持した。
+
+npm testは408件成功。npm run build成功（既存チャンクサイズ警告のみ）。Safariの1025px／320pxで通常・こたつ両テーマの合成Touchテストが成功。縦長・横長画像、動画再生と解放、詳細履歴、前面承認優先、下書き保持を確認した。tests/swipe-listeners.test.tsでタッチ前の登録、非対象イベント非干渉、20回の登録解除と独立した複数dialogの寿命を検証する。診断用UIテストでも実dialogの登録数と解除を検査する。
+
+iPhone実機／PWAのtrusted Touch入力は未確認。即座のスワイプで方向確定moveがcancelable=trueとなること、本文慣性スクロールと動画の標準操作を実機で再確認する。WebKitの過去の報告との一致は、現行OSの同一内部バグの証明ではない。
+
+最終確認：`git diff --check`成功。Safari診断自己検証はPC幅でON/OFF、320pxでONがPASS。診断用事前登録・対象外moveの非抑制・全リスナー解除も成功した。

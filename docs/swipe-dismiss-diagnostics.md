@@ -1,6 +1,16 @@
 # iOS Safari PWA：下スワイプ不動作の調査（2026-11-06）
 
-## 調査範囲
+## 現在の状態（2026-11-07）
+
+利用者の実機ログにより、画像・詳細・ユーザー情報すべてでstartと方向判定は成功し、方向確定moveのcancelable=falseで中断する経路が確認された。押さえてから動かすと方向確定前にtrueへ変わり成功した。以下の初期調査は0ba3931までの旧実装の記録であり、現在は登録方式を修正済み。
+
+現在の順序はhook.attach → listeners.added（reason=prebound-before-touchstart）→ start.adopted → gesture.adopted → moveである。touchmove/endはdialogへ事前登録し、gesture.releasedは指の追跡解除、listeners.removedはHook終了時の解除を表す。touchstart中にdocumentへ追加する処理はない。画像専用surface全体にtouch-actionを指定する。cancelable=falseの強制継続は行わない。
+
+実機再確認：診断ONで同じ画像の中央と白枠から即座／約1秒後の下スワイプを各3回、詳細の日時帯、ユーザー情報のタイトル帯でも比較する。最初の方向確定moveのcancelable、preventDefaultのattempted/prevented、paint、end.decision、dismissを確認する。本文スクロール、動画操作、重ねたモーダル、診断OFFでも比較する。診断ONだけで成功する場合はその差も記録する。
+
+npm test 408件・本番ビルド成功。SafariのPC／320pxの共通モーダルテスト成功。診断ページではタッチ前の一度だけの登録、非対象操作のdefault非抑制、Hook終了後の解除も検証する。これらは合成イベントでありiPhone実機PWAでの改善確認は未完了。
+
+## 初期調査範囲（履歴）
 
 feature/swipe-dismiss-modal（調査前d6c95db）で実施。今回は診断追加だけであり、不具合の根本修正は行わない。120pxの確定距離、10pxの方向判定、250/200msのアニメーション、既存の終了用fallback、touch-action、passive／capture設定、リスナーの登録タイミング、top layerの判定方法、モーダルの終了条件は維持した。新しい強制終了・再試行・位置補正は追加していない。
 
@@ -133,3 +143,5 @@ paint()は--swipe-y、--swipe-opacity、--swipe-dimを更新し、data-swipeで�
 修正候補は、A/Bが確定すればuseSwipeDismiss.tsのリスナーライフサイクル／top()、CのCSS不一致が確認されればmodal-swipe.css。selectorの実不一致が確認されたモーダルだけ各コンポーネントを検討する。現時点ではそれらの修正は行わない。
 
 npm testは404件成功。npm run build（tsc -b含む）成功、既存の500kB超チャンク警告のみ。独立のlint/typecheckスクリプトはない。git diff --check成功。Safariで診断ON/OFFの自己検証、PC幅で診断ONの既存モーダル検証、320px幅の診断自己検証がPASS。cancelable=false等を人工的に指定したテストであり、実機の問題の再現ではない。PC Safariの合成イベントだけでiPhone PWAの原因確定・改善とは判断しない。
+
+最終確認：`git diff --check`成功。Safari診断自己検証はPC幅でON/OFF、320pxでONがPASS。診断用事前登録・対象外moveの非抑制・全リスナー解除も成功した。

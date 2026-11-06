@@ -31,7 +31,7 @@ export function MediaModal({target,opener,onClose,onAcquire,onRelease}:{target:M
   return <dialog ref={dialog} className="media-modal" aria-label={target.kind==='image'?'画像の表示':'動画の表示'}
     onCancel={event=>{event.preventDefault();event.stopPropagation();onClose();}}
     onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-    <div ref={surface} className={`media-modal__surface${target.kind==='video'?' media-modal__surface--video':''}`} tabIndex={-1} onClick={event=>event.stopPropagation()} aria-busy={status==='loading'}>
+    <div ref={surface} className={`media-modal__surface${target.kind==='video'?' media-modal__surface--video':' media-modal__surface--image'}`} tabIndex={-1} onClick={event=>event.stopPropagation()} aria-busy={status==='loading'}>
       {target.kind==='image'?<figure className="media-modal__photo">
         {!failed&&<img draggable={false} src={target.url} alt="投稿の画像" referrerPolicy="no-referrer" onLoad={()=>setStatus('ready')} onError={()=>setStatus('error')}/>}
         {status!=='ready'&&<p role="status">{failed?'画像を読み込めませんでした':'画像を読み込んでいます…'}</p>}
