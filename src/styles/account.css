@@ -78,3 +78,5 @@
 .home-auth { margin: 24px auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .home-auth > button { width: min(260px, 100%); }
 .account-logout { margin-top: 24px; }
+
+.account-profile { color: var(--color-text); text-decoration: none; max-width: 100%; }

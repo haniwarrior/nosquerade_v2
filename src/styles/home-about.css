@@ -1,0 +1,5 @@
+.home-about { margin-top: 20px; min-width: 0; overflow-wrap: anywhere; text-align: left; line-height: 1.6; }
+.home-about h2 { margin: 0 0 16px; text-align: center; font-size: 18px; font-weight: 600; }
+.home-about p { margin: 0 0 16px; }
+.home-about .home-about__author { margin: 24px 0 0; }
+.home-about__author a { color: var(--color-button-primary); text-decoration: underline; text-underline-offset: .15em; }

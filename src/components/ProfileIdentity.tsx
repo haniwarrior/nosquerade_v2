@@ -16,20 +16,20 @@ export function ProfileText({text,emojis,enabled=true}:{text:string;emojis?:Prof
  return <>{parts.map((part,i)=>{const code=part.slice(1,-1),url=part.startsWith(':')&&part.endsWith(':')?urls.get(code):undefined;
  return enabled&&url&&count++<100?<ProfileEmoji key={`${i}:${url}`} code={code} url={url}/>:part;})}</>;
 }
-export function ProfileIdentity({info,pubkey,enabled=true,priority=1}:{info?:ProfileInfo;pubkey:string;enabled?:boolean;priority?:number}){
+export function ProfileIdentity({info,pubkey,enabled=true,priority=1,showNip05=true}:{info?:ProfileInfo;pubkey:string;enabled?:boolean;priority?:number;showNip05?:boolean}){
  const raw=info?.nip05,{displayName,username}=profileIdentity(info,pubkey);
  const [result,setResult]=useState<{pubkey:string;raw:string;state:Nip05State}>();
  const cached=raw?nip05Verifier.peek(pubkey,raw):'unverified';
  const state=cached!=='unverified'?cached:result?.pubkey===pubkey&&result.raw===raw?result.state:'unverified';
  useEffect(()=>{
-  if(!enabled||!raw)return;const controller=new AbortController();
+  if(!enabled||!showNip05||!raw)return;const controller=new AbortController();
   setResult({pubkey,raw,state:nip05Verifier.peek(pubkey,raw)==='unverified'?'pending':nip05Verifier.peek(pubkey,raw)});
   void nip05Verifier.request(pubkey,raw,controller.signal,priority).then(state=>{if(!controller.signal.aborted)setResult({pubkey,raw,state});});
   return ()=>controller.abort();
- },[enabled,pubkey,raw,priority]);
+ },[enabled,showNip05,pubkey,raw,priority]);
  return <div className="user-info__names">
   <div className="user-info__name user-info__displayname"><ProfileText text={displayName} emojis={info?.emojis} enabled={enabled}/></div>
   <div className="user-info__name user-info__username"><ProfileText text={username} emojis={info?.emojis} enabled={enabled}/></div>
-  {raw&&<div className={`user-info__nip05${state==='failed'?' user-info__nip05--failed':''}`} data-verification={state}><span className="user-info__name">{nip05Label(raw)}</span>{state==='success'&&<span className="user-info__verified" role="img" aria-label="NIP-05確認済み">✓</span>}</div>}
+  {showNip05&&raw&&<div className={`user-info__nip05${state==='failed'?' user-info__nip05--failed':''}`} data-verification={state}><span className="user-info__name">{nip05Label(raw)}</span>{state==='success'&&<span className="user-info__verified" role="img" aria-label="NIP-05確認済み">✓</span>}</div>}
  </div>;
 }

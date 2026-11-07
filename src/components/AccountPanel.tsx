@@ -6,7 +6,6 @@ import type {ComposerController} from '../compose/controller';
 import {ImageSettingsPanel} from './ImageSettings';
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import type {AccountController,AccountState} from '../account/controller';
-import {npub} from '../account/nip07';
 import type {RelayView,TimelineReport,ReactionReport} from '../timeline/store';
 export type AccountPanelKind='home'|'settings'|'follows'|undefined;
 export function AccountHeader({openPanel}:{controller:AccountController;openPanel:(panel:AccountPanelKind)=>void}){
@@ -35,11 +34,11 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,re
     {state.notice&&<p className="account-notice" role="status">{state.notice}</p>}
     {panel==='home'&&<section className="account-panel" aria-label="設定トップ">
       <div className="panel-title"><h2>設定</h2><button onClick={close}>← 戻る</button></div>
-      {state.pubkey?<p className="account-key">現在のアカウント：<code>{npub(state.pubkey)}</code></p>:<p>ログインすると、アカウント固有のリレー設定とフォローリストを利用できます。</p>}
+      {state.pubkey?<div className="user-info__row account-profile"><ProfileUser reference={{pubkey:state.pubkey}} lookup={profileLookup} showNip05={false}/></div>:<p>ログインすると、アカウント固有のリレー設定とフォローリストを利用できます。</p>}
       <nav className="settings-menu" aria-label="設定メニュー">
         {([{panel:'settings',label:'リレー設定'},{panel:'follows',label:'フォローリスト'}] as const).map(item=><button key={item.panel} disabled={!state.pubkey} onClick={()=>openPanel(item.panel)}><span>{item.label}</span><span aria-hidden="true">›</span></button>)}
       </nav>
-      {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer}/><hr/><ImageSettingsPanel controller={composer}/></>}
+      {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer} group="posting"/><hr/><RepostSettings controller={composer} group="replies"/><hr/><ImageSettingsPanel controller={composer}/></>}
       {state.pubkey&&<div className="panel-actions account-logout"><button type="button" onClick={controller.logout}>ログアウト</button></div>}
     </section>}
     {state.pubkey&&<><section hidden={panel!=='settings'} className="account-panel" aria-label="リレー設定">
