@@ -1,3 +1,4 @@
+import {ZapController} from './zap/controller';
 import {getNosskeyClient,disposeNosskey} from './account/nosskey';
 import './styles/nosskey.css';
 import {FollowController} from './follow/controller';
@@ -51,7 +52,7 @@ const restore=()=>{void account.restore();};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();};
 window.addEventListener('storage',storage);
-const hide = () => {persistence.suspend();followController.cancel();composer.suspend();account.suspend();stop();};
+const hide = () => {zapController.close();persistence.suspend();followController.cancel();composer.suspend();account.suspend();stop();};
 const show = (event: PageTransitionEvent) => { if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();syncReplyFilter();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
@@ -65,11 +66,13 @@ const getProfileInfo:ProfileInfoLookup=Object.assign((reference:Parameters<Profi
 });
 const root = createRoot(document.getElementById('root')!);
 const profileEditPorts={query:(key:string,signal:AbortSignal)=>stop.queryProfile({pubkey:key},signal),peek:(key:string)=>stop.peekProfile(key),accept:(event:import('./timeline/store').Note)=>stop.acceptProfile(event),publish:(event:import('./timeline/store').Note,urls:readonly string[],signal:AbortSignal)=>stop.publish(event,urls,signal),settings:()=>composer.getSnapshot().images};
+const zapController=new ZapController(account,{preferences,peek:key=>getProfileInfo.peek?.(key),profile:(ref,signal)=>stop.queryProfile(ref,signal),confirm:(key,endpoint,signal)=>stop.confirmZap(key,endpoint,signal)});
 const getZap:import('./zap/repository').ZapLookup=Object.assign((ref:import('./post/body').ProfileReference,signal:AbortSignal)=>stop.getZap(ref,signal),{subscribe:(key:string,fn:()=>void)=>getProfileInfo.subscribe!(key,fn)});
-root.render(<StrictMode><App getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
+root.render(<StrictMode><App zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   disposeNosskey();history.scrollRestoration=originalScrollRestoration;document.removeEventListener('visibilitychange',background);persistence.dispose();window.removeEventListener('scroll',rememberPosition);replyAccountOff();replyComposerOff();followController.dispose();composer.dispose();timelineBinding.unsubscribe();account.dispose();stop(); root.unmount();
   window.removeEventListener('load',restore);window.removeEventListener('storage',storage);
+  zapController.dispose();
   window.removeEventListener('pagehide', hide);
   window.removeEventListener('pageshow', show);
 });

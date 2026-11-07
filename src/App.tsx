@@ -1,3 +1,6 @@
+import './styles/zap.css';
+import {ZapActionContext,ZapModal} from './components/ZapModal';
+import type {ZapController} from './zap/controller';
 import {ZapContext} from './components/ZapIndicator';
 import type {ZapLookup} from './zap/repository';
 import {ProfileEditor} from './components/ProfileEditor';
@@ -48,9 +51,13 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap }: {getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController }: {zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const route=useUserRoute();
+  const zapState=useSyncExternalStore(zapController?.subscribe??noSubscribe,zapController?.getSnapshot??(()=>undefined),()=>undefined);
+  const zapOpener=useRef<HTMLElement|null>(null);
+
   const pageCache=useRef(new Map<string,UserPageState>());
+  useEffect(()=>{zapController?.close();},[zapController,route.key,route.edit]);
   const viewingUser=!!route.key;
   const viewingUserRef=useRef(viewingUser);viewingUserRef.current=viewingUser;
   const kotatsu=useSyncExternalStore(composer?.subscribe??noSubscribe,()=>composer?.getSnapshot().kotatsu??false,()=>false);
@@ -94,6 +101,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
   const timelineScroll=useRef(0);
   function navigate(next:AccountPanelKind) {
+    zapController?.close();
     if(!panel&&!viewingUser&&next){timelineScroll.current=window.scrollY;replyAnchor.current=captureReplyAnchor();}
     if(next&&viewingUser&&!panel)route.savePosition();
     if(next) store.pause(true);
@@ -107,7 +115,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   const header=useRef<HTMLElement>(null);
   useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
   const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
-  useEffect(()=>{const pop=()=>{setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail]);
+  useEffect(()=>{const pop=()=>{zapController?.close();setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail,zapController]);
   useEffect(()=>{if(route.edit&&accountState?.pubkey!==route.key)route.home();},[route.edit,route.key,accountState?.pubkey]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel||viewingUserRef.current);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
@@ -143,7 +151,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <UserPageContext.Provider value={key=>{if(!viewingUser&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);}}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom))zapOpener.current=opener;}}:undefined}><UserPageContext.Provider value={key=>{zapController?.close();if(!viewingUser&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);}}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();setPanel(undefined);route.home();}}>nosquerade</a>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
@@ -168,5 +176,6 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     {emoji&&<EmojiPickerModal opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider>;
+    {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></ZapActionContext.Provider>;
 }
