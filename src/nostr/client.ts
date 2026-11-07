@@ -1,3 +1,4 @@
+import {ZapRepository} from '../zap/repository';
 import {subscribeReplyInbox} from './replyInbox';
 import {ReplyResolver} from '../replyFilter/resolver';
 import {replyFilterSettings,inboxEnabled,type ReplyFilterSettings} from '../replyFilter/data';
@@ -44,6 +45,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   const repository = new EventRepository(store.findEvent, eventLookup(rx,8000,hintBudget,()=>owner,options.onError));
   const clients=new ClientRepository(clientInfoQuery(rx,hintBudget,()=>authors,8000,()=>owner,options.onError));
   const profiles=new ProfileRepository(profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError),256,256*1024,32,new ProfileDatabase());
+  const zaps=new ZapRepository(profiles.getInfo);
   const subscriptions = new Subscription();
   let stopped=false,owner=store.getSnapshot().owner,authors:readonly string[]=[],target='',timelineEnabled=true;
   subscriptions.add(monitorErrors(rx,()=>owner,options.onError));
@@ -99,12 +101,12 @@ export function createTimelineClient(store: TimelineStore, options: {
     const changedOwner=owner!==nextOwner,changedAuthors=JSON.stringify(authors)!==JSON.stringify(nextAuthors);
     if(changedOwner){setReactionAccount(undefined);stopInbox();resolver.reset(true);replyOwner=undefined;}
     target=fingerprint;owner=nextOwner;authors=nextAuthors;timelineEnabled=enabled;endTimeline();if(changedOwner||changedAuthors)clients.clear();if(reactionOwner&&changedAuthors)stopReactions();if(changedOwner)store.reset(false,nextOwner);else if(changedAuthors)store.retainAuthors(nextAuthors);
-    if(changedOwner){repository.clear();profiles.clear();}
+    if(changedOwner){zaps.clear();repository.clear();profiles.clear();}
     refreshFilter();startTimeline();if(reactionOwner&&changedAuthors)startReactions();if(replyOwner&&changedAuthors){resolver.reset();startInbox();}
   };
   const stop=()=>{
     if(stopped)return;stopped=true;endTimeline();stopReactions();stopInbox();resolver.dispose();store.setReactionOwner(owner,store.findEvent);
-    clients.dispose();profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
+    zaps.dispose();clients.dispose();profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
   };
   let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));
   const setRelays=(relays:RelaySetting[])=>{
@@ -112,11 +114,11 @@ export function createTimelineClient(store: TimelineStore, options: {
     const next=JSON.stringify(relays);if(next===fingerprint)return;fingerprint=next;
     const nextRead=[...new Set(relays.filter(r=>r.read).map(r=>new URL(r.url).href))].sort();
     const changedRead=JSON.stringify(nextRead)!==JSON.stringify(readUrls);
-    if(changedRead){endTimeline();stopReactions();stopInbox();resolver.reset(true);clients.clear();}
+    if(changedRead){zaps.clear();endTimeline();stopReactions();stopInbox();resolver.reset(true);clients.clear();}
     store.setRelayUrls(relays.filter(r=>r.read).map(r=>r.url),changedRead);
     rx.setDefaultRelays(relays);readUrls=nextRead;
     if(changedRead){profiles.resetNetwork();startTimeline();if(reactionOwner)startReactions();if(replyOwner)startInbox();resolver.schedule();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  return Object.assign(stop, {setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }

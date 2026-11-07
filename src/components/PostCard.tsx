@@ -1,3 +1,4 @@
+import {zapTarget} from '../zap/data';
 import {watchAuthor} from '../profile/visible';
 import type {ProfileInfoLookup} from '../profile/query';
 import {ClientAttribution} from './ClientAttribution';
@@ -44,6 +45,6 @@ export const PostCard = memo(function PostCard({ note, profileLookup,prefetchAut
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{presentation.mention&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentionReferences(note),event.currentTarget,event.detail===0,'mention')}>💬 Mention</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}>{body}</div>:body}
-    {note.kind!==7&&<PostFooter pubkey={note.pubkey} note={note}/>}
+    {note.kind!==7&&<PostFooter pubkey={note.pubkey} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>}
   </article>;
 });

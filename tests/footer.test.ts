@@ -10,7 +10,7 @@ import type {Note} from '../src/timeline/store';
 const note=(kind=1,tags:string[][]=[]):Note=>({id:'a'.repeat(64),pubkey:'b'.repeat(64),sig:'c'.repeat(128),created_at:1,kind,tags,content:'本文'});
 test('footer uses four display-only symbols and one disabled author button without a provider in legacy order, with text Reply selector',()=>{
   const html=renderToStaticMarkup(createElement(PostFooter));
-  assert.deepEqual([...html.matchAll(/data-post-action="(.*?)"/g)].map(m=>m[1]),['reply','repost','quote','like','reaction']);
+  assert.deepEqual([...html.matchAll(/data-post-action="(.*?)"/g)].map(m=>m[1]),['reply','repost','quote','like','zap','reaction']);
   for(const symbol of ['↩\uFE0E','⇄','“ ”','♡','🎭'])assert.ok(html.includes(symbol));
   assert.match(html,/post-action--right" data-post-action="reaction"/);
   assert.doesNotMatch(html,/<a\b|tabindex|onclick|onkeydown|↩\uFE0F/);
@@ -23,7 +23,7 @@ test('ordinary, Reply, Quote and Repost share one footer; detail footer follows 
   for(const event of variants)for(const detail of [false,true]){
     const html=renderToStaticMarkup(createElement(PostCard,{note:event,detail,truncate:!detail,onReply:()=>{},onQuote:()=>{},onRepost:()=>{},getQuote:async()=>{requests++;return note();}}));
     assert.equal((html.match(/class="post-card__footer"/g)??[]).length,1);
-    assert.equal((html.match(/data-post-action=/g)??[]).length,5);
+    assert.equal((html.match(/data-post-action=/g)??[]).length,6);
     if(detail)assert.ok(html.indexOf('post-card__content')<html.indexOf('post-card__footer'));
   }
   assert.equal(requests,0);

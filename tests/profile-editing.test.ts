@@ -45,9 +45,9 @@ test('concurrent save/upload is rejected, upload cannot overwrite picture edited
  const f=setup();try{await f.c.load();f.c.change('name','created');await Promise.all([f.c.save(),f.c.save(),f.c.upload(new File(['x'],'x.png',{type:'image/png'}))]);assert.equal(f.published().length,1);assert.equal(f.signatures(),1);}finally{f.c.dispose();}
  const g=setup();let release!:(value:any)=>void;g.ports.upload=()=>new Promise(r=>release=r);await g.c.load();const upload=g.c.upload(new File(['x'],'x.png',{type:'image/png'}));await new Promise(r=>setTimeout(r,0));g.c.dispose();release({url:'https://e.test/p.png'});await upload;assert.equal(g.c.getSnapshot().draft.picture,'');assert.equal(g.published().length,0);assert.equal(g.locks(),0);
 });
-test('all five edits preserve legacy aliases and a simultaneous untouched field update',async()=>{
+test('all six edits preserve legacy aliases and a simultaneous untouched field update',async()=>{
  const base=await event('{"name":"old","displayName":"legacy","username":"compat","banner":[false,1]}'),remote=await event('{"name":"old","displayName":"legacy","username":"compat","banner":[false,2]}',[],11);
- const draft={picture:'https://example.com/p.png',display_name:'表示',name:'new',nip05:'me@example.com',about:'line 1\nline 2'},merged=mergeProfile(base,remote,draft),data=JSON.parse(merged.content);for(const [key,value] of Object.entries(draft))assert.equal(data[key],value);assert.equal(data.displayName,'legacy');assert.equal(data.username,'compat');assert.deepEqual(data.banner,[false,2]);
+ const draft={picture:'https://example.com/p.png',display_name:'表示',name:'new',nip05:'me@example.com',lud16:'tips@example.com',about:'line 1\nline 2'},merged=mergeProfile(base,remote,draft),data=JSON.parse(merged.content);for(const [key,value] of Object.entries(draft))assert.equal(data[key],value);assert.equal(data.displayName,'legacy');assert.equal(data.username,'compat');assert.deepEqual(data.banner,[false,2]);
 });
 test('account key change inside signer cannot authorize an upload or publish',async()=>{
  const f=setup();let calls=0;const provider={getPublicKey:async()=>++calls===1?owner:'a'.repeat(64),signEvent:(base:any)=>signer.signEvent(base)};f.account.getSigner=()=>provider;try{await f.c.load();f.c.change('name','new');await f.c.save();assert.equal(f.published().length,0);assert.match(f.c.getSnapshot().error!,/アカウント/);}finally{f.c.dispose();}
@@ -61,4 +61,22 @@ test('reentering always fetches despite fresh cache; failed load blocks saving a
 test('cancel/dispose clears edits without publishing or changing stored cache, including outstanding load',async()=>{
  const f=setup();const original=await event('{"name":"original"}');f.setLatest(original);f.setCache(original);await f.c.load();f.c.change('name','unsaved');f.c.dispose();assert.equal(f.c.getSnapshot().draft.name,'');assert.equal(f.ports.peek(owner)?.id,original.id);assert.equal(f.published().length,0);assert.equal(f.signatures(),0);
  const g=setup();let done!:(value:any)=>void;g.ports.query=()=>new Promise(r=>done=r);const load=g.c.load();g.c.dispose();done({complete:true,event:original});await load;assert.equal(g.c.getSnapshot().draft.name,'');assert.equal(g.published().length,0);
+});
+
+test('lud16 alone changes while raw unknown values, lud06, legacy keys and every tag survive',async()=>{
+ const raw=' { "name":"old", "lud16":"old@example.com", "lud06":"LNURL1DO_NOT_DELETE", "number":900719925474099312345, "exponent":1.23400e+45, "nested":{"list":[1,true,null,{"unknown":false}]}, "username":"legacy", "displayName":"Legacy" } ';
+ const base=await event(raw,[['emoji','x','https://e.test/x.png'],['unknown','a','b']]),draft={...profileDraft(base),lud16:'new+tips@example.com'},merged=mergeProfile(base,base,draft);
+ assert.equal(profileDraft(base).lud16,'old@example.com');assert.equal(JSON.parse(merged.content).lud16,draft.lud16);assert.deepEqual(merged.tags,base.tags);
+ const before=profileDocument(raw),after=profileDocument(merged.content);for(const [key,value] of before)if(key!=='lud16')assert.equal(after.get(key)?.raw,value.raw,key);
+ assert.ok(merged.content.includes('900719925474099312345'));assert.ok(merged.content.includes('1.23400e+45'));assert.equal(JSON.parse(merged.content).lud06,'LNURL1DO_NOT_DELETE');assert.equal(base.content,raw);
+});
+test('lud16 new/set/clear validation and concurrency share the ordinary lossless merge',async()=>{
+ const base=await event('{"name":"original","lud06":{"unusual":[true,1]}}'),set=mergeProfile(base,base,{...profileDraft(base),lud16:'me@wallet.example'});assert.equal(JSON.parse(set.content).lud16,'me@wallet.example');assert.deepEqual(JSON.parse(set.content).lud06,{unusual:[true,1]});
+ const filled=await event(set.content),cleared=mergeProfile(filled,filled,{...profileDraft(filled),lud16:''});assert.equal(JSON.parse(cleared.content).lud16,'');
+ for(const lud16 of [' me@wallet.example','me@wallet.example ','me','me@@wallet.example','https://wallet.example','a@wallet.example/x','A@wallet.example'])assert.throws(()=>mergeProfile(base,base,{...profileDraft(base),lud16}),/Lightning/);
+ const remote=await event('{"name":"original","lud16":"remote@wallet.example"}',[],11);assert.throws(()=>mergeProfile(base,remote,{...profileDraft(base),lud16:'local@wallet.example'}),/lud16.*他の端末/);
+ const unusual=await event(' { "lud16" : " bad value ", "lud06": ["keep"], "big":9999999999999999999 } ',[['custom','keep']]);assert.equal(mergeProfile(unusual,unusual,profileDraft(unusual)).content,unusual.content);
+});
+for(const method of ['nip07','nosskey'])test(method+' lud16 publication uses shared retry and cache acceptance; invalid input never signs',async()=>{
+ const f=setup(method);try{f.setLatest(await event('{"lud16":"old@wallet.example","lud06":"keep"}'));await f.c.load();assert.equal(f.c.getSnapshot().draft.lud16,'old@wallet.example');f.c.change('lud16','invalid');await f.c.save();assert.equal(f.signatures(),0);assert.equal(f.published().length,0);f.c.change('lud16','new@wallet.example');f.reject();await f.c.save();const first=f.published()[0];assert.equal(JSON.parse(first.content).lud16,'new@wallet.example');f.accept();await f.c.save();assert.deepEqual(f.published()[1],first);assert.equal(f.signatures(),1);assert.equal(JSON.parse(f.ports.peek(owner)!.content).lud16,'new@wallet.example');assert.equal(f.c.getSnapshot().phase,'saved');}finally{f.c.dispose();}
 });

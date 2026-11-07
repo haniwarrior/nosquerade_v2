@@ -34,3 +34,5 @@ a.brand { color: inherit; text-decoration: none; }
 /* One shared post-card surface for the complete profile; no nested cards. */
 .user-page__profile > .user-info__row { padding: 0; }
 .user-page__profile > .user-page__about { margin-bottom: 0; }
+
+.user-page__lightning { margin: 12px 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; -webkit-user-select: text; user-select: text; }
