@@ -31,7 +31,7 @@ test('attribution lives outside PostBody and footer, none for absent/reaction, d
  const n=note([['client','<App>',address]]),html=renderToStaticMarkup(createElement(PostCard,{note:n,detail:true}));
  assert.match(html,/via &lt;App&gt;/);assert.ok(html.indexOf('post-body')<html.indexOf('post-client'));assert.ok(html.indexOf('post-client')<html.indexOf('post-card__footer'));
  assert.doesNotMatch(renderToStaticMarkup(createElement(ClientAttribution,{note:note(),enabled:true})),/via/);
- assert.doesNotMatch(renderToStaticMarkup(createElement(PostCard,{note:note([['client','A']],7)})),/post-client|post-card__footer/);
+ assert.doesNotMatch(renderToStaticMarkup(createElement(PostCard,{note:note([['client','A']],7)})),/post-client/);
  assert.match(renderToStaticMarkup(createElement(PostCard,{note:note([['client','A']],6)})),/via A/);
  assert.equal(kotatsuVariant(n.id,0),kotatsuVariant({...n,tags:[]}.id,0));
  const preview=readFileSync(new URL('../src/components/QuotePreview.tsx',import.meta.url),'utf8');assert.doesNotMatch(preview,/ClientAttribution/);

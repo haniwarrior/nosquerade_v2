@@ -52,14 +52,14 @@ test('NIP25 uses final p/e tags, rejects missing/malformed/conflicting kinds and
   assert.equal(reactionTarget(reaction(),self,()=>parent),id);
   assert.equal(reactionTarget({...reaction(),tags:[['e',id],['p',self,{}]]},self),undefined);
 });
-test('Reaction values are bounded, custom emoji use own safe tags, no profile lookups/footer/HTML injection',()=>{
+test('Reaction values are bounded, custom emoji use own safe tags, no profile lookups or HTML injection',()=>{
   for(const [content,text] of [['+','❤️'],['','❤️'],['-','👎'],['🔥','🔥'],['😂','😂'],[':cat:',':cat:']])assert.equal(reactionContent(content),text);
   for(const value of ['x'.repeat(10000),'{"event":1}','[1,2]','a\nb'])assert.equal(reactionContent(value),'リアクション内容を表示できません');
   for(const content of ['+', '', '-', '🔥', '<script>x</script>', ':cat:']){
     const event=reaction([['e',id],['p',self],['emoji','cat','https://emoji.example/cat.png']],content),original=JSON.stringify(event);
     const html=renderToStaticMarkup(createElement(PostCard,{note:event,viewer:self}));
     assert.match(html,/data-state="directed"/);assert.match(html,/♡ Reaction/);assert.match(html,/reaction-body/);
-    assert.doesNotMatch(html,/post-card__footer|<a |<script|post-profile/);assert.equal(JSON.stringify(event),original);
+    assert.doesNotMatch(html,/<a |<script|post-profile/);assert.equal(JSON.stringify(event),original);
     if(content===':cat:'){assert.match(html,/alt=":cat:"/);assert.match(html,/loading="lazy"/);assert.doesNotMatch(html,/src=/);}
   }
 });

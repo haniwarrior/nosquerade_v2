@@ -50,7 +50,7 @@ async function setup(){
       }
       check(!lookupIds.has(own2.id)&&[...lookupIds.keys()].every(id=>id===own.id||id===own3.id),'only normal quote lookups, embedded repost no request: '+JSON.stringify([...lookupIds]));const afterPreviews=lookups;
       for(const [i,event]of reactions.entries()){
-        const card=article(event.id);card.scrollIntoView();check(card.querySelector('.reaction-badge')?.textContent==='❤\uFE0E Reaction','text reaction badge');check(!card.querySelector('.post-card__footer'),'no reaction footer');
+        const card=article(event.id);card.scrollIntoView();check(card.querySelector('.reaction-badge')?.textContent==='♡ Reaction','text reaction badge');check(card.querySelectorAll('.post-card__footer [data-post-action]').length===1&&!!card.querySelector('.post-card__footer [data-post-action="reaction"]'),'author-only reaction footer');
         check(header(event.id).dataset.state==='directed','reaction directed');
         if(i<5)check(card.querySelector('.reaction-body')?.textContent===['❤️','❤️','👎','🔥','😂'][i],'reaction value');
         if(i===5){await wait(()=>card.querySelector<HTMLImageElement>('img')?.getAttribute('src'),'custom emoji loads when visible');check(card.querySelector<HTMLImageElement>('img')?.alt===':cat:','own emoji tag');}
@@ -83,7 +83,7 @@ async function setup(){
       store.setAtTop(false);const next=await sign('🔥',[['e',own.id],['p',self]],7,200);store.receive(next);store.receive(next);check(store.getSnapshot().pendingCount===1,'reaction held and deduped');store.revealPending();check(store.getSnapshot().notes[0].id===next.id,'merged by own timestamp');
       const cancelledId='7'.repeat(64),cancelled=await sign('+',[['e',cancelledId],['p',self]],7,201);store.receive(cancelled);store.revealPending();await wait(()=>article(cancelled.id));article(cancelled.id).querySelector<HTMLButtonElement>('.reaction-badge')!.click();await wait(()=>signals.has(cancelledId),'lookup started before logout');
       account.logout();await wait(()=>!document.querySelector('dialog[open]'),'logout closes detail');await wait(()=>signals.get(cancelledId)?.aborted,'logout cancels lookup');await wait(()=>!document.querySelector('section[aria-label="タイムライン"] [data-event-id]'),'logout hides timeline');check(!store.getSnapshot().notes.some(n=>n.kind===7),'logout clears reactions');
-      result.textContent=`${innerWidth}×${Math.round(visualViewport?.height??innerHeight)} UI検証成功：通常色・自分宛Reply/Mention・Quote/Repost/Primal取得後更新・内側通常色・追加取得なし・Reaction値/カスタム絵文字/失敗代替・フッターなし・バッジ詳細/キャッシュ/未取得/失敗/Reply/Quote/戻る/取得中ログアウト・固定ヘッダー・保留/重複排除・ログアウト`;
+      result.textContent=`${innerWidth}×${Math.round(visualViewport?.height??innerHeight)} UI検証成功：通常色・自分宛Reply/Mention・Quote/Repost/Primal取得後更新・内側通常色・追加取得なし・Reaction値/カスタム絵文字/失敗代替・送信者🎭フッター・バッジ詳細/キャッシュ/未取得/失敗/Reply/Quote/戻る/取得中ログアウト・固定ヘッダー・保留/重複排除・ログアウト`;
       if(new URLSearchParams(location.search).has('inspect')){await account.login();await wait(()=>account.getSnapshot().follow.status==='ready');reactions.forEach(store.receive);await wait(()=>!!article(reactions[0].id));article(reactions[0].id).scrollIntoView();}
     }catch(e){result.textContent='UI検証失敗：'+String(e);}
   }

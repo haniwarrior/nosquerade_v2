@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
+import {UserInfoContext} from '../src/user/context';
+import {readFileSync} from 'node:fs';
 import {RepostContext} from '../src/compose/repostContext';
 import {PostFooter} from '../src/components/PostFooter';
 import {PostCard} from '../src/components/PostCard';
@@ -36,4 +38,26 @@ test('only the operated post footer displays direct reaction failure, including 
  const context={controller,lookup:async()=>event,before:()=>{}} as any;
  const render=(n:Note)=>renderToStaticMarkup(createElement(RepostContext.Provider,{value:context},createElement(PostFooter,{note:n})));
  assert.match(render(event),/role="alert">署名要求が拒否されました。/);assert.doesNotMatch(render({...event,id:'d'.repeat(64)}),/role="alert"/);
+});
+
+test('Reaction notifications share the author-only footer in normal and detail cards without lookup',()=>{
+ const sender='b'.repeat(64),recipient='d'.repeat(64);
+ const event={...note(7,[['e','e'.repeat(64)],['p',recipient]]),pubkey:sender,content:'🌱'};
+ let requests=0;
+ for(const detail of [false,true]){
+  const html=renderToStaticMarkup(createElement(UserInfoContext.Provider,{value:()=>assert.fail('render must not open user info')},createElement(PostCard,{note:event,viewer:recipient,detail,onReaction:()=>{},getQuote:async()=>{requests++;return note();}})));
+  assert.equal((html.match(/class="post-card__footer"/g)??[]).length,1);
+  assert.deepEqual([...html.matchAll(/data-post-action="(.*?)"/g)].map(m=>m[1]),['reaction']);
+  assert.match(html,/<button[^>]*post-action--right[^>]*aria-label="投稿者の情報を表示"[^>]*>🎭<\/button>/);
+  assert.doesNotMatch(html,/disabled=""|reaction-picker|zap-slot/);
+  assert.match(html,/class="reaction-badge"/);
+  assert.match(html,/<div class="reaction-body"><span>🌱<\/span><\/div>/);
+  if(detail)assert.ok(html.indexOf('post-card__content')<html.indexOf('post-card__footer'));
+ }
+ assert.equal(requests,0);
+ // Shared handler receives the event author, never the p-tag recipient or reference author.
+ const card=readFileSync(new URL('../src/components/PostCard.tsx',import.meta.url),'utf8');
+ const footer=readFileSync(new URL('../src/components/PostFooter.tsx',import.meta.url),'utf8');
+ assert.match(card,/<PostFooter pubkey=\{note.pubkey\}/);
+ assert.match(footer,/openUsers\?\.\(\[\{pubkey\}\]/);
 });
