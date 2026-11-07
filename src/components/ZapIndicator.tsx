@@ -1,3 +1,4 @@
+import {ZapReceiptContext} from '../zap/context';
 import {ZapActionContext} from './ZapModal';
 import {ReactionPress} from '../reaction/press';
 import {createContext,useContext,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
@@ -15,12 +16,13 @@ export function ZapIndicator({target,enabled=true}:{target?:Note;enabled?:boolea
   return ()=>{alive=false;version++;unsubscribe?.();off();job?.abort();clearTimeout(timer);};
  },[lookup,recipient,key,enabled]);
  const action=useContext(ZapActionContext),snap=useSyncExternalStore(action?.controller.subscribe??(()=>()=>{}),action?.controller.getSnapshot??(()=>undefined),()=>undefined);
+ const receipts=useContext(ZapReceiptContext),confirmed=useSyncExternalStore(receipts?.subscribe??(()=>()=>{}),()=>!!target&&!!receipts?.confirmed(target.id,target.kind),()=>!!target&&!!receipts?.confirmed(target.id,target.kind));
  const supported=enabled&&result?.key===key&&result.value.state==='supported';
  const open=(custom:boolean)=>{if(target&&supported&&result?.value.state==='supported'&&element.current)action?.open(target,result.value.info,custom,element.current);};
  const latest=useRef(open);latest.current=open;const press=useRef(new ReactionPress(()=>latest.current(true))).current;
  useEffect(()=>()=>press.cancel(),[press,snap?.owner]);
- const shared={className:'post-action post-action--zap','data-post-action':'zap','data-state':supported?'supported':'standard',style:{visibility:supported?'visible' as const:'hidden' as const}};
- if(!action)return <span ref={el=>{element.current=el;}} {...shared} aria-hidden={!supported} role={supported?'img':undefined} aria-label={supported?'Zap対応（送金は未実装）':undefined}>{supported?'⚡':''}</span>;
- return <button ref={el=>{element.current=el;}} {...shared} type="button" aria-hidden={!supported} tabIndex={supported?0:-1} aria-label="Zapする" aria-description="クリックでデフォルト額、長押しまたはShift+Enterで金額を指定" disabled={!supported||!snap?.owner||snap.phase!=='idle'}
+ const shared={className:'post-action post-action--zap','data-post-action':'zap','data-state':confirmed?'confirmed':supported?'supported':'standard',style:{visibility:supported?'visible' as const:'hidden' as const}};
+ if(!action)return <span ref={el=>{element.current=el;}} {...shared} aria-hidden={!supported} role={supported?'img':undefined} aria-label={supported?(confirmed?'Zap済み':'Zap対応（送金は未実装）'):undefined}>{supported?'⚡':''}</span>;
+ return <button ref={el=>{element.current=el;}} {...shared} type="button" aria-hidden={!supported} tabIndex={supported?0:-1} aria-label={confirmed?'Zap済み・追加でZapする':'Zapする'} aria-description={`${confirmed?'有効なZapレシートを確認済み。':''}クリックでデフォルト額、長押しまたはShift+Enterで金額を指定`} disabled={!supported||!snap?.owner||snap.phase!=='idle'}
  onPointerDown={e=>{if(e.button===0&&e.isPrimary)press.down(e.pointerId,e.clientX,e.clientY);}} onPointerMove={e=>{const r=e.currentTarget.getBoundingClientRect();press.move(e.pointerId,e.clientX,e.clientY,e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom);}} onPointerUp={()=>press.up()} onPointerLeave={()=>press.leave()} onPointerCancel={()=>press.cancel()} onContextMenu={e=>e.preventDefault()} onKeyDown={e=>{if(e.key==='Enter'&&e.shiftKey||e.key==='ContextMenu'){e.preventDefault();press.cancel();open(true);}}} onClick={e=>{if(e.detail!==0&&press.suppress)return;open(false);}}>⚡</button>;
 }

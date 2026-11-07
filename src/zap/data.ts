@@ -44,3 +44,12 @@ export function zapResponse(value:unknown,endpoint:string):ZapInfo|undefined{
  if(v.commentAllowed!==undefined&&(!Number.isSafeInteger(v.commentAllowed)||(v.commentAllowed as number)<0))return;
  return {endpoint,callback,nostrPubkey:v.nostrPubkey,minSendable:v.minSendable as number,maxSendable:v.maxSendable as number,metadata:v.metadata,...(v.commentAllowed!==undefined?{commentAllowed:v.commentAllowed as number}:{})};
 }
+/** The authenticated initial endpoint delegates to a fresh callback, which may be per-request. */
+export function checkedZapRefresh(previous:ZapInfo,current:ZapInfo):ZapInfo {
+ const changed=(['endpoint','nostrPubkey'] as const).filter(key=>previous[key]!==current[key]);
+ if(changed.length)throw Error(`LNURL受取先情報が変更されています（${changed.join('・')}）。再確認してください。`);
+ if(!safeZapUrl(current.endpoint))throw Error('LNURL受取先URLが不正です。');
+ const validated=zapResponse({tag:'payRequest',allowsNostr:true,...current},current.endpoint);
+ if(!validated)throw Error('再取得したLNURL-pay応答を検証できません。');
+ return validated;
+}

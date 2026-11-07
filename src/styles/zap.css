@@ -14,3 +14,8 @@
 .zap-modal .panel-actions button.button-primary{background:var(--color-button-primary);border-color:var(--color-button-primary);color:var(--color-button-primary-text);}
 .zap-modal .panel-actions button.button-secondary{background:var(--color-button-secondary);}
 button.post-action--zap:not(:disabled){cursor:pointer;}
+:root{--color-zap-confirmed:#fef3c7;--color-zap-confirmed-border:#d69b35;--color-zap-confirmed-text:#854d0e;}
+:root[data-kotatsu="on"]{--color-zap-confirmed:#fff2a8;--color-zap-confirmed-border:#c58b24;--color-zap-confirmed-text:#713f12;}
+.post-action--zap[data-state="confirmed"]{background:var(--color-zap-confirmed);border-color:var(--color-zap-confirmed-border);color:var(--color-zap-confirmed-text);-webkit-text-fill-color:currentColor;box-shadow:var(--shadow-button);}
+button.post-action--zap[data-state="confirmed"]:not(:disabled):hover{background:color-mix(in srgb,var(--color-zap-confirmed) 85%,#fff);}
+button.post-action--zap[data-state="confirmed"]:not(:disabled):active{box-shadow:none;}
