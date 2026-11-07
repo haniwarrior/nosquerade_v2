@@ -16,6 +16,8 @@ export class ProfileRepository{
  private cache=new Map<string,Entry>();private bytes=0;private jobs=new Map<string,Job>();private waiting:Job[]=[];private active?:Job;private disposed=false;private epoch=0;
  private listeners=new Map<string,Set<()=>void>>();private hydration:Promise<void>;private timer?:ReturnType<typeof setTimeout>;private writes:Promise<void>=Promise.resolve();
  constructor(private lookup:(reference:ProfileReference,signal:AbortSignal)=>Promise<ProfileFetch|ProfileInfo|string|undefined>,private maxCount=256,private maxBytes=256*1024,private maxWaiting=32,private storage?:ProfileStorage){this.hydration=this.restore(this.epoch);}
+ peekEvent=(key:string)=>{const event=this.cache.get(key)?.event;return event&&!isExpired(event)?structuredClone(event):undefined;};
+ acceptPublished=async(event:Note)=>{const epoch=this.epoch;if(this.disposed||event.kind!==0||!validProfileContent(event)||isExpired(event)||!await verifiedEvent(event))return false;if(epoch!==this.epoch||this.disposed)return false;const old=this.cache.get(event.pubkey)?.event;if(old&&old.id!==event.id&&!newer(event,old))return false;this.remember(event.pubkey,profileInfo(event),event,true);return true;};
  subscribe=(key:string,fn:()=>void)=>{let set=this.listeners.get(key);if(!set)this.listeners.set(key,set=new Set());set.add(fn);return ()=>{set!.delete(fn);if(!set!.size)this.listeners.delete(key);};};
  private emit(key:string){this.listeners.get(key)?.forEach(fn=>fn());}
  peek=(key:string)=>{const entry=this.cache.get(key);return entry&&(!entry.event||!isExpired(entry.event))?entry.info:undefined;};

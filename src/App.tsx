@@ -1,3 +1,5 @@
+import {ProfileEditor} from './components/ProfileEditor';
+import type {ProfileEditPorts} from './profile/editor';
 import './styles/home-about.css';
 import {HomeAbout} from './components/HomeAbout';
 import {captureReplyAnchor,restoreReplyAnchor,type ReplyAnchor} from './replyFilter/scroll';
@@ -44,7 +46,7 @@ import { PostCard } from './components/PostCard';
 const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController }: { store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts }: { profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const route=useUserRoute();
   const pageCache=useRef(new Map<string,UserPageState>());
   const viewingUser=!!route.key;
@@ -104,6 +106,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
   const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
   useEffect(()=>{const pop=()=>{setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail]);
+  useEffect(()=>{if(route.edit&&accountState?.pubkey!==route.key)route.home();},[route.edit,route.key,accountState?.pubkey]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const releaseMedia=useCallback(()=>{store.setAtTop(window.scrollY<=8);store.pause(detail.getSnapshot().open||!!panel||viewingUserRef.current);store.setAtTop(window.scrollY<=8);},[store,detail,panel]);
   useEffect(()=>()=>detail.close(),[detail]);
@@ -146,7 +149,8 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
       {account&&<AccountArea profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
       {composer&&<ComposerSurface inlineHidden={viewingUser||!!panel} request={composeRequest} controller={composer} header={header} blocked={viewingUser||!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
-      {route.key&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><UserPage followController={followController} onAcquire={holdMedia} onRelease={releaseMedia} key={route.key} pubkey={route.key} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/></>}
+      {route.key&&!panel&&!route.edit&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><UserPage onEdit={accountState?.pubkey===route.key&&profileEditPorts?()=>route.openEditor(route.key!):undefined} followController={followController} onAcquire={holdMedia} onRelease={releaseMedia} key={route.key} pubkey={route.key} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/></>}
+      {route.edit&&route.key&&!panel&&account&&accountState?.pubkey===route.key&&profileEditPorts&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><ProfileEditor key={route.key} owner={route.key} account={account} ports={profileEditPorts} onSaved={route.back} onCancel={route.back}/></>}
       <div hidden={!!panel||viewingUser}>
 
 

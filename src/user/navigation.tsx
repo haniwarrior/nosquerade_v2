@@ -3,7 +3,7 @@ import {decodeProfile} from '../post/body';
 import {npub} from '../account/nip07';
 export const UserPageContext=createContext<((key:string)=>void)|undefined>(undefined);
 export const userPath=(key:string)=>'/'+npub(key);
-export function routeKey(path:string){return /^\/npub1[023456789acdefghjklmnpqrstuvwxyz]+\/?$/.test(path)?decodeProfile(path.replace(/^\/|\/$/g,''))?.pubkey:undefined;}
+export function routeKey(path:string){return /^\/npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:\/edit)?\/?$/.test(path)?decodeProfile(path.replace(/\/edit\/?$/,'').replace(/^\/|\/$/g,''))?.pubkey:undefined;}
 const entry=()=>history.state?.nosqueradeEntry as string|undefined;
 export function useUserRoute(){
  const [route,setRoute]=useState(()=>({path:location.pathname,id:entry()??crypto.randomUUID()}));
@@ -22,6 +22,6 @@ export function useUserRoute(){
  },[route]);
  const savePosition=useCallback(()=>{positions.current.set(current.current,document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY);while(positions.current.size>64)positions.current.delete(positions.current.keys().next().value!);},[]);
  const restorePosition=useCallback(()=>{const y=positions.current.get(current.current)??0;return requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'instant'}));},[]);
- const back=()=>{if(history.state?.nosqueradePrevious&&history.length>1)history.back();else{history.replaceState({nosqueradeEntry:crypto.randomUUID()},'','/');move('/',false);}};
- return {savePosition,restorePosition,back,key:routeKey(route.path),path:route.path,open:useCallback((key:string)=>move(userPath(key),true),[move]),home:()=>move('/',true)};
+ const back=()=>{if(history.state?.nosqueradePrevious&&history.length>1)history.back();else{const fallback=/\/edit\/?$/.test(route.path)&&routeKey(route.path)?userPath(routeKey(route.path)!):'/';history.replaceState({nosqueradeEntry:crypto.randomUUID()},'',fallback);move(fallback,false);}};
+ return {edit:/\/edit\/?$/.test(route.path),openEditor:useCallback((key:string)=>move(userPath(key)+'/edit',true),[move]),savePosition,restorePosition,back,key:routeKey(route.path),path:route.path,open:useCallback((key:string)=>move(userPath(key),true),[move]),home:()=>move('/',true)};
 }

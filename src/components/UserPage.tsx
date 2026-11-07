@@ -16,7 +16,7 @@ export {About} from './About';
 export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial<Pick<UserPageQuery,'profile'>>;
 export type PageTransportFactory=(key:string)=>PageTransport;
 const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
-export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease}:{pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
+export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease,onEdit}:{onEdit?:()=>void;pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
  const [state,setState]=useState<UserPageState>(()=>readUserPage(cache,pubkey)??{notes:[],until:Math.floor(Date.now()/1000),more:true,loaded:false});
  const [info,setInfo]=useState<ProfileInfo|undefined>(()=>profileLookup?.peek?.(pubkey)??(!profileLookup?state.info:undefined));
  const latest=useRef(state);latest.current=state;
@@ -42,7 +42,7 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
    setState(previous=>({...previous,loaded:true,warning:page.warning,notes:mergeUserPosts(pubkey,previous.notes,notes),until:page.nextUntil??page.notes.at(-1)?.created_at??previous.until,more:page.more}));
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'取得できませんでした。');}finally{if(!controller.signal.aborted){job.current=undefined;setBusy(false);}}
  }
- return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/><FollowSwitch target={pubkey} controller={followController} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/></div>
+ return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/><>{card.viewer===pubkey&&onEdit?<button className="user-page__edit" aria-label="プロフィールを編集" onClick={onEdit}>⚙️</button>:<FollowSwitch target={pubkey} controller={followController} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/>}</></div>
  {info?.about&&<About text={info.about} lookup={profileLookup}/>}</div>
  {state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
  

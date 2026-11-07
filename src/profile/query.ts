@@ -14,7 +14,7 @@ export type ProfileInfoLookup=((reference:ProfileReference,signal:AbortSignal,op
 export interface ProfileFetch {event?:Note;complete:boolean}
 let profileSequence=0;
 /** Latest verified metadata observed before all relays finish or the deadline. */
-export function profileEventQuery(rx:RxNostr,budget=new RelayHintBudget(),timeoutMs=8000,owner:()=>string|undefined=()=>undefined,report?:ErrorSink):(reference:ProfileReference,signal:AbortSignal)=>Promise<ProfileFetch>{
+export function profileEventQuery(rx:RxNostr,budget=new RelayHintBudget(),timeoutMs=8000,owner:()=>string|undefined=()=>undefined,report?:ErrorSink,includeMalformed=false):(reference:ProfileReference,signal:AbortSignal)=>Promise<ProfileFetch>{
   return (reference,signal)=>new Promise((resolve,reject)=>{
     const account=owner();
     if(signal.aborted){reject(aborted());return;}
@@ -26,7 +26,7 @@ export function profileEventQuery(rx:RxNostr,budget=new RelayHintBudget(),timeou
     const abort=()=>finish(true),timer=setTimeout(()=>{report?.(account,'fetch-timeout',undefined,'profile');finish();},timeoutMs);signal.addEventListener('abort',abort,{once:true});
     group.add(rx.createAllMessageObservable().subscribe(packet=>{if(packet.type==='EOSE'&&packet.subId.startsWith(id+':'))eose.add(new URL(packet.from).href);}));
     group.add(rx.use(req,{on:{relays:urls}}).subscribe({
-      next:({event})=>{if(event.kind===0&&event.pubkey===reference.pubkey&&validProfileContent(event))newest=latestEvent(newest,event,reference.pubkey,0);},
+      next:({event})=>{if(event.kind===0&&event.pubkey===reference.pubkey&&(includeMalformed||validProfileContent(event)))newest=latestEvent(newest,event,reference.pubkey,0);},
       complete:()=>queueMicrotask(()=>finish()),error:()=>finish(),
     }));
     req.emit({authors:[reference.pubkey],kinds:[0],limit:3,until:Math.floor(Date.now()/1000)+600});req.over();

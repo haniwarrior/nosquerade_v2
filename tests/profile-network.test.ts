@@ -82,3 +82,7 @@ test('metadata event query distinguishes completed EOSE from timeout and closes 
  rx.setDefaultRelays([silent.url]);assert.equal((await profileEventQuery(rx,new RelayHintBudget(),50)({pubkey},signal())).complete,false);await wait(()=>silent.live.size===0);
  }finally{rx.dispose();await good.close();await silent.close();}
 });
+test('editor raw query retains latest malformed kind0 instead of treating it as absent; finite EOSE, timeout and CLOSE',async()=>{
+ const signer=seckeySigner('4'.repeat(64)),key=await signer.getPublicKey(),good=await signer.signEvent({kind:0,created_at:1,content:'{"name":"old"}',tags:[]}),broken=await signer.signEvent({kind:0,created_at:2,content:'not json',tags:[]}),r=await relay([good,broken]),slow=await relay([],0,false),rx=createRxNostr({websocketCtor:WebSocket,verifier:verifiedEvent,skipFetchNip11:true,connectionStrategy:'lazy',disconnectTimeout:0,retry:{strategy:'off'}});
+ try{rx.setDefaultRelays([r.url]);const query=profileEventQuery(rx,new RelayHintBudget(),500,()=>undefined,undefined,true);const value=await query({pubkey:key},signal());assert.equal(value.complete,true);assert.equal(value.event?.id,broken.id);await wait(()=>r.live.size===0);assert.equal(r.requests.length,1);rx.setDefaultRelays([slow.url]);const incomplete=await profileEventQuery(rx,new RelayHintBudget(),50,()=>undefined,undefined,true)({pubkey:key},signal());assert.equal(incomplete.complete,false);await wait(()=>slow.live.size===0);}finally{rx.dispose();await Promise.all([r.close(),slow.close()]);}
+});
