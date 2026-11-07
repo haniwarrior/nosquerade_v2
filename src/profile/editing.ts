@@ -1,7 +1,8 @@
+import {lightningAddress} from './lightning';
 import type {Note} from '../timeline/store';
 import {nip05Target} from './nip05';
 import {shortenedUrl} from '../post/body';
-export const PROFILE_FIELDS=['picture','display_name','name','nip05','about'] as const;
+export const PROFILE_FIELDS=['picture','display_name','name','nip05','lud16','about'] as const;
 export type ProfileField=typeof PROFILE_FIELDS[number];
 export type ProfileDraft=Record<ProfileField,string>;
 /** Validate JSON, but keep raw property values: JSON.parse/stringify would round unknown large numbers. */
@@ -25,6 +26,7 @@ export function mergeProfile(base:Note|undefined,latest:Note|undefined,draft:Pro
   if(rows.get(key)?.value!==before.get(key)?.value&&rows.get(key)?.value!==value)throw Error(`${key}が他の端末で変更されています。戻って再度編集してください。`);
   if(key==='picture'&&draft[key]&&!shortenedUrl(draft[key]))throw Error('pictureにはHTTP/HTTPSのURLを入力してください。');
   if(key==='nip05'&&draft[key]&&!nip05Target(draft[key]))throw Error('nip05にはname@example.com形式の識別子を入力してください。');
+  if(key==='lud16'&&draft[key]&&!lightningAddress(draft[key]))throw Error('Lightningアドレスはname@domain形式で、前後に空白を付けずに入力してください。');
   rows.set(key,{raw:JSON.stringify(key)+':'+value,value});
  }
  return {content:changed?'{'+[...rows.values()].map(row=>row.raw).join(',')+'}':latest?.content??'{}',tags:structuredClone(latest?.tags??[])};

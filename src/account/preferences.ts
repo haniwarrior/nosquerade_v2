@@ -1,3 +1,4 @@
+import {DEFAULT_ZAP,zapSettings,type ZapSettings} from '../zap/settings';
 import {replyFilterSettings,type ReplyFilterSettings} from '../replyFilter/data';
 import type {RelayPolicy} from './relayPolicy';
 import type {CommunicationError} from '../communication/history';
@@ -12,6 +13,10 @@ export const RELAY_PREFIX='nosquerade:relays:';
 export const validKey=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 export class Preferences {
   constructor(private storage:PreferencesStorage){}
+  zap(pubkey:string):ZapSettings|undefined{try{const raw=this.storage.getItem('nosquerade:zap-settings:'+pubkey);return raw===null?{...DEFAULT_ZAP}:zapSettings(JSON.parse(raw));}catch{return;}}
+  saveZap(pubkey:string,value:ZapSettings){const v=zapSettings(value);if(!validKey(pubkey)||!v)throw Error('Zap設定が不正です。');this.storage.setItem('nosquerade:zap-settings:'+pubkey,JSON.stringify(v));}
+  zapHistory(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:zap-history:'+pubkey);if(!raw||new TextEncoder().encode(raw).length>262144)return [];try{return JSON.parse(raw);}catch{return [];}}
+  saveZapHistory(pubkey:string,value:unknown){if(!validKey(pubkey))throw Error('アカウントが不正です。');const raw=JSON.stringify(value);if(new TextEncoder().encode(raw).length>262144)throw Error('Zap履歴の容量を超えています。');this.storage.setItem('nosquerade:zap-history:'+pubkey,raw);}
   relayPolicy(pubkey:string):RelayPolicy|undefined{try{const raw=this.storage.getItem('nosquerade:relay-policy:'+pubkey);if(!raw)return;const p=JSON.parse(raw);if(p?.version!==1||!['app','nip65'].includes(p.mode))return;let app:RelaySetting[]|undefined;try{app=p.app===undefined?undefined:validateSettings(p.app);}catch{/* Preserve a valid source choice even if only local rows are corrupt. */}return {version:1,mode:p.mode,app,event:p.event};}catch{return;}}
   saveRelayPolicy(pubkey:string,value:RelayPolicy){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:relay-policy:'+pubkey,JSON.stringify(value));}
   communicationErrors(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:communication-errors:'+pubkey);if(!raw||raw.length>32768)return [];return JSON.parse(raw);}
