@@ -10,7 +10,7 @@
 .account-panel h3 { font-size: 14px; }
 .account-panel hr { margin: 20px 0; border: 0; border-top: 1px solid var(--color-ring); }
 .relay-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; }
-.relay-row input[type=url] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); font: inherit; }
+.relay-row input[type=url] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); font: inherit; font-size: var(--font-input-size, 1em); }
 .relay-flags, .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .relay-flags label { display: inline-flex; align-items: center; gap: 2px; }
 .relay-status, .follow-list { padding-left: 20px; overflow-wrap: anywhere; }
@@ -27,7 +27,7 @@
 
 .image-settings { min-width: 0; }
 .image-settings > label { display: block; margin: 12px 0; font-size: 14px; }
-.image-settings select, .image-settings input[type="range"] { display: block; width: 100%; max-width: 100%; margin-top: 6px; font: inherit; }
+.image-settings select, .image-settings input[type="range"] { display: block; width: 100%; max-width: 100%; margin-top: 6px; font: inherit; font-size: var(--font-input-size, 1em); }
 .image-settings select { min-width: 0; padding: 8px; background: var(--color-input, var(--color-card)); color: var(--color-text); border: 1px solid var(--color-ring); border-radius: 8px; }
 
 .repost-settings {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0;font-size:14px;}
@@ -41,7 +41,7 @@
 .relay-editor__source, .relay-editor__rows { min-width: 0; padding: 0; margin: 12px 0; border: 0; }
 .relay-editor__source label { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 .relay-editor__add { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.relay-editor__add input { min-width: 0; flex: 1; width: 100%; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); color: var(--color-text); font: inherit; }
+.relay-editor__add input { min-width: 0; flex: 1; width: 100%; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); color: var(--color-text); font: inherit; font-size: var(--font-input-size, 1em); }
 .relay-editor__actions { margin: 16px 0; }
 :is(.account-panel button.relay-save, button.button-primary) { background: var(--color-button-primary); border-color: var(--color-button-primary); color: var(--color-button-primary-text); -webkit-text-fill-color: currentColor; }
 :is(.account-panel button.relay-save, button.button-primary):hover { background: var(--color-button-primary-hover); }

@@ -8,7 +8,7 @@
 .zap-wallet{display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--color-ring);border-radius:10px;color:inherit;background:var(--color-button,var(--color-card));box-shadow:var(--shadow-button);}
 .post-action--zap{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
 
-.zap-modal input,.zap-modal textarea,.zap-settings input{padding:8px;border:1px solid var(--color-ring);border-radius:8px;background:var(--color-input,var(--color-card));color:var(--color-text);font:inherit;}
+.zap-modal input,.zap-modal textarea,.zap-settings input{padding:8px;border:1px solid var(--color-ring);border-radius:8px;background:var(--color-input,var(--color-card));color:var(--color-text);font:inherit;font-size:var(--font-input-size,1em);}
 .zap-modal .panel-actions{flex-wrap:wrap;}
 .zap-modal .panel-actions button{padding:6px 10px;border:1px solid var(--color-ring);border-radius:8px;background:var(--color-button,var(--color-card));color:var(--color-text);}
 .zap-modal .panel-actions button.button-primary{background:var(--color-button-primary);border-color:var(--color-button-primary);color:var(--color-button-primary-text);}

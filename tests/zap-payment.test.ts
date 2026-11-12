@@ -1,7 +1,7 @@
 import {createElement} from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {ZapModal} from '../src/components/ZapModal';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {encode,sign} from 'bolt11';import {sha256} from '@noble/hashes/sha2.js';import {bytesToHex} from '@noble/hashes/utils.js';import {bech32} from '@scure/base';
-import {seckeySigner} from '@rx-nostr/crypto';import {Preferences} from '../src/account/preferences';import type {AccountController} from '../src/account/controller';import {ZapController} from '../src/zap/controller';import {ZapRepository} from '../src/zap/repository';import {DEFAULT_ZAP,MAX_ZAP_SATS,sats,zapSettings} from '../src/zap/settings';import {callbackUrl,millisats,receiptRelays,zapRequest,verifyInvoice,invoiceRequest} from '../src/zap/payment';import {checkedZapRefresh,type ZapInfo} from '../src/zap/data';import type {Note} from '../src/timeline/store';import {ZapHashMismatch,zapJsonHash} from '../src/zap/diagnostics';
+import {seckeySigner} from '@rx-nostr/crypto';import {Preferences} from '../src/account/preferences';import type {AccountController} from '../src/account/controller';import {ZapController} from '../src/zap/controller';import {ZapRepository} from '../src/zap/repository';import {DEFAULT_ZAP,MAX_ZAP_SATS,sats,zapSettings} from '../src/zap/settings';import {callbackUrl,millisats,receiptRelays,zapRequest,verifyInvoice,invoiceRequest} from '../src/zap/payment';import {checkedZapRefresh,zapResponse,type ZapInfo} from '../src/zap/data';import type {Note} from '../src/timeline/store';import {ZapHashMismatch,zapJsonHash} from '../src/zap/diagnostics';
 const signer=seckeySigner('4'.repeat(64)),key=await signer.getPublicKey(),other=await seckeySigner('5'.repeat(64)).getPublicKey();
 const info:ZapInfo={endpoint:'https://wallet.example/.well-known/lnurlp/me',callback:'https://wallet.example/callback?token=keep',nostrPubkey:key,minSendable:1000,maxSendable:MAX_ZAP_SATS*1000,metadata:'[["text/plain","me"]]'};
 const target=await signer.signEvent({kind:1,created_at:Math.floor(Date.now()/1000),content:'local test only',tags:[]});
@@ -36,3 +36,35 @@ test('Coinos-style per-fetch callback UUID is delegated by the unchanged authent
 test('exact decoded nostr JSON bytes are hashed, with safe hash-only diagnostics and no alternate-hash acceptance',async()=>{const e=await signer.signEvent({...zapRequest(target,key,21000,info,['wss://relay.example/']),tags:[...zapRequest(target,key,21000,info,['wss://relay.example/']).tags,['test','+ % / 日本語']]});const json=JSON.stringify(e);let calls=0;for(const [mode,hash] of [['wrong','b'.repeat(64)],['encoded',zapJsonHash(encodeURIComponent(json))],['metadata',zapJsonHash(info.metadata)],['metadata-plus',zapJsonHash(info.metadata+json)]] as const){const fetcher=(async(url)=>{calls++;assert.equal(new URL(String(url)).searchParams.get('nostr'),json);return new Response(JSON.stringify({pr:invoice(e,21000,{hash})}),{headers:{'content-type':'application/json'}});}) as typeof fetch;await assert.rejects(invoiceRequest(info,e,21000,new AbortController().signal,fetcher),(error:unknown)=>{assert.ok(error instanceof ZapHashMismatch);const d=error.diagnostic;assert.equal(d.expectedHash,zapJsonHash(json));assert.equal(d.invoiceDescriptionHash,hash);assert.equal(d.requestBytes,new TextEncoder().encode(json).length);assert.deepEqual(d.eventKeyOrder,Object.keys(e));assert.equal(d.matchesUriEncodedJson,mode==='encoded');assert.equal(d.matchesLnurlMetadata,mode==='metadata');assert.equal(d.matchesMetadataPlusJson,mode==='metadata-plus');const safe=JSON.stringify(d);for(const privateValue of [e.pubkey,e.sig,e.id,info.endpoint,e.tags.at(-1)![1]])assert.equal(safe.includes(privateValue),false);return true;});}assert.equal(calls,4);});
 test('request snapshot protects sent JSON/hash from mutation while callback is in flight; no double URL decoding',async()=>{const e=await signer.signEvent(zapRequest(target,key,21000,info,['wss://relay.example/'])),original=structuredClone(e);let sent='';const valid=await invoiceRequest(info,e,21000,new AbortController().signal,(async url=>{sent=new URL(String(url)).searchParams.get('nostr')!;assert.deepEqual(JSON.parse(sent),original);e.content='caller mutation after send';return new Response(JSON.stringify({pr:invoice(original)}),{headers:{'content-type':'application/json'}});}) as typeof fetch);assert.equal(valid.descriptionHash,zapJsonHash(sent));assert.equal(valid.paymentHash,'a'.repeat(64));});
 test('hash mismatch reaches safe diagnostic UI but never wallet handoff; closing clears diagnostic without retry',async()=>{const f=setup();try{f.badHash();f.c.start(target,info);await wait(()=>f.c.getSnapshot().phase==='error');assert.equal(f.c.getSnapshot().diagnostic?.code,'description-hash-mismatch');assert.equal(f.c.getSnapshot().invoice,undefined);assert.equal(f.counts().callbacks,1);const html=renderToStaticMarkup(createElement(ZapModal,{controller:f.c,opener:{} as HTMLElement,onAcquire:()=>{},onRelease:()=>{}}));assert.match(html,/Zap検証情報/);assert.match(html,/expectedHash/);assert.doesNotMatch(html,/lightning:|ウォレットで開く/);assert.ok(!html.includes(key)&&!html.includes(target.id));f.c.close();assert.equal(f.c.getSnapshot().diagnostic,undefined);assert.equal(f.counts().callbacks,1);}finally{f.c.dispose();}});
+
+test('Lightning address callback with domain query preserves routing and NIP-57 parameters without a live callback',async()=>{
+ const initial=zapResponse({tag:'payRequest',callback:'https://names.coinos.io/lnurlp/betoneto/cb?domain=coinos.io',minSendable:1000,maxSendable:500000000,metadata:'[["text/plain","Paying betoneto@coinos.io"],["text/identifier","betoneto@coinos.io"]]',commentAllowed:200,allowsNostr:true,nostrPubkey:'e0c0ab7eb126bd4bd7168219c3dd195eb5ad92b7d7807ed2dda57f69c7c5d20d'},'https://nokakoi.com/.well-known/lnurlp/betoneto');
+ assert.ok(initial);
+ const routed={...info,endpoint:'https://nokakoi.com/.well-known/lnurlp/betoneto',callback:'https://names.coinos.io/lnurlp/betoneto/cb?domain=coinos.io'};
+ const e=await signer.signEvent(zapRequest(target,key,21000,routed,['wss://relay.example/']));
+ let calls=0;
+ await invoiceRequest(routed,e,21000,new AbortController().signal,(async raw=>{
+  calls++;const u=new URL(String(raw));assert.equal(u.origin+u.pathname,'https://names.coinos.io/lnurlp/betoneto/cb');
+  assert.equal(u.searchParams.get('domain'),'coinos.io');assert.equal(u.searchParams.getAll('amount').length,1);assert.equal(u.searchParams.get('amount'),'21000');
+  assert.equal(u.searchParams.get('nostr'),JSON.stringify(e));assert.equal(u.searchParams.get('lnurl'),e.tags.find(t=>t[0]==='lnurl')![1]);
+  return new Response(JSON.stringify({pr:invoice(e)}),{headers:{'content-type':'application/json'}});
+ }) as typeof fetch);
+ assert.equal(calls,1);
+});
+
+test('mandatory field error is specifically missing or repeated s/payment_secret, p/payment_hash or h/purpose_commit_hash',async()=>{
+ const e=await signer.signEvent(zapRequest(target,key,21000,info,['wss://relay.example/']));
+ const fields=[{tagName:'payment_hash' as const,data:'a'.repeat(64)},{tagName:'payment_secret' as const,data:'c'.repeat(64)},{tagName:'purpose_commit_hash' as const,data:zapJsonHash(JSON.stringify(e))}];
+ // Decoder recognizes modern payment_secret (s); no spelling/representation mismatch.
+ const {decode}=await import('bolt11');assert.equal(decode(invoice(e)).tagsObject.payment_secret,'c'.repeat(64));
+ for(const missing of ['payment_secret','purpose_commit_hash']){
+  const tags=fields.filter(t=>t.tagName!==missing);
+  if(missing==='purpose_commit_hash')tags.push({tagName:'description' as any,data:'ordinary non-Zap invoice'});
+  const pr=sign(encode({millisatoshis:'21000',tags}),'6'.repeat(64)).paymentRequest!;
+  await assert.rejects(verifyInvoice(pr,e,21000),{message:'請求書の必須フィールドが不正です。'});
+ }
+ for(const field of fields){
+  const pr=sign(encode({millisatoshis:'21000',tags:[...fields,field]}),'6'.repeat(64)).paymentRequest!;
+  await assert.rejects(verifyInvoice(pr,e,21000),{message:'請求書の必須フィールドが不正です。'});
+ }
+});

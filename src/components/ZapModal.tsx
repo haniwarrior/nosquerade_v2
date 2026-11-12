@@ -3,15 +3,31 @@ import type {Note} from '../timeline/store';
 import type {ZapInfo} from '../zap/data';
 import type {ZapController} from '../zap/controller';
 import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
-import {sats} from '../zap/settings';
+import {DEFAULT_ZAP,sats,type ZapSettings} from '../zap/settings';
 export const ZapActionContext=createContext<{controller:ZapController;open:(target:Note,info:ZapInfo,custom:boolean,opener:HTMLElement)=>void}|undefined>(undefined);
 export function ZapSettingsPanel(){
  const action=useContext(ZapActionContext);return action?<ZapSettingsFields controller={action.controller}/>:null;
 }
+/** Commit one field against the latest synchronous Preferences-backed snapshot. */
+export function saveZapSetting(controller:ZapController,owner:string,key:keyof ZapSettings,raw:string){
+ const current=controller.getSnapshot(),value=sats(raw);
+ if(current.owner!==owner||current.phase!=='idle'||value===undefined)return;
+ if(current.settings?.[key]===value)return;
+ controller.saveSettings({...current.settings??DEFAULT_ZAP,[key]:value});
+}
+function ZapSettingField({controller,owner,field,label,value,disabled}:{controller:ZapController;owner:string;field:keyof ZapSettings;label:string;value:number;disabled:boolean}){
+ const [draft,setDraft]=useState(String(value)),[invalid,setInvalid]=useState(false);
+ // Only this field's persisted value resets its draft; the other field may still be edited.
+ useEffect(()=>{setDraft(String(value));setInvalid(false);},[value]);
+ const commit=()=>{if(controller.getSnapshot().owner!==owner)return;setInvalid(sats(draft)===undefined);saveZapSetting(controller,owner,field,draft);};
+ return <label>{label}<input type="text" inputMode="numeric" value={draft} disabled={disabled} aria-invalid={invalid||undefined} onChange={e=>{setDraft(e.target.value);setInvalid(false);}} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();commit();}}}/>{invalid&&<span role="alert">正の整数（上限100,000,000 sats）を入力してください。</span>}</label>;
+}
 function ZapSettingsFields({controller}:{controller:ZapController}){
- const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot),[defaultValue,setDefault]=useState(String(state.settings?.defaultSats??'')),[warning,setWarning]=useState(String(state.settings?.warningSats??'')),[invalid,setInvalid]=useState(false);
- useEffect(()=>{setDefault(String(state.settings?.defaultSats??''));setWarning(String(state.settings?.warningSats??''));setInvalid(false);},[state.owner,state.settings]);
- return <div className="image-settings zap-settings"><label>デフォルトのZap額（sats）<input type="text" inputMode="numeric" value={defaultValue} disabled={state.phase!=='idle'} onChange={e=>setDefault(e.target.value)}/></label><label>Zap警告額（sats）<input type="text" inputMode="numeric" value={warning} disabled={state.phase!=='idle'} onChange={e=>setWarning(e.target.value)}/></label><p className="fine-print">警告額を超えた場合は請求書発行前に確認します。最終支払額と手数料は外部ウォレットで確認してください。</p><button className="button-primary" type="button" disabled={state.phase!=='idle'} onClick={()=>{const a=sats(defaultValue),b=sats(warning);if(a===undefined||b===undefined){setInvalid(true);return;}setInvalid(false);controller.saveSettings({defaultSats:a,warningSats:b});}}>Zap設定を保存</button>{(invalid||state.settingsError)&&<p role="alert">{state.settingsError??'正の整数（上限100,000,000 sats）を入力してください。'}</p>}</div>;
+ const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot),settings=state.settings??DEFAULT_ZAP;
+ return <div className="image-settings zap-settings">
+ <ZapSettingField key={(state.owner??'')+':default'} controller={controller} owner={state.owner??''} field="defaultSats" label="デフォルトのZap額（sats）" value={settings.defaultSats} disabled={!state.owner||state.phase!=='idle'}/>
+ <ZapSettingField key={(state.owner??'')+':warning'} controller={controller} owner={state.owner??''} field="warningSats" label="Zap警告額（sats）" value={settings.warningSats} disabled={!state.owner||state.phase!=='idle'}/>
+ <p className="fine-print">警告額を超えた場合は請求書発行前に確認します。最終支払額と手数料は外部ウォレットで確認してください。</p>{state.settingsError&&<p role="alert">{state.settingsError}</p>}</div>;
 }
 export function ZapModal({controller,opener,onAcquire,onRelease}:{controller:ZapController;opener:HTMLElement;onAcquire:()=>void;onRelease:()=>void}){
  const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot),dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null),[copyError,setCopyError]=useState('');

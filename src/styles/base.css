@@ -22,3 +22,9 @@ button.close-control {display:inline-flex;align-items:center;justify-content:cen
 /* Low specificity lets semantic badges and existing pressed states retain their shadows.
    Inline references, switches and avatar controls are not raised push buttons. */
 :where(button:not([role="switch"], .broadcast-switch, .about-profile, .post-url--media)) { box-shadow: var(--shadow-button); }
+
+/* Keep touch-focused form controls readable without disabling browser zoom.
+   Wide desktop controls retain their inherited size; larger input text stays larger. */
+@media (any-pointer: coarse), (max-width: 600px) {
+  :root { --font-input-size: max(16px, 1em); }
+}

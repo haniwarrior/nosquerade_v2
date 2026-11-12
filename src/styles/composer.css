@@ -1,5 +1,5 @@
 .composer { display: grid; grid-template-columns: minmax(0,1fr) 60px; gap: 8px; margin: 0 0 16px; }
-.composer__input { min-width: 0; width: 100%; height: 70px; resize: none; overflow: auto; padding: 10px 12px; font: inherit; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); color: var(--color-text); box-shadow: 1px 1px 6px inset #0002; }
+.composer__input { min-width: 0; width: 100%; height: 70px; resize: none; overflow: auto; padding: 10px 12px; font: inherit; font-size: var(--font-input-size, 1em); border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); color: var(--color-text); box-shadow: 1px 1px 6px inset #0002; }
 .composer__input::placeholder { color: #aaa; }
 .composer__buttons { display: flex; flex-direction: column; height: 70px; gap: 8px; }
 .composer__btn { width: 60px; height: 32px; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--color-control-border, #ccc); border-radius: 8px; background: var(--color-button, #fff); box-shadow: var(--shadow-button); font-size: 20px; line-height: 1; }

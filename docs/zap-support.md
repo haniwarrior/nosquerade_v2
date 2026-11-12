@@ -57,7 +57,7 @@ React外の単一`ZapController`をmainで生成し、再レンダリング／St
 
 ### 設定と操作
 
-設定トップの投稿関連グループでデフォルトリアクションの直下に2項目と保存ボタンを追加しました。初期値21／1000 sats。公開鍵別Preferencesに保存し、保存失敗時は現在値を維持します。各値は1〜100,000,000 satsの整数のみ。入力文字列の小数・指数表記・空白・符号・巨大数を拒否し、保存済みの不正設定は自動補正して送金せず、再設定を要求します。
+第3段階当初は、設定トップの投稿関連グループでデフォルトリアクションの直下に2項目と保存ボタンを追加しました（後述の自動保存対応で保存ボタンを撤去）。初期値21／1000 sats。公開鍵別Preferencesに保存し、保存失敗時は現在値を維持します。各値は1〜100,000,000 satsの整数のみ。入力文字列の小数・指数表記・空白・符号・巨大数を拒否し、保存済みの不正設定は自動補正して送金せず、再設定を要求します。
 
 短押しは現在設定の額、500ms長押し／Shift+Enterは任意額入力。対象イベントと検証済み対応情報を操作開始時にコピーして固定します。警告は設定額より大きい場合だけで、同額なら表示しません。警告には金額と共有プロフィールキャッシュのdisplay_name／displayName優先の名前（なければname／label／短縮npub）、外部ウォレットで最終確認する旨を表示します。続行前の取消では署名もcallbackも行いません。
 
@@ -214,3 +214,54 @@ Safari用に`tests/zap-receipt-ui.html`と320pxの`tests/zap-receipt-narrow.html
 iPhone Safari／PWAでの外部ウォレット復帰・アドレスバー・bfcacheの実挙動、実NIP-07／NossKey署名、実サービスのレシート配信遅延は未確認です。公開サービスへの請求書発行・実送金・新しい本番Zap操作は行っていません。
 
 第4段階の最終確認：`npm test`は488件すべて成功（失敗・スキップなし）、`npm run build`成功、`git diff --check`成功。ビルドには既存の500kB超チャンク警告があります。ブランチは`feature/zap-support`を維持し、commit・push・mergeは行っていません。
+
+## betoneto@nokakoi.comの必須フィールドエラー調査（2026-11-12）
+
+現在のmain・クリーンな作業ツリーから調査。実サービスへ行ったのは`https://nokakoi.com/.well-known/lnurlp/betoneto`の初期GETのみで、請求書callback・署名・送金は実施していない。
+
+取得した初期応答：
+
+- callback：`https://names.coinos.io/lnurlp/betoneto/cb?domain=coinos.io`
+- `allowsNostr: true`
+- `nostrPubkey: e0c0ab7eb126bd4bd7168219c3dd195eb5ad92b7d7807ed2dda57f69c7c5d20d`
+- min/maxSendable：1000／500000000 millisats（1〜500000 sats）
+- metadata：text/plain「Paying betoneto@coinos.io」、text/identifier「betoneto@coinos.io」
+- commentAllowed：200
+
+既存`zapResponse`で受理される形式・公開鍵であることをモック回帰テストでも確認。外部ドメインの安全なHTTPS callbackは元から許可されている。初期応答の別アドレス表記は観測事実であり、請求書エラーの原因と断定しない。
+
+### callback構築
+
+`src/zap/payment.ts`の`callbackUrl`はすでに`new URL()`と`searchParams.set()`を使用し、既存のdomainクエリを保持してamount／nostr／lnurlを1回エンコードして設定する。既存の同名送信パラメーターのみ置換する。`?`を無条件連結する実装ではない。実際のcallback構造を入力し、domain保持・3パラメーターの内容・模擬callback1回だけを検証した。Coinosの動的callback再確認は変更していない。
+
+### エラーの正確な経路
+
+`invoiceRequest` → `verifyInvoice` → `verifyDescriptionInvoice`内の`one(name)`が、デコード済みtags中の対象フィールド数が1でない場合に「請求書の必須フィールドが不正です。」を投げる。呼出順はpayment_secret（s）、payment_hash（p）、purpose_commit_hash（h）。その前にdecodeとencodeによる形式・署名・金額の検査がある。payment_hash欠落などはライブラリ側で先に別エラーとなる場合もある。
+
+この日本語エラーは「欠落または重複」の件数チェックであり、secretの値形式が不正な場合の「請求書のpayment secretが不正です。」や、description hashの値不一致とは別経路。Controllerがcallbackフェーズの例外へ「請求書が発行されている可能性があります。自動再試行はしません。」を付加する。
+
+使用中のbitcoinjs/bolt11 1.4.2はタグコード16をpayment_secretへマッピングし、デコード後も配列内のタグを保持する。模擬署名請求書でsの正常な認識、s欠落・hの代わりに通常descriptionだけがあるケース・s/p/hの重複について同じエラーを再現した。一般的なタグ名の解釈違いは再現しなかった。
+
+### 仕様と結論
+
+- [LUD-06](https://github.com/lnurl/luds/blob/luds/06.md)は`<callback><?|&>amount=...`を規定する。既存URL APIの利用はこれに対応している。
+- [BOLT11 Tagged Fields Requirements](https://github.com/lightning/bolts/blob/master/11-payment-encoding.md#tagged-fields)はwriter/reader双方でpとsを各1件要求し、readerは有効なsがなければ失敗とする。第4段階で追加したpayment_secret必須チェックを削除する根拠は確認できない。
+- [NIP-57 Protocol flow](https://github.com/nostr-protocol/nips/blob/master/57.md#protocol-flow)はZap要求そのものをdescriptionとしたdescription hash請求書を要求するため、Zapでhの代わりに通常のdだけを受理する変更も行わない。
+
+失敗時の実BOLT11（callback応答のpr）が未提供のため、この受取先で具体的にどのタグが欠落／重複したかは未確定。payment_secret欠落を断定していない。請求書callbackを禁止された範囲で新規発行せず、受理条件・本番コードは一切変更しない。特定に必要な最小情報は、失敗時に既に発行されたprの原文1件（新規発行不要）。オフラインでタグ数・デコード結果と検証経路を確認できる。公開する場合は請求書に金額・宛先ノード・payment hashなどが含まれる点に注意する。
+
+Wallet of Satoshi／Coinosの実請求書や支払成功は今回再検証していない。Primalのハッシュ不一致拒否、署名・金額・description hash・期限などの検証は維持し、公開サービスへの自動テストは追加していない。
+
+今回の検証結果：`npm test` 491件すべて成功（失敗・スキップなし）、`npm run build`成功（既存のチャンクサイズ警告あり）、`git diff --check`成功。変更は本調査記録と`tests/zap-payment.test.ts`のみ。mainを維持し、commit・push・mergeなし。
+
+## Zap額設定の自動保存・入力時ズーム対策（2026-11-12）
+
+Zap設定欄は14pxのラベルのfontを継承していた。リレーURL・画像アップロード先／返信フィルターのselect・プロフィール編集にも小さい継承値があり、共通の`--font-input-size`を既存フォームのfont指定へ追加した。タッチ入力がある端末（any-pointer:coarse）、または600px以下で`max(16px,1em)`とし、それ以外は従来の1emを維持する。投稿textareaは元から通常16pxだが同じ最低サイズ指定を共有し、Zapモーダルの金額入力・請求書／診断のreadonly textareaにも適用する。range／checkbox／fileには文字入力によるズームを想定せず、寸法変更はしていない。絵文字ピッカーのShadow DOM検索欄はライブラリ既定が1rem（root既定16px）であり、変更していない。viewportによるズーム禁止・transformによる見かけの縮小は追加していない。
+
+設定UIの独立した保存ボタンを撤去。blurまたはIME変換中でないEnterで、既存sats検証を通った値だけを既存`ZapController.saveSettings`と同期Preferences APIへ渡す。保存時の最新snapshotに1項目だけをマージし、同じ有効値の再確定は書込みを省略する。同期保存なので完了順序の異なる非同期ジョブや保存キューは追加しない。既存の保存失敗処理は有効なsnapshotと保存値を維持し、エラーを表示する。新しい署名・LNURLアクセスはない。
+
+各欄の下書きは別々に保持し、別欄の設定保存ではリセットしない。不正値は入力欄に残してエラーを表示し、勝手な補正・保存をしない。保存失敗後も再編集・再確定できる。アカウント単位のkeyで入力欄を再作成し、古いアカウントのblurはowner照合で拒否する。ログアウト・離脱時にcleanupで未確定値を保存する処理は設けない。通常の画面操作でblurした有効値はその場で同期保存されるが、blurしないまま画面が破棄された入力途中の値は未保存として破棄する。
+
+`tests/zap-settings.test.ts`で独立更新・重複抑止・不正値・保存失敗・再編集・復元・アカウント分離・保存ボタン撤去・CSS／viewportを検証。`tests/zap-settings-ui.html?run=1`と`tests/zap-settings-narrow.html`は全通信なし・模擬PreferencesのSafari用ページで、1025px／320pxともPASSを確認した。Enter後blurの1回保存、他欄下書き保持、通常／こたつ、320pxで全テスト用フォーム要素のcomputed font-sizeが16px以上、横はみ出しなしを確認。iPhone Safari/PWA実機の自動ズームとキーボード表示は未確認であり、デスクトップSafariの結果で実機解消を断言しない。
+
+今回の最終確認：`npm test` 497件すべて成功、`npm run build`成功（既存のチャンクサイズ警告あり）、`git diff --check`成功。前回のLightningアドレス調査に関する未コミット差分は保持した。今回の保存処理変更は設定UIのみで、Zapの送信・署名・請求書検証・レシート処理は変更していない。ブランチはmainを維持し、commit・push・mergeなし。
