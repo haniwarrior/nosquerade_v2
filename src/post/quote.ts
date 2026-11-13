@@ -3,7 +3,7 @@ import {isEventId,type EventReference} from './reply';
 import {safeRelayHint} from '../nostr/relayHint';
 const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 /** Only note/nevent event IDs; naddr and kinds other than 1 are out of scope. */
-export function decodeQuoteLink(token:string):EventReference|undefined {
+export function decodeQuoteLink(token:string,reference=false):EventReference|undefined {
   try{
     const value=token.replace(/^nostr:/i,'');if(value.length>5000)return;
     const decoded=bech32.decode(value as `${string}1${string}`,5000),bytes=bech32.fromWords(decoded.words);
@@ -15,9 +15,9 @@ export function decodeQuoteLink(token:string):EventReference|undefined {
       fields.set(type,[...(fields.get(type)??[]),bytes.slice(pos,pos+length)]);pos+=length;
     }
     const ids=fields.get(0),authors=fields.get(2),kinds=fields.get(3);
-    if(ids?.length!==1||ids[0].length!==32||authors&&(authors.length!==1||authors[0].length!==32)||kinds&&(kinds.length!==1||kinds[0].length!==4||new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0)!==1))return;
+    if(ids?.length!==1||ids[0].length!==32||authors&&(authors.length!==1||authors[0].length!==32)||kinds&&(kinds.length!==1||kinds[0].length!==4||!(reference?[1,1111]:[1]).includes(new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0))))return;
     const relayHint=fields.get(1)?.map(v=>safeRelayHint(new TextDecoder('utf-8',{fatal:true}).decode(v))).find(Boolean);
-    return {id:hex(ids[0]),...(relayHint?{relayHint}:{})};
+    return {id:hex(ids[0]),...(relayHint?{relayHint}:{}),...(reference&&authors?{expectedAuthor:hex(authors[0])}:{}),...(reference&&kinds?{expectedKind:new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0) as 1|1111}:{})};
   }catch{return;}
 }
 type QuoteEvent={id?:string;kind:number;tags:unknown;content:string};
@@ -75,3 +75,6 @@ export function quotePresentation(event:QuoteEvent):{target?:EventReference;cont
   const relayHint=references.map(r=>r.relayHint).find(Boolean)??Array.from(event.content.matchAll(linkPattern()),m=>decodeQuoteLink(m[0])).find(r=>r?.id===id&&r.relayHint)?.relayHint;
   return {target:{id,...(relayHint?{relayHint}:{})},content};
 }
+
+/** IDs already classified as quote links, including ambiguous multiple q tags. */
+export const quoteReferenceIds=(event:QuoteEvent)=>new Set(quoteReferences(event).map(r=>r.id));

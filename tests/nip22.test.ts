@@ -28,7 +28,7 @@ test('parent/root kind, author, thread and ID mismatches are rejected on resolut
 test('directed header uses parent identity, not arbitrary p tags; Mention/Reply coexist and full detail body shares the card',async()=>{
  const c=await note([...tags(),['p',key]],1111,'こんにちは nostr:'+npub(key));assert.equal(postPresentation(c,author,undefined,id=>id===root.id?root:undefined).state.header,'directed');assert.equal(postPresentation(c,key).mention,true);
  const pOnly=await note([...tags(),['p',key]],1111);assert.equal(postPresentation(pOnly,key).state.header,'standard');
- const html=renderToStaticMarkup(createElement(PostCard,{note:c,detail:true,onReply:()=>{},viewer:author,truncate:false}));assert.match(html,/↩︎ Reply/);assert.match(html,/💬 Mention/);assert.match(html,/post-card--detail/);assert.match(html,/post-card__footer/);assert.doesNotMatch(html,/中間部分を省略しました/);
+ const html=renderToStaticMarkup(createElement(PostCard,{note:c,detail:true,onReply:()=>{},viewer:author,truncate:false}));assert.match(html,/↩︎ Reply/);assert.match(html,/@ Mention/);assert.match(html,/post-card--detail/);assert.match(html,/post-card__footer/);assert.doesNotMatch(html,/中間部分を省略しました/);
 });
 test('one detail modal traverses mixed NIP10/NIP22 ancestors, preserves history/cycles, validates each consumer of shared cached IDs',async()=>{
  const a=await note([['e',root.id,'','root',author]]),b=await note(tags(a),1111),c=await note(tags(b),1111);const known=new Map([root,a,b,c].map(n=>[n.id,n]));let calls=0;const repo=new EventRepository(id=>known.get(id),async()=>{calls++;throw Error('unexpected');});const detail=new DetailController(repo.get);

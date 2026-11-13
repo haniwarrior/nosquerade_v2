@@ -19,9 +19,9 @@ test('Mention references preserve mixed NIP27/NIP08 order, enrich safe hints and
  assert.deepEqual(mentionReferences(event(npub(1),[],6)),[]);assert.deepEqual(mentionReferences(event('通知のみ',[['p',key(1)]])),[]);
  assert.equal(mentionReferences(event(nprofile(1,'ws://127.0.0.1')))[0].relayHint,undefined);
 });
-test('independent canonical name/display_name/picture preserve strings, aliases work, body name priority unchanged',()=>{
+test('independent canonical name/display_name/picture preserve strings, aliases work, display-name-first labels',()=>{
  const long=' 長い名前🙂'.repeat(150),source=event(JSON.stringify({username:'body-first',name:long,displayName:'legacy',display_name:'表示名',picture:'https://example.org/picture?original=1'}),[],0),before=JSON.stringify(source);
- const info=profileInfo(source)!;assert.equal(info.label,'body-first');assert.equal(profileName(source),'body-first');assert.equal(info.name,long);assert.equal(info.displayName,'表示名');assert.equal(info.picture,'https://example.org/picture?original=1');assert.equal(JSON.stringify(source),before);
+ const info=profileInfo(source)!;assert.equal(info.label,'表示名');assert.equal(profileName(source),'表示名');assert.equal(info.name,long);assert.equal(info.displayName,'表示名');assert.equal(info.picture,'https://example.org/picture?original=1');assert.equal(JSON.stringify(source),before);
  assert.equal(profileInfo(event('{"username":"alias","displayName":"legacy"}'))?.name,'alias');assert.equal(profileInfo(event('{"username":"alias","displayName":"legacy"}'))?.displayName,'legacy');
  assert.equal(profileInfo(event('{"display_name":"only display"}'))?.name,undefined);
  for(const picture of ['javascript:alert(1)','data:image/png,x','https://user:pass@example.org/p','ftp://example.org/p','https://'])assert.equal(profileInfo(event(JSON.stringify({picture})))?.picture,undefined);

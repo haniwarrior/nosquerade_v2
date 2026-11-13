@@ -6,7 +6,7 @@ export function profileName(event:Note):string|undefined{
   try{
     const data=JSON.parse(event.content) as Record<string,unknown>;
     if(!data||typeof data!=='object'||Array.isArray(data))return;
-    for(const key of ['username','name','displayName','display_name']){
+    for(const key of ['display_name','displayName','name','username']){
       const v=data[key];if(typeof v==='string'&&v.trim()&&!/[\u0000-\u001f\u007f]/.test(v))return [...v.trim()].slice(0,128).join('');
     }
   }catch{/* A broken profile falls back to the short npub. */}
@@ -29,4 +29,9 @@ export function profileInfo(event:Note):ProfileInfo|undefined{
     const data=JSON.parse(event.content);if(!data||typeof data!=='object'||Array.isArray(data))return;
     return safeProfileInfo({about:data.about,label:profileName(event),name:text(data.name)??text(data.username),displayName:text(data.display_name)??text(data.displayName),picture:data.picture,lud16:data.lud16,lud06:data.lud06,nip05:data.nip05,emojis:[...emojiTags(event.tags)].slice(0,100)});
   }catch{return;}
+}
+
+/** Shared display-name priority; the separate @username UI keeps its own role. */
+export function profileLabel(info:ProfileInfo|undefined):string|undefined{
+ for(const value of [info?.displayName,info?.name,info?.label])if(typeof value==='string'&&value.trim()&&!/[\u0000-\u001f\u007f]/.test(value))return [...value.trim()].slice(0,128).join('');
 }

@@ -105,3 +105,7 @@ note/neventなどプロフィール以外の本文識別子の名前置換、本
 後続変更：WebページURLのみの外部リンク対応は [web-page-links.md](web-page-links.md) を参照。画像・動画・Nostrユーザー参照の表示専用仕様は維持する。
 
 画像・動画URLのクリック表示は [media-modal.md](media-modal.md) を参照。プロフィール参照・カスタム絵文字・URL解析は維持する。
+
+## Reference／Mention改良（2026-11-13）
+
+現在の名前優先順位はdisplay_name→displayName→name→username。本文のnpub／nprofileは既存ユーザー情報モーダルを開く。note／neventのReference表示とabout対応、取得上限・検証記録は [references.md](references.md) を参照。過去の表示専用・名前優先順位の記録はこの変更で更新された。

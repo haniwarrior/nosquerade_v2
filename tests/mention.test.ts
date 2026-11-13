@@ -48,7 +48,7 @@ test('one Mention trigger coexists with Reply and Quote, in timeline and detail 
   for(const detail of [false,true]){
     const html=renderToStaticMarkup(createElement(ProfileContext.Provider,{value:async()=>{requests++;throw Error('offline');}},createElement(PostCard,{note:event,detail,truncate:!detail,onReply:()=>{},onQuote:()=>{},getQuote:async()=>{requests++;return event;}})));
     assert.equal((html.match(/class="mention-badge"/g)??[]).length,1);
-    assert.match(html,/<button[^>]*class="mention-badge"[^>]*disabled=""[^>]*>💬 Mention<\/button>/);
+    assert.match(html,/<button[^>]*class="mention-badge"[^>]*disabled=""[^>]*>@ Mention<\/button>/);
     assert.match(html,/reply-badge/);assert.match(html,/quote-badge/);
     assert.doesNotMatch(html,/tabindex|onclick/);assert.equal(requests,0);
     if(detail)assert.ok(html.indexOf('mention-badge')<html.indexOf('post-card__content'),'fixed header precedes scroll body');

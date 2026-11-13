@@ -1,10 +1,11 @@
+import {profileLabel} from '../profile/data';
 import {useEffect,useState} from 'react';
 import type {ProfileInfo} from '../profile/data';
 import {shortNpub} from '../post/body';
 import {nip05Label,nip05Verifier,type Nip05State} from '../profile/nip05';
 export function profileIdentity(info:ProfileInfo|undefined,pubkey:string){
  const fallback=shortNpub(pubkey).replace(/^@/,'');
- return {displayName:info?.displayName??info?.name??fallback,username:'@'+(info?.name?.replace(/^@+/,'')||fallback)};
+ return {displayName:info?.displayName??info?.name??profileLabel(info)??fallback,username:'@'+(info?.name?.replace(/^@+/,'')||fallback)};
 }
 function ProfileEmoji({code,url}:{code:string;url:string}){
  const [failed,setFailed]=useState(false);

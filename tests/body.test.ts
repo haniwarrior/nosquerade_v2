@@ -12,7 +12,7 @@ const key='a'.repeat(64),bytes=Uint8Array.from(key.match(/../g)!.map(v=>parseInt
 const uri=(fields:number[])=>'nostr:'+bech32.encode('nprofile',bech32.toWords(Uint8Array.from(fields)),5000);
 const profile=uri([0,32,...bytes]);
 const note=(content:string,tags:string[][]=[]):Note=>({id:'b'.repeat(64),kind:1,pubkey:key,created_at:1,sig:'c'.repeat(128),content,tags});
-const visibleText=(tokens:ReturnType<typeof bodyTokens>)=>tokens.map(t=>t.type==='text'?t.text:t.type==='profile'?t.fallback:t.type==='emoji'?`:${t.shortcode}:`:t.text).join('');
+const visibleText=(tokens:ReturnType<typeof bodyTokens>)=>tokens.map(t=>t.type==='text'?t.text:t.type==='profile'?t.fallback:t.type==='emoji'?`:${t.shortcode}:`:t.type==='event'?t.raw:t.text).join('');
 test('NIP19 nprofile TLVs validate pubkey/checksum and bound safe optional hints; nprofile converts safely',()=>{
   assert.deepEqual(decodeProfile(profile),{pubkey:key});
   const hint=new TextEncoder().encode('wss://relay.example');assert.equal(decodeProfile(uri([0,32,...bytes,1,hint.length,...hint]))?.relayHint,'wss://relay.example');
@@ -22,11 +22,11 @@ test('NIP19 nprofile TLVs validate pubkey/checksum and bound safe optional hints
   const npub='nostr:'+bech32.encode('npub',bech32.toWords(bytes));assert.equal(bodyTokens(note(npub))[0].type,'profile');
   assert.match(shortNpub(key),/^@npub1[a-z0-9]{8}…[a-z0-9]{6}$/);
 });
-test('profile names use username/name then displayName/display_name, skip blanks/invalid fields, remain plain bounded strings',()=>{
+test('profile names use display_name/displayName then name/username, skip blanks/invalid fields, remain plain bounded strings',()=>{
   const name=(value:unknown)=>profileName(note(JSON.stringify(value)));
-  assert.equal(name({username:' alice ',name:'name',displayName:'display'}),'alice');
-  assert.equal(name({username:' ',name:'bob',displayName:'display'}),'bob');
-  assert.equal(name({username:5,name:'',displayName:'Alice Smith',display_name:'other'}),'Alice Smith');
+  assert.equal(name({username:' alice ',name:'name',displayName:'display'}),'display');
+  assert.equal(name({username:' ',name:'bob',displayName:'display'}),'display');
+  assert.equal(name({username:5,name:'',displayName:'Alice Smith',display_name:'other'}),'other');
   assert.equal(name({displayName:' ',display_name:'D'}),'D');
   assert.equal(name({name:'<img onerror=alert(1)>'}),'<img onerror=alert(1)>');
   assert.equal(name({name:'a\nb',display_name:'safe'}),'safe');assert.equal(name({name:'x'.repeat(1000)})?.length,128);
@@ -65,7 +65,7 @@ test('quote removal precedes tokenization; mixed HTML-like body is escaped, no l
   const content=quoteDisplayContent(event);assert.ok(!content.includes(eventUri));
   let lookups=0;const html=renderToStaticMarkup(createElement(ProfileContext.Provider,{value:async()=>{lookups++;return '<img>'; }},createElement(PostBody,{note:event,content})));
   assert.match(html,/&lt;script&gt;/);assert.match(html,/@npub/);assert.match(html,/🖼️ e.org\/\.\.\.png/);assert.match(html,/loading="lazy"/);assert.match(html,/alt=":cat:"/);
-  assert.doesNotMatch(html,/<a |<button|onclick|src=|<script/);assert.equal(lookups,0);assert.equal(event.content.includes(eventUri),true);
+  assert.doesNotMatch(html,/<a |onclick|src=|<script/);assert.equal(lookups,0);assert.equal(event.content.includes(eventUri),true);
 });
 test('token/emoji/profile budgets bound DOM without dropping remaining content; same event/text parses only once',()=>{
   const event=note((':cat: '+profile+' https://e.org/a ').repeat(300),[['emoji','cat','https://emoji.example/cat.png']]);
@@ -93,7 +93,7 @@ test('all three reported npubs become shared profile references without relay hi
     assert.equal(profiles.length,1);assert.deepEqual(profiles[0].reference,{pubkey});assert.equal(profiles[0].fallback,shortNpub(pubkey));
     assert.deepEqual(decodeProfile(uri([0,32,...data])),decodeProfile(raw));
     assert.equal(visibleText(tokens),`前  ${shortNpub(pubkey)}\n後`);assert.equal(JSON.stringify(original),before);
-    const html=renderToStaticMarkup(createElement(PostBody,{note:original}));assert.match(html,/@npub/);assert.doesNotMatch(html,/<a |<button|nostr:npub/);
+    const html=renderToStaticMarkup(createElement(PostBody,{note:original}));assert.match(html,/@npub/);assert.doesNotMatch(html,/<a |nostr:npub/);
   }
 });
 test('invalid npub checksum, mixed case or wrong byte length stays unchanged; unrelated identifiers stay text',()=>{

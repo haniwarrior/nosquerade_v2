@@ -31,6 +31,7 @@ function boundary(text:string,offset:number,ceil:boolean){
 export function lineCut(element:HTMLElement,tokens:readonly BodyToken[],y:number,tail=false):BodyCut{
   let head:BodyCut={index:0,offset:0};
   for(const span of element.querySelectorAll<HTMLElement>('[data-body-token]')){
+    if(span.closest('.post-body')!==element.closest('.post-body'))continue;
     const index=Number(span.dataset.bodyToken),token=tokens[index];if(!token)continue;
     const rect=span.getBoundingClientRect();
     if(!tail&&rect.bottom<=y+.25){head={index:index+1,offset:0};continue;}

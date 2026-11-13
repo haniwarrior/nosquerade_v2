@@ -1,8 +1,10 @@
+import {decodeQuoteLink} from './quote';
+import type {EventReference} from './reply';
 import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 import {npub} from '../account/nip07';
 export interface ProfileReference {pubkey:string;relayHint?:string}
-export type BodyToken={type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
+export type BodyToken={type:'event';reference:EventReference;raw:string}|{type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
 export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
 export function decodeProfile(uri:string):ProfileReference|undefined{
   try{
@@ -87,11 +89,13 @@ function trimUrlEnd(raw:string):string{
 // Weak ownership keeps entries tied to the already retained event, not a new global LRU.
 const decodedProfiles=new WeakMap<object,Map<string,ProfileReference|undefined>>();
 function eventProfile(event:object,raw:string){
+  raw=raw.replace(/^nostr:/i,'');
   const entries=decodedProfiles.get(event)??new Map<string,ProfileReference|undefined>();
   if(!entries.has(raw))entries.set(raw,decodeProfile(raw));decodedProfiles.set(event,entries);
   return entries.get(raw);
 }
-const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|:[A-Za-z0-9_-]{1,100}:/gi;
+// Consume complete ASCII candidates: never salvage a valid npub prefix from a word or URL.
+const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|(?<![\w/:?&=.#%+@-])npub1[a-z0-9]+(?![\w/:?&=#%+@-]|\.[a-z0-9])|:[A-Za-z0-9_-]{1,100}:/gi;
 /** Full original draft URLs; metadata must not match a mere substring of another link. */
 export function bodyUrlOccurrences(content:string):string[]{
  const urls:string[]=[];for(const match of content.matchAll(bodyPattern))if(/^[a-z][a-z0-9+.-]*:\/\//i.test(match[0])){
@@ -104,7 +108,7 @@ const occurrences=new WeakMap<object,readonly {index:number;reference:ProfileRef
 export function profileOccurrences(event:{content:string}){
   const known=occurrences.get(event);if(known)return known;
   const values:{index:number;reference:ProfileReference}[]=[];
-  for(const match of event.content.matchAll(bodyPattern))if(/^nostr:/i.test(match[0])){
+  for(const match of event.content.matchAll(bodyPattern))if(/^(?:nostr:|npub1)/i.test(match[0])){
     const reference=eventProfile(event,match[0]);if(reference)values.push({index:match.index,reference});
   }
   occurrences.set(event,values);return values;
@@ -124,9 +128,10 @@ export function bodyTokens(event:{content:string;tags:unknown},text=event.conten
   for(const match of text.matchAll(bodyPattern)){
     if(tokens.length>=MAX_BODY_TOKENS-3)break;
     add(text.slice(end,match.index));const raw=match[0];end=match.index+raw.length;
-    if(/^nostr:/i.test(raw)){
+    if(/^(?:nostr:|npub1)/i.test(raw)){
       const reference=profileCount<MAX_BODY_PROFILES?eventProfile(event,raw):undefined;
-      if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
+      const eventReference=!reference&&/^nostr:/i.test(raw)?decodeQuoteLink(raw,true):undefined;
+      if(eventReference)tokens.push({type:'event',reference:eventReference,raw});else if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
     }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
       const clean=trimUrlEnd(raw),url=shortenedUrl(clean);
       if(url){const media=mediaUrls.get(url.url);if(url.category==='web'&&media){url.category=media;url.text=url.text.replace(/^🔗/,media==='image'?'🖼️':'🎥');}tokens.push({type:'url',...url});add(raw.slice(clean.length));}else add(raw);

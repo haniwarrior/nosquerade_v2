@@ -12,3 +12,7 @@
 .post-card--detail > .post-top { flex: 0 0 auto; }
 .post-card--detail > .post-card__content { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .post-card--detail > .post-card__footer { flex: 0 0 auto; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+
+.post-modal__content--references { display: block; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 8px; }
+.post-modal__content--references .post-card { margin-bottom: 12px; }
+.post-modal__content--references .user-page__more button { font: inherit; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-button, var(--color-card)); color: var(--color-text); padding: 6px 12px; }

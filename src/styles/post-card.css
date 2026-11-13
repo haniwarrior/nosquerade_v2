@@ -48,3 +48,7 @@
 .post-client { min-width: 0; text-align: right; color: var(--color-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .post-client a { color: inherit; font: inherit; text-decoration: none; }
 .post-client a:focus-visible { outline: 2px solid #94a3b8; outline-offset: 2px; }
+
+.reference-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--color-reference, #0369a1); background: var(--color-reference-bg, #e0f2fe); box-shadow: 2px 2px 4px -1px #0003; -webkit-text-fill-color: currentColor; }
+.reference-badge:not(:disabled):hover { background: var(--color-reference-hover, #bae6fd); }
+.reference-badge:disabled { cursor: default; opacity: .65; }

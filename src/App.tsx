@@ -1,3 +1,5 @@
+import {referenceLookup} from './reference/lookup';
+import {ReferenceContext} from './reference/context';
 import {ZapReceiptContext} from './zap/context';
 import type {ZapReceiptStore} from './zap/receiptStore';
 import './styles/zap.css';
@@ -116,7 +118,8 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   },[panel,store,viewingUser]);
   const header=useRef<HTMLElement>(null);
   useLayoutEffect(()=>{const el=header.current;if(!el)return;const update=()=>document.documentElement.style.setProperty('--header-height',`${el.getBoundingClientRect().height+8}px`);update();const observer=new ResizeObserver(update);observer.observe(el);return ()=>observer.disconnect();},[]);
-  const detail=useMemo(()=>new DetailController(getEvent),[getEvent]);
+  const refsLookup=useMemo(()=>referenceLookup(getQuote??getEvent),[getQuote,getEvent]);
+  const detail=useMemo(()=>new DetailController(getEvent,refsLookup),[getEvent,refsLookup]);
   useEffect(()=>{const pop=()=>{zapController?.close();setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail,zapController]);
   useEffect(()=>{if(route.edit&&accountState?.pubkey!==route.key)route.home();},[route.edit,route.key,accountState?.pubkey]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
@@ -132,7 +135,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   const {notes, visibleNotes, visiblePendingCount, pendingCount, pendingOverflow, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
   const homeNotes=visibleNotes??notes,homePending=visiblePendingCount??pendingCount;
   const active=(!feed||!!accountState?.pubkey)&&(timelineOwner===undefined||timelineOwner===accountState?.pubkey);
-  useReactionVisibility(composer,useMemo(()=>({notes,detail:detailState.note?.id,open:detailState.open,panel,owner:accountState?.pubkey}),[notes,detailState.note?.id,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
+  useReactionVisibility(composer,useMemo(()=>({notes,detail:detailState.note?.id,referenceItems:detailState.list?.items,open:detailState.open,panel,owner:accountState?.pubkey}),[notes,detailState.note?.id,detailState.list?.items,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
   useLayoutEffect(()=>{
     timelineScroll.current=0;
     if(!panel&&!viewingUser&&!detail.getSnapshot().open&&!media&&!users){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
@@ -153,7 +156,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <ZapReceiptContext.Provider value={zapReceipts}><ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom))zapOpener.current=opener;}}:undefined}><UserPageContext.Provider value={key=>{zapController?.close();if(!viewingUser&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);}}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <ReferenceContext.Provider value={{lookup:refsLookup,open:(references,origin,opener)=>{if(!detail.getSnapshot().open)detailOpener.current=opener;store.pause(true);detail.openReferences(references,origin);}}}><ZapReceiptContext.Provider value={zapReceipts}><ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom))zapOpener.current=opener;}}:undefined}><UserPageContext.Provider value={key=>{zapController?.close();if(!viewingUser&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);}}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();setPanel(undefined);route.home();}}>nosquerade</a>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
@@ -179,5 +182,5 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></ZapActionContext.Provider></ZapReceiptContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></ZapActionContext.Provider></ZapReceiptContext.Provider></ReferenceContext.Provider>;
 }

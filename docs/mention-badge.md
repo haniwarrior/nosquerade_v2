@@ -36,3 +36,7 @@
 変更：`src/post/mention.ts`、`src/post/body.ts`、`src/post/presentation.ts`、`src/components/PostCard.tsx`、`src/styles/post-card.css`、`tests/mention.test.ts`、`tests/layout.tsx`、`tests/bodies.tsx`、`README.md`、本記録。旧版・Wayne's Noteは変更せず、commit・pushも行っていない。
 
 後続の簡易ユーザー情報対応で、Mentionバッジのみメンション対象を開くbuttonへ変更した。外観と判定条件は維持する。詳細は [user-info.md](user-info.md)。
+
+## Reference対応時の更新（2026-11-13）
+
+現在のバッジ文字列は`@ Mention`。既存の色・対象抽出・ユーザー情報モーダルを維持し、本文内Mentionも操作可能とした。表示名の統一とReferenceとの併存については [references.md](references.md) を参照。

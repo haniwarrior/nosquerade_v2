@@ -1,3 +1,4 @@
+import {firstReferenceLine} from '../post/reference';
 import {PostBody} from './PostBody';
 import {useEffect,useRef,useState} from 'react';
 import type {Lookup} from '../nostr/repository';
@@ -5,28 +6,28 @@ import type {EventReference} from '../post/reply';
 import type {Note} from '../timeline/store';
 import {quoteDisplayContent} from '../post/quote';
 import {localTime} from '../post/time';
-export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved}:{reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void}){
+export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden}:{reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
   const element=useRef<HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note}>({id:reference.id,status:'idle'});
   useEffect(()=>{
-    if(!enabled||!lookup||finished.current===reference.id||!element.current||typeof IntersectionObserver==='undefined')return;
+    if(!enabled||!lookup||finished.current===reference.id&&!compact||!element.current||typeof IntersectionObserver==='undefined')return;
     let alive=true,request:AbortController|undefined;
     const observer=new IntersectionObserver(entries=>{
-      if(!alive||finished.current===reference.id)return;
-      if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:reference.id,status:'idle'});return;}
-      if(request)return;const controller=new AbortController();request=controller;setState({id:reference.id,status:'loading'});
+      if(!alive||!compact&&finished.current===reference.id)return;
+      if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:reference.id,status:'idle'});if(compact){finished.current='';onHidden?.(reference.id);}return;}
+      if(request||known||finished.current===reference.id)return;const controller=new AbortController();request=controller;setState({id:reference.id,status:'loading'});
       lookup(reference,controller.signal).then(note=>{
-        if(!alive||controller.signal.aborted)return;finished.current=reference.id;setState({id:reference.id,status:'ready',note});observer.disconnect();
+        if(!alive||controller.signal.aborted)return;finished.current=reference.id;setState({id:reference.id,status:'ready',note});if(!compact)observer.disconnect();
       },()=>{
-        if(!alive||controller.signal.aborted)return;finished.current=reference.id;setState({id:reference.id,status:'error'});observer.disconnect();
+        if(!alive||controller.signal.aborted)return;finished.current=reference.id;setState({id:reference.id,status:'error'});if(!compact)observer.disconnect();
       });
     },{rootMargin:'0px',threshold:0});
     observer.observe(element.current);
     return ()=>{alive=false;observer.disconnect();request?.abort();};
-  },[reference.id,reference.relayHint,reference.embeddedEvent,lookup,enabled]);
-  const note=state.id===reference.id?state.note:undefined;
+  },[reference.id,reference.relayHint,reference.embeddedEvent,lookup,enabled,compact,known,onHidden]);
+  const note=known??(state.id===reference.id?state.note:undefined);
   useEffect(()=>{if(note)onResolved?.(note);},[note,onResolved]);
-  return <div ref={element} className="quote-card">
-    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><PostBody key={note.id} note={note} truncate={truncate} content={quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+  return <div ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>
+    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><PostBody key={note.id} note={note} references={false} singleLine={compact} truncate={compact?false:truncate} content={compact?firstReferenceLine(quoteDisplayContent(note)):quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
   </div>;
 }

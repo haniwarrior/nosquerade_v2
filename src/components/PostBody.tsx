@@ -1,3 +1,9 @@
+import {ReferenceContext} from '../reference/context';
+import {referenceTokens} from '../post/reference';
+import {QuotePreview} from './QuotePreview';
+import {UserInfoContext} from '../user/context';
+import {profileLabel} from '../profile/data';
+import {ProfileText} from './ProfileIdentity';
 import {useSyncExternalStore} from 'react';
 import {createContext,Fragment,memo,useMemo,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
 import {KotatsuContext,kotatsuLines,kotatsuVariant} from '../post/kotatsu';
@@ -11,13 +17,13 @@ import {observeBodyWidth,observeViewport,viewportHeight} from './bodyObservers';
 export const ProfileContext=createContext<ProfileLookup|undefined>(undefined);
 interface ImageState {phase:'started'|'loaded'|'failed';width?:number}
 function ProfileMention({token,enabled,known,request}:{token:Extract<BodyToken,{type:'profile'}>;enabled:boolean;known?:{name?:string};request:(reference:ProfileReference)=>void}){
-  const profile=useContext(ProfileContext);
+  const profile=useContext(ProfileContext),openUsers=useContext(UserInfoContext);
   const subscribe=useCallback((fn:()=>void)=>profile?.subscribe?.(token.reference.pubkey,fn)??(()=>{}),[profile,token.reference.pubkey]);
   const peek=useCallback(()=>profile?.peekInfo?.(token.reference.pubkey),[profile,token.reference.pubkey]);
-  const info=useSyncExternalStore(subscribe,peek,peek),name=info?info.label:known?.name;
-  const {ref,visible}=useVisible(enabled&&!known);
+  const info=useSyncExternalStore(subscribe,peek,peek),name=profileLabel(info)??known?.name;
+  const {ref,visible}=useVisible(enabled);
   useEffect(()=>{if(visible&&!known)request(token.reference);},[visible,known,token.reference,request]);
-  return <span ref={ref} className="post-profile">{name?'@'+name:token.fallback}</span>;
+  return <span ref={ref} className="post-profile"><button type="button" className="about-profile" aria-haspopup="dialog" disabled={!openUsers} onClick={e=>openUsers?.([token.reference],e.currentTarget,e.detail===0,'mention')}>{name?<>@<ProfileText text={name} emojis={info?.emojis} enabled={visible}/></>:token.fallback}</button></span>;
 }
 function CustomEmoji({token,enabled,measuring,state,changed}:{token:Extract<BodyToken,{type:'emoji'}>;enabled:boolean;measuring:boolean;state?:ImageState;changed:(url:string,value:ImageState)=>void}){
   const {ref,visible}=useVisible(enabled&&!state);
@@ -27,13 +33,16 @@ function CustomEmoji({token,enabled,measuring,state,changed}:{token:Extract<Body
 }
 interface FoldLayout {head:BodyCut;tail:BodyCut;max:number;headHeight:number;tailHeight:number}
 /** One live token tree; measurement replaces it briefly, never keeps a hidden full copy. */
-export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean}){
-  const openMedia=useContext(MediaContext);
+export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true,references=true,singleLine=false}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean;references?:boolean;singleLine?:boolean}){
+  const openMedia=useContext(MediaContext),referenceUI=useContext(ReferenceContext);
   const lookup=useContext(ProfileContext),pending=useRef(new Map<string,AbortController>());
   const kotatsu=useContext(KotatsuContext)&&(note.kind===1||note.kind===1111);
-  const sourceTokens=bodyTokens(note,content);
+  const sourceTokens=references?referenceTokens(note,content):bodyTokens(note,content);
   const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
   const tokens=lines?.tokens??sourceTokens,root=useRef<HTMLDivElement>(null),measure=useRef<HTMLDivElement>(null);
+  const [referenceNotes,setReferenceNotes]=useState<Record<string,Note>>({});
+  const resolvedReference=useCallback((event:Note)=>setReferenceNotes(old=>old[event.id]?old:{...old,[event.id]:event}),[]);
+  const hiddenReference=useCallback((id:string)=>setReferenceNotes(old=>{if(!old[id])return old;const next={...old};delete next[id];return next;}),[]);
   const [names,setNames]=useState<Record<string,{name?:string}>>({}),[images,setImages]=useState<Record<string,ImageState>>({});
   const [layout,setLayout]=useState<FoldLayout>(),[expanded,setExpanded]=useState(false),[measuring,setMeasuring]=useState(()=>truncate&&typeof window!=='undefined'),[revision,setRevision]=useState(0);
   const lastHeight=useRef(0);
@@ -49,13 +58,13 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
   },[lookup,enabled,resolved]);
   useEffect(()=>()=>{for(const controller of pending.current.values())controller.abort();pending.current.clear();},[lookup,enabled]);
   const changed=useCallback((url:string,value:ImageState)=>setImages(old=>old[url]?.phase===value.phase&&old[url]?.width===value.width?old:{...old,[url]:value}),[]);
-  useLayoutEffect(()=>{if(truncate&&!expanded)setMeasuring(true);},[truncate,expanded,tokens,names,images,revision]);
+  useLayoutEffect(()=>{if(truncate&&!expanded)setMeasuring(true);},[truncate,expanded,tokens,names,images,referenceNotes,revision]);
   useLayoutEffect(()=>{
     if(!truncate||expanded||!measuring||!measure.current||!root.current||root.current.getBoundingClientRect().width<1)return;
     const element=measure.current,rect=element.getBoundingClientRect(),budget=foldBudget(rect.height,viewportHeight());
     setLayout(budget?{head:lineCut(element,tokens,rect.top+budget.head),tail:lineCut(element,tokens,rect.bottom-budget.tail,true),max:budget.max,headHeight:budget.head,tailHeight:budget.tail}:undefined);
     setMeasuring(false);
-  },[truncate,expanded,measuring,tokens,names,images,revision]);
+  },[truncate,expanded,measuring,tokens,names,images,referenceNotes,revision]);
   useEffect(()=>{
     if(!truncate||!root.current)return;const changed=()=>setRevision(v=>v+1),endWidth=observeBodyWidth(root.current,changed),endViewport=observeViewport(changed);
     return ()=>{endWidth();endViewport();};
@@ -65,10 +74,10 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
     lastHeight.current=root.current?.getBoundingClientRect().height??0;
   });
   const measuringNow=truncate&&!expanded&&measuring,folded=!!layout&&!expanded&&truncate;
-  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=><Fragment key={index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />}<span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span></Fragment>);
+  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=><Fragment key={index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />}{token.type==='event'?<div data-body-token={index}>{references&&referenceUI?<QuotePreview reference={token.reference} lookup={referenceUI.lookup} enabled={enabled&&!measuringNow} compact label="参照先" known={referenceNotes[token.reference.id]} onResolved={resolvedReference} onHidden={hiddenReference}/>:token.raw}</div>:<span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>);
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
   const style=measuringNow?{height:lastHeight.current,position:'relative'} as CSSProperties:undefined;
-  return <div ref={root} className="post-body" data-body-mode={measuringNow?'measuring':folded?'collapsed':expanded&&truncate?'expanded':'full'} style={style}>
+  return <div ref={root} className={singleLine?"post-body post-body--single-line":"post-body"} data-body-mode={measuringNow?'measuring':folded?'collapsed':expanded&&truncate?'expanded':'full'} style={style}>
     {measuringNow?<div ref={measure} className="post-body__measure">{render(bodyPieces(tokens))}</div>:folded?<div className="post-body__fold" style={{'--fold-max':`${layout.max}px`,'--fold-head':`${layout.headHeight}px`,'--fold-tail':`${layout.tailHeight}px`} as CSSProperties}>
       <div className="post-body__head">{render(bodyPieces(tokens,start,layout.head))}</div>
       <button type="button" className="post-body__toggle" aria-expanded={false} aria-label="中間部分を省略しました。全文を表示" onClick={()=>{setMeasuring(false);setExpanded(true);}}><span>中間部分を省略しました。</span><strong>全文を表示</strong></button>
