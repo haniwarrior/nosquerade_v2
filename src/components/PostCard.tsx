@@ -36,7 +36,7 @@ export const PostCard = memo(function PostCard({ note, profileLookup,prefetchAut
   const state=displayState ?? presentation.state;
   const body=<>
     {note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:note.content} enabled={quoteEnabled}/>}
-    {note.kind===6&&(repost?<QuotePreview reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
+    {note.kind===6&&(repost?<QuotePreview displayReference={false} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }
   </>;

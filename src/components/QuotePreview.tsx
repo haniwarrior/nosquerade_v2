@@ -1,22 +1,24 @@
+import {referenceLookup} from '../reference/lookup';
 import {firstReferenceLine} from '../post/reference';
 import {PostBody} from './PostBody';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useMemo} from 'react';
 import type {Lookup} from '../nostr/repository';
 import type {EventReference} from '../post/reply';
 import type {Note} from '../timeline/store';
 import {quoteDisplayContent} from '../post/quote';
 import {localTime} from '../post/time';
-export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden}:{reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
+export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden,displayReference=true}:{displayReference?:boolean;reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
+  const fetch=useMemo(()=>lookup&&(displayReference?referenceLookup(lookup):lookup),[lookup,displayReference]);
   const element=useRef<HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note}>({id:reference.id,status:'idle'});
   useEffect(()=>{
-    if(!enabled||!lookup||finished.current===reference.id&&!compact||!element.current||typeof IntersectionObserver==='undefined')return;
+    if(!enabled||!fetch||finished.current===reference.id&&!compact||!element.current||typeof IntersectionObserver==='undefined')return;
     let alive=true,request:AbortController|undefined;
     const observer=new IntersectionObserver(entries=>{
       if(!alive||!compact&&finished.current===reference.id)return;
       if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:reference.id,status:'idle'});if(compact){finished.current='';onHidden?.(reference.id);}return;}
       if(request||known||finished.current===reference.id)return;const controller=new AbortController();request=controller;setState({id:reference.id,status:'loading'});
-      lookup(reference,controller.signal).then(note=>{
+      fetch(reference,controller.signal).then(note=>{
         if(!alive||controller.signal.aborted)return;finished.current=reference.id;setState({id:reference.id,status:'ready',note});if(!compact)observer.disconnect();
       },()=>{
         if(!alive||controller.signal.aborted)return;finished.current=reference.id;setState({id:reference.id,status:'error'});if(!compact)observer.disconnect();
@@ -24,7 +26,7 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
     },{rootMargin:'0px',threshold:0});
     observer.observe(element.current);
     return ()=>{alive=false;observer.disconnect();request?.abort();};
-  },[reference.id,reference.relayHint,reference.embeddedEvent,lookup,enabled,compact,known,onHidden]);
+  },[reference.id,reference.relayHint,reference.embeddedEvent,fetch,enabled,compact,known,onHidden]);
   const note=known??(state.id===reference.id?state.note:undefined);
   useEffect(()=>{if(note)onResolved?.(note);},[note,onResolved]);
   return <div ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>

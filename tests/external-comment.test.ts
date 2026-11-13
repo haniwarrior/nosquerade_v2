@@ -1,0 +1,47 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {bech32} from '@scure/base';import {seckeySigner} from '@rx-nostr/crypto';import {createElement} from 'react';import {renderToStaticMarkup} from 'react-dom/server';
+import {displayableComment,supportedComment,supportedPost,referenceMatches} from '../src/post/comment';import {EventRepository} from '../src/nostr/repository';import {referenceLookup} from '../src/reference/lookup';import {DetailController} from '../src/detail/controller';import {quotePresentation,quoteDisplayContent} from '../src/post/quote';import {referencePresentation} from '../src/post/reference';import {verifiedEvent} from '../src/nostr/validation';import {PostCard} from '../src/components/PostCard';import {ComposeContext} from '../src/compose/context';import {resolveComposeTarget} from '../src/compose/resolve';import {zapTarget} from '../src/zap/data';import {mergeUserPosts} from '../src/user/pageCache';import type {Note} from '../src/timeline/store';
+const fixture=JSON.parse(readFileSync(new URL('./fixtures/quote-external-comments.json',import.meta.url),'utf8')) as Note[],outer=fixture.find(e=>e.kind===1)!,external=fixture.find(e=>e.kind===1111)!,signer=seckeySigner('b'.repeat(64)),signal=()=>new AbortController().signal;
+const uri=(id:string,kind:number,author?:string)=>{const bytes=Uint8Array.from(id.match(/../g)!.map(v=>parseInt(v,16))),k=new Uint8Array(4);new DataView(k.buffer).setUint32(0,kind);return 'nostr:'+bech32.encode('nevent',bech32.toWords(Uint8Array.from([0,32,...bytes,...(author?[2,32,...Uint8Array.from(author.match(/../g)!.map(v=>parseInt(v,16)))]:[]),3,4,...k])),5000);};
+const wait=async(fn:()=>unknown)=>{for(let i=0;i<500;i++){if(fn())return;await new Promise(r=>setTimeout(r,2));}throw Error('timeout');};
+test('real signed hashtag Comment and Quote validate; matching explicit1111 link is removed without mutation or Reference duplicate',async()=>{
+ assert.equal(await verifiedEvent(outer),true);assert.equal(await verifiedEvent(external),true);const before=JSON.stringify(fixture),q=quotePresentation(outer);assert.deepEqual(q.target,{id:external.id,relayHint:'wss://yabu.me',expectedAuthor:external.pubkey,expectedKind:1111});assert.equal(q.content,'面白いじゃん');assert.equal(referencePresentation(outer).references.length,0);assert.equal(quoteDisplayContent(outer),'面白いじゃん');assert.equal(displayableComment(external),true);assert.equal(supportedComment(external),false);assert.equal(supportedPost(external),false);assert.equal(referenceMatches({...q.target!,purpose:'display'},external),true);assert.equal(referenceMatches({...q.target!},external),false);assert.equal(JSON.stringify(fixture),before);
+ const html=renderToStaticMarkup(createElement(PostCard,{note:outer,onQuote:()=>{}}));assert.match(html,/quote-badge/);assert.doesNotMatch(html,/nostr:nevent|reference-badge/);
+});
+test('display validates URL, hashtag and parent-comment scopes without broadening existing thread policy',()=>{
+ const url={...external,tags:[['I','https://example.org/'],['K','web'],['i','https://example.org/'],['k','web']]};assert.equal(displayableComment(url),true);
+ const parent={...external,tags:[['I','#topic'],['K','#'],['e','a'.repeat(64),'',external.pubkey],['k','1111'],['p',external.pubkey]]};assert.equal(displayableComment(parent),true);
+ for(const tags of [[['I','#'],['K','#'],['i','#'],['k','#']],[['I','#topic'],['K','#'],['i','#other'],['k','#']],[['I','javascript:alert(1)'],['K','web'],['i','javascript:alert(1)'],['k','web']],[['I','https://example.org/#fragment'],['K','web'],['i','https://example.org/#fragment'],['k','web']],[...url.tags,['I','https://other.org/']],url.tags.filter(t=>t[0]!=='K'),[...url.tags,['k','web']],[['I','#topic'],['K','#'],['e','a'.repeat(64)],['k','1111']]])assert.equal(displayableComment({...external,tags}),false,JSON.stringify(tags));
+ const contradictory={...external,tags:[['E','a'.repeat(64),'',external.pubkey],['K','1'],['P',external.pubkey],['e','a'.repeat(64),'',external.pubkey],['k','1111'],['p',external.pubkey]]};assert.equal(displayableComment(contradictory),false);
+ assert.equal(supportedComment(url),false);assert.equal(mergeUserPosts(external.pubkey,[external,url]).length,0);
+});
+test('q/nevent author and kind constraints reject conflicts without hiding or reclassifying their links',()=>{
+ const make=(content:string,tags:string[][])=>({...outer,content,tags});
+ for(const [kind,author]of [[6,external.pubkey],[1111,'a'.repeat(64)]] as const){const link=uri(external.id,kind,author),e=make(link,[['q',external.id,'',external.pubkey]]);assert.equal(quotePresentation(e).target,undefined);assert.equal(quotePresentation(e).content,link);assert.equal(referencePresentation(e).references.length,0);}
+ const conflicting=make(uri(external.id,1)+' '+uri(external.id,1111),[['q',external.id]]);assert.equal(quotePresentation(conflicting).target,undefined);assert.equal(quoteDisplayContent(conflicting),conflicting.content);
+ const multi=make(uri(external.id,1111,'a'.repeat(64)),[['q',external.id,'',external.pubkey],['q','b'.repeat(64)]]);assert.equal(quotePresentation(multi).target,undefined);assert.equal(quotePresentation(multi).content,multi.content);
+ const duplicate=make(uri(external.id,1111,external.pubkey)+' '+uri(external.id,1111,'a'.repeat(64)),[]);assert.equal(referencePresentation(duplicate).references.length,0);
+});
+test('display repository shares verified cache but strict callers cannot adopt external Comments; ID/signature/author/kind remain checked',async()=>{
+ let calls=0;const repo=new EventRepository(()=>undefined,async()=>{calls++;return external;}),lookup=referenceLookup(repo.getPreview);
+ try{const ref=quotePresentation(outer).target!;assert.equal((await lookup(ref,signal())).id,external.id);assert.equal((await lookup(ref,signal())).id,external.id);assert.equal(calls,1);assert.equal(repo.peek(external.id),undefined);assert.equal(repo.peek(external.id,true)?.id,external.id);await assert.rejects(repo.get({...ref},signal()),/invalid/);await assert.rejects(lookup({...ref,expectedAuthor:'a'.repeat(64)},signal()),/invalid/);await assert.rejects(lookup({...ref,expectedKind:1},signal()),/invalid/);}finally{repo.dispose();}
+ for(const bad of [{...external,sig:'0'.repeat(128)},{...external,id:'0'.repeat(64)},{...external,created_at:Math.floor(Date.now()/1000)+10000},{...external,tags:[['expiration','1'],...external.tags]}]){const r=new EventRepository(()=>undefined,async()=>bad);try{await assert.rejects(referenceLookup(r.getPreview)({id:external.id,expectedKind:1111},signal()),/invalid/);}finally{r.dispose();}}
+});
+test('Quote detail and Reference lists use display policy; reply lookup/compose/operations remain restricted',async()=>{
+ const repo=new EventRepository(()=>undefined,async ref=>{if(ref.expectedKind!==1111)throw Error('not-found');return external;}),controller=new DetailController(repo.get,referenceLookup(repo.getPreview));
+ try{controller.open(quotePresentation(outer).target!,outer.id,'quote');await wait(()=>controller.getSnapshot().status==='ready');assert.equal(controller.getSnapshot().note?.id,external.id);controller.close();controller.openReferences([{id:external.id,expectedKind:1111}],outer.id);await wait(()=>controller.getSnapshot().list?.items[0].status==='ready');assert.equal(controller.getSnapshot().list?.items[0].note?.id,external.id);await assert.rejects(resolveComposeTarget(external,repo.get,signal(),true));assert.equal(zapTarget(external),undefined);
+ const html=renderToStaticMarkup(createElement(ComposeContext.Provider,{value:()=>{}},createElement(PostCard,{note:external,truncate:false})));assert.match(html,/disabled="" aria-label="返信する"/);assert.match(html,/disabled="" aria-label="引用する"/);assert.doesNotMatch(html,/reply-badge/);
+ }finally{controller.close();repo.dispose();}
+});
+test('supported kind1-rooted Comment keeps strict thread validation and display eligibility',async()=>{
+ const key=await signer.getPublicKey(),id='a'.repeat(64),e=await signer.signEvent({kind:1111,created_at:1,content:'reply',tags:[['E',id,'',key],['K','1'],['P',key],['e',id,'',key],['k','1'],['p',key]]});assert.equal(supportedComment(e),true);assert.equal(displayableComment(e),true);assert.equal(referenceMatches({id:e.id,expectedKind:1111},e),true);
+});
+
+test('simultaneous unspecified-kind Reference and explicit1111 Quote cannot poison each other through a kind1 job',async()=>{
+ const calls:(number|undefined)[]=[],repo=new EventRepository(()=>undefined,async ref=>{calls.push(ref.expectedKind);await new Promise(r=>setTimeout(r,2));if(ref.expectedKind!==1111)throw Error('not-found');return external;}),lookup=referenceLookup(repo.getPreview);
+ try{const [reference,quote]=await Promise.all([lookup({id:external.id},signal()),lookup(quotePresentation(outer).target!,signal())]);assert.equal(reference.id,external.id);assert.equal(quote.id,external.id);assert.deepEqual(calls,[undefined,1111]);assert.equal((await lookup(quotePresentation(outer).target!,signal())).id,external.id);assert.equal(calls.length,2);}finally{repo.dispose();}
+});
+
+
+test('Quote detail rejects unsupported kinds even if a custom lookup returns one',async()=>{
+ const controller=new DetailController(async()=>({...external,kind:6}));try{controller.open({id:external.id},outer.id,'quote');await wait(()=>controller.getSnapshot().status==='error');assert.equal(controller.getSnapshot().note,undefined);}finally{controller.close();}
+});

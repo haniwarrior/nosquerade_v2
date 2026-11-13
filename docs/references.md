@@ -37,3 +37,26 @@ nostr:なしの有効なnpubも共通プロフィールトークンへ変換す�
 イベント内のデコードキャッシュはnostr:の有無を正規化して共有し、既存ProfileRepositoryの公開鍵単位の要求共有・キャッシュを維持する。表示名・短縮npub・安全なモーダル操作・原文不変も従来どおり。tests/bare-npub.test.tsに境界、不正データ、混在時の重複排除、共通描画、取得共有の回帰テストを追加。
 
 裸npub追加後の確認：npm test 527/527成功、npm run build成功（既存警告のみ）、git diff --check成功。今回の追加は解析・共通描画の自動テストで検証し、iPhone実機でのタップ操作は未確認。
+
+## 外部スコープCommentの引用・参照（2026-11-14）
+
+QuoteもReferenceと同じ有限取得ラッパーを使用する。明示kindは尊重し、未指定の場合だけkind:1→1111の最大2経路。通常QuoteプレビューとQuoteバッジの詳細取得に適用し、kind:6の元投稿取得やReplyの詳細取得には適用しない。共有preview待ち行列・LRU・8秒タイムアウト・ヒント予算を維持する。
+
+Quoteのqタグの著者、同一IDのneventの著者・kindを統合して取得後に照合する。明示kind:1111も復号・本文除去に対応。著者・kindが矛盾するq/neventや非対応kindは採用せず、リンクを本文に残す。矛盾したq参照を新たなReferenceへ付け替えない。Referenceの重複リンクも著者・kindの矛盾を検出し、同一IDの後続リンクにある制約を落とさない。
+
+`tests/fixtures/quote-external-comments.json`はyabu.meから読み取り専用で取得しID・署名を確認した公開イベント2件（引用19af323a…、引用元c0ca3275…）。引用元はK/k=`#`、I/i=`#ちょビットコイン`のハッシュタグCommentであり、URLはrタグにある。実イベントを変えずにQuote抽出・本文除去・検証・取得・描画テストに使用する。Reference表示UIでは外側のテスト投稿だけを複製し、対象イベントの署名データはそのまま利用する。
+
+`external-comment.test.ts`でスコープ・不正データ・署名・ID・著者・kind・キャッシュ隔離・操作制限・既存返信範囲を検証。`external-comment-network.test.ts`はローカルWSで実際のREQ、未指定時の[1]→[1111]、署名不正の拒否、共有接続とLRU、CLOSEとキャンセル、TL非挿入を検証する。既存のReference追加5件／順序／失敗位置テストも実行する。
+
+Safariの`tests/external-comments.html`（1025px）と`external-comments-mobile.html`（320px・こたつ配色）でPASS。実イベントのQuote埋め込み・詳細、nevent除去、Referenceの1行省略・全文一覧、Reply／Quoteの無効化、横はみ出しなしを確認。ブラウザーの取得は模擬Repositoryであり、公開リレーへの自動投稿・送金は行わない。iPhone実機・PWAは未確認。
+
+同一IDへの未指定kind検索と明示1111検索が同時に走る場合、kind:1の未発見結果を1111の取得へ流用しないよう、共有中の要求キーをID＋要求kind（1111は表示／通常用途も区別）にした。同じkind・同じ用途は共有し、LRUは引き続きID共通。previewの1並列／待機32とforegroundの既存枠は維持する。この競合についても回帰テストを追加した。
+
+最終確認（外部Comment対応）：npm test **536/536成功**、npm run build成功（既存のチャンクサイズ／動的import警告のみ）、git diff --check成功。現在のmainを維持し、commit・push・mergeは行っていない。
+
+変更ファイル：
+- 表示用スコープ検証・参照情報：src/post/commentDisplay.ts（新規）、comment.ts、reply.ts、quote.ts、reference.ts。
+- 取得・共有・履歴：src/reference/lookup.ts、src/nostr/repository.ts、previewQueue.ts、src/detail/controller.ts。
+- 共通UI：src/components/QuotePreview.tsx、PostCard.tsx、PostFooter.tsx。
+- テスト：tests/quote.test.ts、external-comment.test.ts、external-comment-network.test.ts、external-comments.tsx、external-comments.html、external-comments-mobile.html、fixtures/quote-external-comments.json。
+- ドキュメント：README.md、docs/nip22-replies.md、docs/references.md。

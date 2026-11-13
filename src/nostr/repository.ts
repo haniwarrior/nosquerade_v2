@@ -1,3 +1,4 @@
+import {displayableComment} from '../post/comment';
 import {isExpired} from 'rx-nostr';
 import {supportedComment,referenceMatches} from '../post/comment';
 import {verifiedEvent,embeddedNote} from './validation';
@@ -5,6 +6,7 @@ import {PreviewQueue} from './previewQueue';
 import type { Note } from '../timeline/store';
 import { isEventId, type EventReference } from '../post/reply';
 export type Lookup = (reference: EventReference, signal: AbortSignal) => Promise<Note>;
+export const lookupKey=(reference:EventReference)=>`${reference.id}:${reference.expectedKind??1}:${reference.expectedKind===1111&&reference.purpose==='display'?'display':'thread'}`;
 export class LookupError extends Error {
   constructor(public code: 'not-found' | 'network' | 'timeout' | 'invalid' | 'busy') { super(code); }
 }
@@ -12,7 +14,7 @@ export const aborted = () => new DOMException('Aborted', 'AbortError');
 export class EventRepository {
   private listeners=new Set<()=>void>();
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
-  peek=(id:string):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||held.kind===1111&&supportedComment(held))?held:this.cache.get(id)?.event;return event&&!isExpired(event)?event:undefined;};
+  peek=(id:string,display=false):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||held.kind===1111&&supportedComment(held))?held:this.cache.get(id)?.event;return event&&!isExpired(event)&&(event.kind!==1111||(display?displayableComment(event):supportedComment(event)))?event:undefined;};
   private cache = new Map<string, {event: Note; size: number}>();
   private size = 0;
   private disposed = false;
@@ -36,21 +38,21 @@ export class EventRepository {
     if(this.disposed) return Promise.reject(new LookupError('network'));
     if(signal.aborted) return Promise.reject(aborted());
     if(!isEventId(reference.id)||reference.expectedKind!==undefined&&![1,1111].includes(reference.expectedKind)) return Promise.reject(new LookupError('invalid'));
-    const candidate=this.peek(reference.id);
+    const candidate=this.peek(reference.id,reference.purpose==='display');
     const held=candidate;
     if(held&&!isExpired(held)) {if(!referenceMatches(reference,held))return Promise.reject(new LookupError('invalid'));this.remember(held); return Promise.resolve(held);}
-    let operation=this.operations.get(reference.id);
+    const key=lookupKey(reference);let operation=this.operations.get(key);
     if(!operation||operation.controller.signal.aborted){
-      const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(reference.id,current);
+      const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(key,current);
       current.promise=Promise.resolve().then(async()=>{
         if(controller.signal.aborted)throw aborted();
         const embedded=reference.embeddedEvent?await embeddedNote(reference.id,reference.embeddedEvent):undefined;
         if(controller.signal.aborted)throw aborted();
-        return embedded??this.lookup({id:reference.id,relayHint:reference.relayHint,expectedKind:reference.expectedKind},controller.signal);
+        return embedded??this.lookup({id:reference.id,relayHint:reference.relayHint,expectedKind:reference.expectedKind,purpose:reference.purpose},controller.signal);
       }).then(async event=>{
         if(controller.signal.aborted)throw aborted();
-        if(event.id!==reference.id||![1,1111].includes(event.kind)||event.kind===1111&&(!supportedComment(event)||!await verifiedEvent(event))||isExpired(event))throw new LookupError('invalid');this.remember(event);return event;
-      }).finally(()=>{if(this.operations.get(reference.id)===current)this.operations.delete(reference.id);});
+        if(event.id!==reference.id||![1,1111].includes(event.kind)||event.kind===1111&&(!(reference.purpose==='display'?displayableComment(event):supportedComment(event))||!await verifiedEvent(event))||isExpired(event))throw new LookupError('invalid');this.remember(event);return event;
+      }).finally(()=>{if(this.operations.get(key)===current)this.operations.delete(key);});
     }
     operation.users++;
     return new Promise((resolve,reject)=>{

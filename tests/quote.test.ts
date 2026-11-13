@@ -21,7 +21,7 @@ const tick=()=>new Promise<void>(r=>setImmediate(r));
 test('q-tag IDs and corresponding note/nevent links; safe hints, unrelated links and body text stay intact',()=>{
   assert.equal(decodeQuoteLink(noteUri)?.id,id(2));assert.equal(decodeQuoteLink(nevent())?.id,id(2));
   const original=note(1,[['q',id(2),'wss://safe.example']],`前 ${noteUri}\n後 ${nevent()} <img src=x>`);
-  const result=quotePresentation(original);assert.deepEqual(result.target,{id:id(2),relayHint:'wss://safe.example'});assert.equal(result.content,'前 \n後  <img src=x>');assert.ok(original.content.includes(noteUri));
+  const result=quotePresentation(original);assert.deepEqual(result.target,{id:id(2),relayHint:'wss://safe.example',expectedKind:1});assert.equal(result.content,'前 \n後  <img src=x>');assert.ok(original.content.includes(noteUri));
   const otherUri=encode('note',bytes(id(3)));assert.equal(quotePresentation(note(1,[['q',id(2)]],otherUri)).content,otherUri);
   assert.equal(quotePresentation(note(1,[],noteUri)).target,undefined);
   const unsupported=nevent(6);assert.equal(quotePresentation(note(1,[['q',id(2)]],unsupported)).content,unsupported);

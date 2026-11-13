@@ -1,3 +1,4 @@
+import {validCommentScope} from './commentDisplay';
 import type {Note} from '../timeline/store';
 import {isEventId,nip10ReplyTarget,nip10Root,nip10IsRoot} from './nip10';
 import {safeRelayHint} from '../nostr/relayHint';
@@ -25,6 +26,7 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
 /** No network work: compare only available, previously validated parent/root data. */
 export function referenceMatches(ref:EventReference,event:Note):boolean{
  if(event.id!==ref.id||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
+ if(event.kind===1111&&ref.purpose==='display'&&!ref.threadRoot)return displayableComment(event);
  if(event.kind===1111){const thread=commentThread(event);if(!thread)return false;if(ref.threadRoot&&(thread.root.id!==ref.threadRoot.id||thread.root.author!==ref.threadRoot.author))return false;}
  if(ref.threadRoot&&event.kind===1){
   if(event.id===ref.threadRoot.id)return event.pubkey===ref.threadRoot.author&&nip10IsRoot(event);
@@ -43,3 +45,6 @@ export function supportedComment(event:Note,known?:(id:string)=>Note|undefined):
 }
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
 export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known);
+
+/** Quoted/referenced display does not imply reply-thread eligibility. */
+export const displayableComment=(event:Note)=>supportedComment(event)||validCommentScope(event);

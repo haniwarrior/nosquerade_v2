@@ -78,3 +78,13 @@ kind:1111除外を撤廃。送信は共通postClientTags、受信は共通client
 ## 返信表示フィルタ
 
 NIP-22の直接親を既存referenceMatchesで照合し、NIP-10と共通のホーム表示条件を適用します。P/pや任意Mentionから親著者を推測せず、追加の自分宛受信は実親が本人と確認できたものだけ採用します。NIP-22のkind:1起点制限・詳細遡り・送信・clientタグ・AAは変更しません。詳細は [reply-filter.md](reply-filter.md) を参照してください。
+
+## 外部CommentのQuote／Reference表示（2026-11-14）
+
+通常TL・ユーザーページ一覧・返信生成の`commentThread`／`supportedComment`／`supportedPost`の対応範囲は維持する。一方、明示的な引用・参照先は`displayableComment`と新しい`commentDisplay.ts`のスコープ構造検証を通して表示できるようにした。`EventReference.purpose='display'`はQuote／Referenceの有限取得にだけ付与し、通常の取得・返信経路には使用しない。threadRoot付き参照は従来の返信起点検査を必ず使う。
+
+追加の表示対象は、NIP-73の小文字ハッシュタグ（K/k=`#`）、HTTP/HTTPS URL（K/k=`web`、認証情報・fragmentなし）、構造を検証できるイベントID／addressスコープ。大文字・小文字スコープとK/kの一意性、必要な著者、ID・kind・addressの整合、同一起点への直接Commentまたはkind:1111の親を検査する。その他のNIP-73識別子（podcast/ISBN等）は今回対象外で、安全に拒否する。外部リソース自体の存在・内容は取得検証しない。
+
+表示できても投稿操作は拡張しない。外部CommentのReplyはフッターで無効、Quote／Repostも既存のkind制限に従う。Reactionは既存の対象kind判定、Zapは既存supportedComment判定を維持。🎭や本文リンク、プロフィール参照は通常の表示操作を利用する。返信スレッドとしての親たどりを新たに作らず、外部スコープをフォローTLやユーザーページ一覧へ挿入しない。送信・Zapロジックは変更していない。
+
+Repositoryの共通LRUには検証済み表示用イベントを保存するが、通常peekでは外部Commentを返さない。キャッシュ／同時取得の共有後も利用者ごとにkind・著者・用途・threadRootを検査し、表示経路から通常経路へ適用範囲が漏れないようにする。署名・ID・サイズ・日時・期限の既存検査も維持する。
