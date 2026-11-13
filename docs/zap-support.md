@@ -265,3 +265,69 @@ Zap設定欄は14pxのラベルのfontを継承していた。リレーURL・画
 `tests/zap-settings.test.ts`で独立更新・重複抑止・不正値・保存失敗・再編集・復元・アカウント分離・保存ボタン撤去・CSS／viewportを検証。`tests/zap-settings-ui.html?run=1`と`tests/zap-settings-narrow.html`は全通信なし・模擬PreferencesのSafari用ページで、1025px／320pxともPASSを確認した。Enter後blurの1回保存、他欄下書き保持、通常／こたつ、320pxで全テスト用フォーム要素のcomputed font-sizeが16px以上、横はみ出しなしを確認。iPhone Safari/PWA実機の自動ズームとキーボード表示は未確認であり、デスクトップSafariの結果で実機解消を断言しない。
 
 今回の最終確認：`npm test` 497件すべて成功、`npm run build`成功（既存のチャンクサイズ警告あり）、`git diff --check`成功。前回のLightningアドレス調査に関する未コミット差分は保持した。今回の保存処理変更は設定UIのみで、Zapの送信・署名・請求書検証・レシート処理は変更していない。ブランチはmainを維持し、commit・push・mergeなし。
+
+## 第5段階B：軽量な公開レシート復元（2026-11-13）
+
+第5段階Aの調査記録（`docs/zap-cross-device-research.md`）は当時の設計資料として保持し、今回はその完全な同期／探索案を作り込まず、見つかって検証できた公開Zapだけを金色にする実装を追加した。
+
+### 検索と負荷上限
+
+- 既存`zapReceiptQuery`／rx-nostrを拡張し、ログイン・起動・表示復帰時に現在readリレーの`kinds:[9735], #P:[owner]`を直近30日・until固定・limit最大25で有限取得する。Pは探索用であり信頼しない。
+- 既存`watchProfileRange`の画面内通知を再利用し、表示投稿の先頭最大10 IDを`#e`で1回だけ補完する。#Pと#eは別の取得条件であり、Pなしレシートも補完側で取得できる。スクロールごとの大量取得、全履歴ページング、新規の常時購読／ポーリングは行わない。
+- ローカル照会・#P・#eは同一cycleのリレー別REQ予算を共有する。最大4リレー、1リレー2 REQ、合計100イベント／512KiB、各REQ最大25イベント／64KiB・4秒、1回の問い合わせ全体10秒。local照会を先に実行し、枠を使い切れば公開検索は省略する。公開探索は現在readリレーだけであり、receipt内のrelaysを新しい探索先へ追加しない。
+- 既存NIP-11キャッシュの購読数／メッセージ長／limit／subID長を適用する。検索先や対象を全て扱えなければcomplete:false。EOSE／CLOSED／timeout／abortで購読を解除する。タイムラインの購読は作り直さない。
+- 公開検索の再開は最低30秒の間隔を設けるが、時間経過だけでは再実行しない。表示復帰等の契機が必要。同一foregroundで#e補完は1回だけ。復帰直後でもローカル照会の従来動作は維持する。
+- 公開候補の追加検証はcycle最大8件・逐次実行、最初の候補から10秒の共通中止期限。対象投稿・プロフィール・HTTPを無制限に並列取得しない。プロフィールは共有ProfileRepositoryのpriority:4を使用し、画像を先読みしない。LNURL初期GETは共有ZapRepositoryの既存同時2・待機32・5秒・応答64KiB上限を利用する。
+- 対象イベントは既存EventRepositoryの保持済み／キャッシュ／同一IDの進行中取得を再利用。小さい`getBackground`ポートを追加し、UIの詳細取得をキャンセルしたりプレビュー待機列を占有したりしない。公開側は1件ずつなので新しい無制限の個別取得経路にはしない。kなしはキャッシュを優先し、不足時にkind:1→1111の最大2候補だけを試す。
+- 未発見・通信失敗は通常の未確認を維持し、送信操作のエラー通知を増やさない。ページ離脱／非表示／ログアウト／アカウント・read切替のabortとepochは従来のライフサイクルを共有する。
+
+### 公開証拠の検証
+
+新しい`src/zap/publicReceipt.ts`は、第4段階の`verifySavedZap/verifyZapReceipt`へ架空のZapRecordを渡す方式ではない。通常の`verifiedEvent`／公式署名検証、`profileDocument`の重複JSONキー検査、`verifyDescriptionInvoice`、`zapRecipient/zapEndpoint`などを共通利用する。
+
+1. 9735とdescription内9734のID・署名・サイズ・時刻・expirationを検査。送信者は内包9734.pubkeyとログイン公開鍵から確定し、Pがある場合だけその一致も要求する。
+2. p/e、任意のk／amount／lnurlなどの重複・矛盾を拒否する。eなしの個人宛、a/addressable、匿名、複数受取人などは今回の対象外。単一zapタグの宛先指定は既存のzapRecipientに従う。
+3. BOLT11のmainnet・署名・金額・payment secret／payment hash／h・feature等は送金時と同じ共通検証を通す。hはdescriptionのUTF-8原文と照合し、再シリアライズや別候補ハッシュは使用しない。preimageは任意だが、あればSHA-256とpayment hashを照合する。過去の証拠なので現在のinvoice支払期限切れだけを許容し、支払可能にはしない。
+4. kがない場合は取得した署名済み対象投稿でkindを確定し、contentにコメントがある9734も扱う。amountが省略されている場合はBOLT11から金額を得る（本人による明示的金額承認を意味しない）。lnurlがない場合は今回は金色にしない。
+5. 署名済み元投稿からkind:1／既存対応1111と正当な受取人を確認し、その受取人の検証済みkind:0を起点に現在のLNURL初期情報を取得する。requestのlnurlは安全に復号して現在endpointと照合するためだけに用い、任意のURLへ直接GETしない。
+6. 現在のendpointがrequestと一致し、初期情報のnostrPubkeyが9735の署名者と一致した場合だけ、新しい公開証拠を保存する。アドレス変更・鍵変更・元投稿なし・HTTP失敗では新たな金色を作らない。
+
+現在の公開情報との一致は、送金当時のサービス対応を証明しない。公開証拠には`source:'current-public'`を付け、既存の当時の送信スナップショットによる確認と内部で分離する。NIP-57レシートはサービスの支払い表明であり、Lightning決済成立の第三者向け完全証明ではない。
+
+ローカル履歴に同じrequest IDがある場合は必ず既存の厳密な検証を優先し、失敗しても公開経路へフォールバックしない。署名・Zap送信・callback・Coinos対応・Primalの既知のハッシュ不一致拒否・金額設定／警告ロジックは変更していない。
+
+### 保存と復元
+
+新しい`src/zap/publicDatabase.ts`で、別IndexedDB `nosquerade-zap-evidence`へ公開証拠を保存する。既存localStorageの送信履歴は形式・7日／50件／256KiBを維持し、公開証拠を混在させない。
+
+- 公開証拠は1アカウント100件／1MiB、全アカウント合計200件／2MiB、1証拠128KiBを上限とする（シリアライズした証拠の論理容量。IDB内部索引等のブラウザー管理領域を含まない）。年齢だけでは削除せず、容量圧迫時は観測時刻の新しいものを優先する。無期限・全件保存の保証ではない。
+- 保存素材は9735本体（descriptionとbolt11を含む）、署名済み対象投稿、受取人kind:0、確認したendpoint／nostrPubkey、観測時刻、owner。verified:trueだけを保存・信用しない。
+- transaction完了を確認してから新しい金色へ反映する。保存失敗時は未確認のままで、既存のローカル履歴を削除しない。同一ownerの同時挿入はreadwrite transaction内で統合し、receipt IDで重複排除する。
+- 再読み込み時は保存素材の署名・原文h・金額・対象・受取人・アカウント・観測スナップショットを再検証する。過去の保存済み観測についてネットワーク成功を再要求しないため、現在サービスが終了・非対応になっても過去の金色を保持できる。Nostrの明示expirationは尊重する。
+- 復元時の検証は最大100件・1MiBに制限し、4件ごとにブラウザーへ実行を戻す。通信失敗や未発見、新しいZapの失敗が過去の確認を取り消すことはない。
+- HTTPS初期応答は署名付きの時系列証明ではない。保存したサービス鍵とドメインの対応は当時このブラウザーが観測したスナップショットに依存する。全保存素材や実行環境を一貫して改変する攻撃まで証明する仕組みではない。
+
+既存ZapReceiptStore内でlocalとpublicを別Mapに保持し、`confirmed(target,kind)`とZapReceiptContextだけを共通化する。通常TL・詳細・Repost元・ユーザーページで同じ対象が点灯し、Quoteは外側投稿を対象とする。複数Zap／重複レシートがあっても点灯は単純な有効証拠の存在で判断し、合計額や支払回数は表示しない。
+
+ZapIndicatorは過去の確認済み状態と現在の送信可能性を分離した。確認済みなら現在supportedでなくても金色を表示するが、ボタンはdisabledとなり、「現在は送信できません」をアクセシブルな説明にも反映する。現在supportedなら従来どおり追加Zap可能。通常／こたつの既存色・寸法は維持する。
+
+### 復元できないケース・今回の制限
+
+30日より古く未キャッシュ、検索先readリレーに存在しない、Pなしで表示範囲の#e補完にも入らない、上限・人気投稿による取りこぼし、受取先／サービス鍵の変更、元投稿やプロフィールが取れない、lnurlなし、不正署名／h、保存不能の場合は復元できないことがある。これらを未払いとは断定しない。複数受取人・匿名・個人宛・addressable・完全な他クライアント互換は今回実装しない。
+
+### 第5段階Bの検証結果
+
+- `npm test`：513件すべて成功。公開履歴なし／別ブラウザ相当、Pなし#e、kなし・コメント・1111・単一宛先指定、別送信者／偽P／偽署名／h／preimage／サービス鍵／アドレス不一致、未発見・通信失敗、保存失敗、切替後の遅い結果、複数Zap、過去の証拠保持、IDB再生成・容量上限・同時挿入、UI取得と背景取得の分離を確認した。第4段階の照合と既存送信テストも成功。
+- ローカルWebSocketの実REQで#P／#eと30日境界、接続再利用、リレー別の合算上限、NIP-11による省略、キャンセル、CLOSE、EVENT送信なしを確認した。
+- `npm run build`成功（既存の500kB超チャンク警告あり）、`git diff --check`成功。
+- Mac Safariの1025px／320pxで`tests/zap-public-ui.html?run=1`／`tests/zap-public-narrow.html`のPASSを確認。公開からの金色、両テーマ・配置、現在非対応時の表示／送信無効、追加失敗後の保持、Repost／詳細／ユーザーページ共有、復元を検証した。検証専用の実IndexedDB `nosquerade-public-zap-ui-test`へ署名済みモック証拠を保存し、別DBインスタンスで読取り・再検証も成功した。既存のアプリ保存領域はこのUIテストに使用しない。
+- iPhone Safari／PWA実機、実サービスの配信率、実アカウントの端末間復元は未確認。公開サービスへのテスト請求書発行・実送金・実Signerへの署名要求は行っていない。mock／デスクトップ結果を実機確認済みとは扱わない。
+- 第5段階Aの未コミット報告書は保持。mainを維持し、commit・push・mergeなし。旧nosquerade／Wayne's Note／Reference機能は変更していない。
+
+変更ファイル一覧（第5段階B）：
+
+- 追加：`src/zap/publicReceipt.ts`、`src/zap/publicDatabase.ts`。
+- 更新：`src/zap/receiptStore.ts`、`src/nostr/zapReceipts.ts`、`src/nostr/client.ts`、`src/nostr/repository.ts`、`src/main.tsx`、`src/components/ZapIndicator.tsx`。
+- テスト追加：`tests/zap-public.test.ts`、`tests/zap-public-fixture.ts`、`tests/zap-public-ui.tsx`、`tests/zap-public-ui.html`、`tests/zap-public-narrow.html`。
+- テスト更新：`tests/zap-receipt-network.test.ts`、`tests/zap-receipt-display.test.ts`。
+- 文書更新：`README.md`、`docs/zap-support.md`。`docs/zap-cross-device-research.md`は既存の未コミット成果物を変更せず保持。

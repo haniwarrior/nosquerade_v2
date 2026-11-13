@@ -68,6 +68,8 @@ export class EventRepository {
     if(this.detail?.id!==reference.id||this.detail.controller.signal.aborted){this.detail?.controller.abort();this.detail={id:reference.id,controller:new AbortController()};}
     return this.acquire(reference,AbortSignal.any([signal,this.detail.controller.signal]));
   };
+  /** One caller-bounded background read shares cache/in-flight IDs without occupying the UI preview queue. */
+  getBackground:Lookup=(reference,signal)=>this.acquire(reference,signal);
   getPreview:Lookup=(reference,signal)=>{
     if(this.held(reference.id)||this.cache.has(reference.id))return this.acquire(reference,signal);
     return this.previews.get(reference,signal);

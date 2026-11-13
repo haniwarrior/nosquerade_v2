@@ -1,0 +1,13 @@
+import {receiptFixture} from './zap-receipt-fixture';import {zapJsonHash} from '../src/zap/diagnostics';import type {Note} from '../src/timeline/store';import type {PublicZapStorage} from '../src/zap/publicDatabase';import {boundedPublicProofs} from '../src/zap/publicDatabase';import type {PublicZapProof} from '../src/zap/publicReceipt';
+export async function publicFixture(options:{missingK?:boolean;comment?:boolean;missingP?:boolean;kind?:1|1111;old?:boolean;override?:boolean}={}){
+ const f=await receiptFixture({at:Math.floor(Date.now()/1000)-(options.old?60*86400:60),preimage:true});
+ let target=f.target;if(options.kind===1111)target=await f.recipient.signEvent({kind:1111,created_at:f.target.created_at,content:'comment target',tags:[['E',f.target.id,'',f.receiver],['K','1'],['P',f.receiver],['e',f.target.id,'',f.receiver],['k','1'],['p',f.receiver]]});
+ if(options.override)target=await f.sender.signEvent({kind:1,created_at:f.target.created_at,content:'single zap recipient',tags:[['zap',f.receiver,'wss://relay.example']]});
+ const request=await f.sender.signEvent({kind:9734,created_at:f.record.request.created_at,content:options.comment?'Zap comment':'',tags:f.record.request.tags.filter(t=>!options.missingK||t[0]!=='k').map(t=>t[0]==='e'?['e',target.id]:t[0]==='k'?['k',String(target.kind)]:t)});
+ const pr=f.codec.sign(f.codec.encode({timestamp:request.created_at+1,millisatoshis:'21000',tags:[{tagName:'payment_hash',data:f.record.invoice!.paymentHash},{tagName:'payment_secret',data:'22'.repeat(32)},{tagName:'purpose_commit_hash',data:zapJsonHash(JSON.stringify(request))}]}),'7'.repeat(64)).paymentRequest!;
+ const tags=f.receipt.tags.filter(t=>!options.missingP||t[0]!=='P').filter(t=>!options.missingK||t[0]!=='k').map(t=>t[0]==='description'?['description',JSON.stringify(request)]:t[0]==='bolt11'?['bolt11',pr]:t[0]==='e'?['e',target.id]:t[0]==='k'?['k',String(target.kind)]:t);
+ const receipt=await f.sign(tags),profile=await f.recipient.signEvent({kind:0,created_at:request.created_at,content:JSON.stringify({lud16:'me@wallet.example'}),tags:[]});
+ let lookups=0;const ports={target:async()=>{lookups++;return target;},recipient:async()=>{lookups++;return {profile,info:f.info};}};
+ return {...f,target,request,receipt,profile,ports,lookups:()=>lookups};
+}
+export function proofMemory(){const rows=new Map<string,PublicZapProof[]>();let fail=false,writes=0;const storage:PublicZapStorage={read:async key=>structuredClone(rows.get(key)??[]),write:async(key,value)=>{if(fail)throw Error('quota');writes++;const kept=boundedPublicProofs(value);rows.set(key,structuredClone(kept));return kept;}};return {storage,rows,fail:(v=true)=>{fail=v;},writes:()=>writes};}
