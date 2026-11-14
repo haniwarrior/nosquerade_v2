@@ -1,5 +1,7 @@
 # NIP-22返信（kind:1111）
 
+2026-11-15更新：kind:7自身への4操作と参照表示を追加しました。以下には初期実装の記録も含みます。現在の対象範囲・制約は[kind:7操作の開発記録](reaction-event-actions.md)を参照してください。
+
 ## 対応範囲・仕様確認
 
 2026-11-04に [NIP-22](https://github.com/nostr-protocol/nips/blob/master/22.md)、[NIP-10](https://github.com/nostr-protocol/nips/blob/master/10.md)、[NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md) の現行仕様を確認。kind:1起点の返信スレッドだけを扱う。NIP-22では大文字タグが起点、小文字タグが直接親。kind:1への既存NIP-10返信と、kind:1→kind:1→kind:1111→kind:1111／kind:1→kind:1111→kind:1111の混在を扱う。
@@ -88,3 +90,31 @@ NIP-22の直接親を既存referenceMatchesで照合し、NIP-10と共通のホ�
 表示できても投稿操作は拡張しない。外部CommentのReplyはフッターで無効、Quote／Repostも既存のkind制限に従う。Reactionは既存の対象kind判定、Zapは既存supportedComment判定を維持。🎭や本文リンク、プロフィール参照は通常の表示操作を利用する。返信スレッドとしての親たどりを新たに作らず、外部スコープをフォローTLやユーザーページ一覧へ挿入しない。送信・Zapロジックは変更していない。
 
 Repositoryの共通LRUには検証済み表示用イベントを保存するが、通常peekでは外部Commentを返さない。キャッシュ／同時取得の共有後も利用者ごとにkind・著者・用途・threadRootを検査し、表示経路から通常経路へ適用範囲が漏れないようにする。署名・ID・サイズ・日時・期限の既存検査も維持する。
+
+## kind:7自身への操作追加（2026-11-15）
+
+通知のフッターをReply/Repost/Quote/Reaction/🎭へ統合した。4操作は通知イベント自身、Reactionバッジは元投稿を対象とする。Replyはroot7を保持する1111、Repostは16、Quoteは1、Reactionは7。通知と参照表示の判定、状態の対象kind/ID、保存復元、有限取得と検証は共通化し、有効なroot7のCommentは通常のkind:1111としてTLへ採用し、単独7の購読範囲は変更しない。[詳細・検証・制約](reaction-event-actions.md)を参照。
+
+## kind:7起点Commentの通常表示（2026-11-15）
+
+`commentThread`が既に厳密に解析していたroot kind:1/7を、通常表示の`supportedComment`でも採用する。E/K/P、親e/k/p、一意性・著者・同一起点・親kind（起点と同じkindまたは1111）の既存検査は維持する。外部スコープ・任意kindの起点は通常表示へ広げない。
+
+フォローTL・返信表示フィルタ・ユーザーページ・Repository・埋め込み参照・永続キャッシュは、この共通の表示判定を使用する。フォロー著者条件、日時順、重複排除、保留、署名/ID/時刻/期限/サイズ検証、90＋10予算は変更しない。Replyバッジは直接親を開き、再返信→1111の親→kind:7→Reactionバッジから元投稿、と既存単一詳細履歴でたどれる。
+
+表示資格と操作資格を分離し、`kind1RootComment`でGeneric Repost1111とZapの従来のroot1範囲を維持する。`resolveRepostTarget`も既存の`repostableTarget`を確認し、表示拡張をRepost送信へ波及させない。kind:7そのもののRepost送信は変更しない。
+
+IndexedDBのスキーマ・上限は変更しない。既存のreplyParents補助領域にも、署名検証済みかつ構造が有効なkind:7を復元できるようにし、返信フィルタ用の取得済み親を保持する。親イベントを独立したTL投稿へ挿入しない。
+
+ローカル模擬リレーでは、フォロー配信、未対応/非フォロー/不正署名/期限切れ除外、重複・日時順・保留、ユーザーページ、直接/再返信の詳細履歴を検証する。fake-indexeddbでは既存スキーマでの保存・再検証・復元とkind:7親の保持を確認する。表示対象の追加に伴うCSS・スクロール・モーダル処理の変更はない。
+
+## Comment自身へのRepost / Quote / Reaction（2026-11-15）
+
+以前の未対応操作の記録を更新。有効なkind:1111自身には、起点kind・外部スコープに依存せず3操作を許可する。`actionableComment`は既存のイベント/address/Web/ハッシュタグ構造検証に加え、その他のNIP-73識別子も空値・制御文字等を拒否した不透明識別子として扱う。外部リソースの実在性・意味は検証/取得しない。起点・親の矛盾、署名・ID・期限等の不正は引き続き拒否する。
+
+通常TL表示はsupportedComment（root1/7）、ReplyはreplyableComment（root1/7）を維持する。Quoteはqタグとkind=1111/著者を含むneventを生成し、共有の表示用参照解決でComment自身を開く。Replyの生成・起点継承・未対応スコープの無効状態は変更しない。Zapの対象範囲も変更しない。
+
+今回の検証：全587テスト成功、ビルド成功、差分チェック成功。ローカルWebSocket/模擬SignerでRepost受信・対象解決・3操作のEVENT/肯定的OK・有限ID再取得を確認。1280px通常テーマと320pxこたつテーマのブラウザー検証ページでQuote/Reference、Quote操作、Reply制限、横はみ出しを確認した。その他の操作はローカル通信・Controller・静的UI・保存復元テストで検証した。iPhone実機・実Signer・公開リレーでの送信は未確認。既存のビルド容量/import警告は残る。commit/push/mergeは行っていない。
+
+## Quote強調とZap（2026-11-15）
+
+kind:1111自身が自分の投稿なら、そのQuoteのヘッダーも既存の自分宛色にする。ルート/親やp宣言だけでは判定しない。Zapのroot1制限は撤廃し、actionableCommentを満たすComment自身と、その単一受取先を対象にする。通常TL・Replyの起点制限は維持。詳細・検証・復元はzap-support.md参照。

@@ -1,5 +1,7 @@
 # 自分宛ヘッダーとNIP-25 Reaction（2026-10-25）
 
+2026-11-15更新：kind:7自身への4操作と参照表示を追加しました。以下には初期実装の記録も含みます。現在の対象範囲・制約は[kind:7操作の開発記録](reaction-event-actions.md)を参照してください。
+
 現在はUnicodeリアクションの送信・変更・公開鍵別復元に対応しています。以下の記録の当時の未実装事項は[Reaction送信・復元](reaction-publishing.md)で更新しています。Reactionバッジは`♡ Reaction`、🖋️は下部中央、投稿オーバーレイ終了時には本文を残して対象モードを解除します。
 
 ## 調査・仕様
@@ -91,3 +93,7 @@ Reactionバッジは `❤︎ Reaction`（U+2764＋U+FE0E）、赤〜ピンクの
 ## Reaction通知の送信者フッター
 
 kind:7にも既存のPostFooterを表示し、🎭だけを右端に配置する。他の投稿操作はdisabled表示ではなく描画しない。🎭はkind:7自身のpubkeyを既存UserInfoContextへ渡し、対象投稿の著者ではなくリアクション送信者を表示する。Reactionバッジと本文の動作は維持する。共通CSSをそのまま使い、通常／こたつテーマ、狭幅、詳細カードの固定フッターも共通化する。描画に伴う新規取得やReference機能は追加しない。過去の「フッターなし」はこの変更で置き換えた。
+
+## kind:7自身への操作追加（2026-11-15）
+
+通知のフッターをReply/Repost/Quote/Reaction/🎭へ統合した。4操作は通知イベント自身、Reactionバッジは元投稿を対象とする。Replyはroot7を保持する1111、Repostは16、Quoteは1、Reactionは7。通知と参照表示の判定、状態の対象kind/ID、保存復元、有限取得と検証は共通化し、通常TLへroot7のCommentや単独7を無条件に追加しない。[詳細・検証・制約](reaction-event-actions.md)を参照。

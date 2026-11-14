@@ -1,5 +1,6 @@
+import {validReaction} from '../post/reactionEvent';
 import {validArticle} from '../article/data';
-import {supportedComment} from '../post/comment';
+import {displayableComment} from '../post/comment';
 import {isExpired} from 'rx-nostr';
 import {verifier,getEventHash} from '@rx-nostr/crypto';
 import type {Note} from '../timeline/store';
@@ -15,10 +16,10 @@ export async function verifiedEvent(value:unknown):Promise<boolean>{
     return getEventHash(e)===e.id&&await verifier(e);
   }catch{return false;}
 }
-export async function embeddedNote(id:string,json:string,kind:1|1111|30023=1):Promise<Note|undefined>{
+export async function embeddedNote(id:string,json:string,kind:1|7|1111|30023=1):Promise<Note|undefined>{
   try{
     if(new TextEncoder().encode(json).length>MAX_EVENT_BYTES)return;
     const event=JSON.parse(json) as Note;
-    if(event?.kind===kind&&(kind===1||kind===30023&&validArticle(event)||kind===1111&&supportedComment(event))&&event.id===id&&await verifiedEvent(event)&&!isExpired(event))return event;
+    if(event?.kind===kind&&(kind===1||kind===7&&validReaction(event)||kind===30023&&validArticle(event)||kind===1111&&displayableComment(event))&&event.id===id&&await verifiedEvent(event)&&!isExpired(event))return event;
   }catch{/* Invalid content falls back to the ID-limited lookup. */}
 }

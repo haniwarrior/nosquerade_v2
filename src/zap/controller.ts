@@ -69,7 +69,7 @@ export class ZapController {
    const signed=await signerCall(provider,()=>pending,signal) as Note;signal.throwIfAborted();
    if(signed?.pubkey!==owner||signed.kind!==base.kind||signed.created_at!==base.created_at||signed.content!==''||JSON.stringify(signed.tags)!==JSON.stringify(base.tags)||isExpired(signed)||!await verifiedEvent(signed))throw Error('Zap署名結果が要求内容と一致しません。');
    if(await signerCall(provider,()=>provider.getPublicKey(),signal)!==owner||provider!==this.account.getSigner()||!current())throw Error('署名アカウントが変更されました。');
-   const record:ZapRecord={owner,target:target.id,kind:target.kind,recipient:recipient.pubkey,request:structuredClone(signed),requestJson:JSON.stringify(signed),amount,endpoint,nostrPubkey:fresh.nostrPubkey,relays,createdAt:Date.now(),deadline:Date.now()+7*86400000,state:'request-signed'};
+   const record:ZapRecord={owner,target:target.id,kind:target.kind,...(target.kind===30023?{coordinate:base.tags.find(t=>t[0]==='a')![1]}:{}),recipient:recipient.pubkey,request:structuredClone(signed),requestJson:JSON.stringify(signed),amount,endpoint,nostrPubkey:fresh.nostrPubkey,relays,createdAt:Date.now(),deadline:Date.now()+7*86400000,state:'request-signed'};
    // Save before the irreversible callback. Storage failure prevents issuing an untracked invoice.
    this.saveRecord(record);this.set({phase:'callback',record});
    const invoice=await (this.ports.invoice??invoiceRequest)(fresh,signed,amount,signal);if(!current())return;

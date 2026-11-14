@@ -1,7 +1,7 @@
 import {validArticle} from '../article/data';
 import {parseGenericRepost} from '../post/repost';
 import {resolveGenericRepost} from './genericReposts';
-import {supportedComment} from '../post/comment';
+import {replyableComment} from '../post/comment';
 import type {ErrorSink} from '../communication/history';
 import {isExpired} from 'rx-nostr';
 import type {RxNostr} from 'rx-nostr';
@@ -15,7 +15,7 @@ export type Publish=(event:Note,urls:readonly string[],signal:AbortSignal)=>Prom
 export function eventPublisher(rx:RxNostr,timeoutMs=8000,report?:ErrorSink,accountOwner?:()=>string|undefined,waitAll=false):Publish{
  return async(event,urls,signal)=>{
   const actor=accountOwner?accountOwner():event.pubkey;
-  if(signal.aborted)throw aborted();if(![0,1,3,5,6,7,16,1111,10002,30023].includes(event.kind)||isExpired(event)||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(event.kind===1111&&!supportedComment(event))throw Error('返信の参照タグが不正です。');if(signal.aborted)throw aborted();
+  if(signal.aborted)throw aborted();if(![0,1,3,5,6,7,16,1111,10002,30023].includes(event.kind)||isExpired(event)||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(event.kind===1111&&!replyableComment(event))throw Error('返信の参照タグが不正です。');if(signal.aborted)throw aborted();
   if(event.kind===16&&(!parseGenericRepost(event)||!!event.content&&!await resolveGenericRepost(event,undefined,signal,undefined,'publish')))throw Error('リポスト対象を検証できません。');
   if(event.kind===30023&&!validArticle(event))throw Error('記事の形式が不正です。');
   const targets=[...new Set(urls.map(url=>new URL(url).href))];if(!targets.length)throw Error('write有効リレーがありません。');

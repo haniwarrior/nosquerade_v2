@@ -13,8 +13,8 @@ export async function receiptFixture(options:{at?:number;expiry?:number;preimage
  const invoiceAt=at+1,invoice=codec.sign(codec.encode({timestamp:invoiceAt,millisatoshis:'21000',tags:[{tagName:'payment_hash',data:paymentHash},{tagName:'payment_secret',data:'22'.repeat(32)},{tagName:'purpose_commit_hash',data:zapJsonHash(raw)},{tagName:'expire_time',data:options.expiry??3600}]}),'7'.repeat(64)).paymentRequest!;
  const stored=await verifyDescriptionInvoice(invoice,21000,undefined,true);
  const reordered=Object.fromEntries(['id','pubkey','created_at','kind','tags','content','sig'].map(k=>[k,request[k as keyof Note]])) as unknown as Note;
- const record:ZapRecord={owner,target:target.id,kind:target.kind,recipient:receiver,request:options.reorder?reordered:request,requestJson:raw,amount:21000,endpoint:info.endpoint,nostrPubkey:issuer,relays:['wss://relay.example'],createdAt:(at+2)*1000,deadline:(at+2)*1000+7*86400000,invoice:stored,state:'invoice-issued'};
- const tags=[['p',receiver],['e',target.id],['k',String(target.kind)],['P',owner],['description',raw],['bolt11',invoice],...(options.preimage?[['preimage',preimage]]:[])];
+ const record:ZapRecord={owner,target:target.id,kind:target.kind,...(target.kind===30023?{coordinate:request.tags.find(t=>t[0]==='a')![1]}:{}),recipient:receiver,request:options.reorder?reordered:request,requestJson:raw,amount:21000,endpoint:info.endpoint,nostrPubkey:issuer,relays:['wss://relay.example'],createdAt:(at+2)*1000,deadline:(at+2)*1000+7*86400000,invoice:stored,state:'invoice-issued'};
+ const tags=[['p',receiver],['e',target.id],['k',String(target.kind)],...request.tags.filter(t=>t[0]==='a'),['P',owner],['description',raw],['bolt11',invoice],...(options.preimage?[['preimage',preimage]]:[])];
  const receipt=await provider.signEvent({kind:9735,created_at:at+10,content:'',tags});
  const sign=(tags:string[][],patch:Partial<{kind:number;created_at:number;content:string}>={})=>provider.signEvent({kind:9735,created_at:at+10,content:'',...patch,tags});
  return {record,receipt,sender,recipient,provider,owner,receiver,issuer,info,target,raw,preimage,codec,sign};

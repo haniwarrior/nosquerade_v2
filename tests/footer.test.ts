@@ -40,14 +40,14 @@ test('only the operated post footer displays direct reaction failure, including 
  assert.match(render(event),/role="alert">署名要求が拒否されました。/);assert.doesNotMatch(render({...event,id:'d'.repeat(64)}),/role="alert"/);
 });
 
-test('Reaction notifications share the author-only footer in normal and detail cards without lookup',()=>{
+test('Reaction notifications share the full footer in normal and detail cards without lookup',()=>{
  const sender='b'.repeat(64),recipient='d'.repeat(64);
  const event={...note(7,[['e','e'.repeat(64)],['p',recipient]]),pubkey:sender,content:'🌱'};
  let requests=0;
  for(const detail of [false,true]){
   const html=renderToStaticMarkup(createElement(UserInfoContext.Provider,{value:()=>assert.fail('render must not open user info')},createElement(PostCard,{note:event,viewer:recipient,detail,onReaction:()=>{},getQuote:async()=>{requests++;return note();}})));
   assert.equal((html.match(/class="post-card__footer"/g)??[]).length,1);
-  assert.deepEqual([...html.matchAll(/data-post-action="(.*?)"/g)].map(m=>m[1]),['reaction']);
+  assert.deepEqual([...html.matchAll(/data-post-action="(.*?)"/g)].map(m=>m[1]),['reply','repost','quote','like','zap','reaction']);
   assert.match(html,/<button[^>]*post-action--right[^>]*aria-label="投稿者の情報を表示"[^>]*>🎭<\/button>/);
   assert.doesNotMatch(html,/disabled=""|reaction-picker|zap-slot/);
   assert.match(html,/class="reaction-badge"/);

@@ -1,3 +1,5 @@
+import {validReaction} from '../post/reactionEvent';
+import {replyableComment} from '../post/comment';
 import {recordEventSource,eventSource} from './eventSource';
 import {safeRelayHint} from './relayHint';
 import {validArticle,parseArticleAddress,addressKey} from '../article/data';
@@ -17,7 +19,7 @@ export const aborted = () => new DOMException('Aborted', 'AbortError');
 export class EventRepository {
   private listeners=new Set<()=>void>();
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
-  peek=(id:string,display=false):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||held.kind===1111&&supportedComment(held))?held:this.cache.get(id)?.event;return event&&event.kind!==30023&&!isExpired(event)&&(event.kind!==1111||(display?displayableComment(event):supportedComment(event)))?event:undefined;};
+  peek=(id:string,display=false):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||held.kind===7&&validReaction(held)||held.kind===1111&&(display?displayableComment(held):supportedComment(held)))?held:this.cache.get(id)?.event;return event&&event.kind!==30023&&!isExpired(event)&&(event.kind!==1111||(display?displayableComment(event):supportedComment(event)))?event:undefined;};
   private cache = new Map<string, {event: Note; size: number}>();
   private size = 0;
   private coordinates=new Map<string,{id:string;checkedAt:number}>();
@@ -41,11 +43,11 @@ export class EventRepository {
   private acquire = (reference: EventReference, signal: AbortSignal): Promise<Note> => {
     if(this.disposed) return Promise.reject(new LookupError('network'));
     if(signal.aborted) return Promise.reject(aborted());
-    if((!reference.address&&!isEventId(reference.id))||(reference.address&&(!parseArticleAddress(addressKey(reference.address))||reference.purpose!=='article'||reference.expectedKind!==30023))||reference.expectedKind!==undefined&&![1,1111,30023].includes(reference.expectedKind)||reference.expectedKind===30023&&reference.purpose!=='article') return Promise.reject(new LookupError('invalid'));
+    if((!reference.address&&!isEventId(reference.id))||(reference.address&&(!parseArticleAddress(addressKey(reference.address))||reference.purpose!=='article'||reference.expectedKind!==30023))||reference.expectedKind!==undefined&&![1,7,1111,30023].includes(reference.expectedKind)||reference.expectedKind===30023&&reference.purpose!=='article') return Promise.reject(new LookupError('invalid'));
     const alias=reference.address?this.coordinates.get(addressKey(reference.address)):undefined;
-    const candidate=reference.address?(alias&&Date.now()-alias.checkedAt<60000?this.cache.get(alias.id)?.event:undefined):reference.purpose==='article'?this.cache.get(reference.id)?.event:this.peek(reference.id,reference.purpose==='display');
+    const candidate=reference.address?(alias&&Date.now()-alias.checkedAt<60000?this.cache.get(alias.id)?.event:undefined):reference.purpose==='article'?this.cache.get(reference.id)?.event:this.peek(reference.id,reference.purpose==='display'||reference.threadRoot?.kind===7);
     const held=candidate;
-    if(held&&!isExpired(held)) {if(!referenceMatches(reference,held))return Promise.reject(new LookupError('invalid'));this.remember(held); return Promise.resolve(held);}
+    if(held&&!isExpired(held)) {if(!referenceMatches(reference,held))return Promise.reject(new LookupError('invalid'));if(held.kind===7||held.kind===1111)return verifiedEvent(held).then(valid=>{if(signal.aborted)throw aborted();if(!valid)throw new LookupError('invalid');this.remember(held);return held;});this.remember(held); return Promise.resolve(held);}
     const key=lookupKey(reference);let operation=this.operations.get(key);
     if(!operation||operation.controller.signal.aborted){
       const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(key,current);
@@ -53,10 +55,10 @@ export class EventRepository {
         if(controller.signal.aborted)throw aborted();
         const embedded=!reference.address&&reference.embeddedEvent?await embeddedNote(reference.id,reference.embeddedEvent,reference.expectedKind??1):undefined;
         if(controller.signal.aborted)throw aborted();
-        return embedded??this.lookup({id:reference.id,relayHint:reference.relayHint,expectedKind:reference.expectedKind,purpose:reference.purpose,address:reference.address},controller.signal);
+        return embedded??this.lookup({id:reference.id,relayHint:reference.relayHint,expectedKind:reference.expectedKind,purpose:reference.purpose,address:reference.address,threadRoot:reference.threadRoot},controller.signal);
       }).then(async event=>{
         if(controller.signal.aborted)throw aborted();
-        if((!reference.address&&event.id!==reference.id)||![1,1111,30023].includes(event.kind)||event.kind===30023&&(reference.purpose!=='article'||!validArticle(event)||!await verifiedEvent(event)||!referenceMatches(reference,event))||event.kind===1111&&(!(reference.purpose==='display'?displayableComment(event):supportedComment(event))||!await verifiedEvent(event))||isExpired(event))throw new LookupError('invalid');if(event.kind===30023&&reference.embeddedEvent&&!eventSource(event)){const hint=safeRelayHint(reference.relayHint);if(hint)recordEventSource(event,hint);}this.remember(event);if(reference.address){const address=addressKey(reference.address);this.coordinates.delete(address);this.coordinates.set(address,{id:event.id,checkedAt:Date.now()});while(this.coordinates.size>this.maxCount)this.coordinates.delete(this.coordinates.keys().next().value!);}return event;
+        if((!reference.address&&event.id!==reference.id)||![1,7,1111,30023].includes(event.kind)||event.kind===7&&(!validReaction(event)||!await verifiedEvent(event))||event.kind===30023&&(reference.purpose!=='article'||!validArticle(event)||!await verifiedEvent(event)||!referenceMatches(reference,event))||event.kind===1111&&(!(reference.purpose==='display'?displayableComment(event):reference.threadRoot?.kind===7?replyableComment(event):supportedComment(event))||!await verifiedEvent(event))||isExpired(event))throw new LookupError('invalid');if((event.kind===30023||event.kind===7||event.kind===1111)&&reference.embeddedEvent&&!eventSource(event)){const hint=safeRelayHint(reference.relayHint);if(hint)recordEventSource(event,hint);}this.remember(event);if(reference.address){const address=addressKey(reference.address);this.coordinates.delete(address);this.coordinates.set(address,{id:event.id,checkedAt:Date.now()});while(this.coordinates.size>this.maxCount)this.coordinates.delete(this.coordinates.keys().next().value!);}return event;
       }).finally(()=>{if(this.operations.get(key)===current)this.operations.delete(key);});
     }
     operation.users++;

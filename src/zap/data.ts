@@ -1,9 +1,12 @@
+import {validReaction} from '../post/reactionEvent';
+import {validArticle,articleAddress,addressKey} from '../article/data';
+import {repostEvidence} from '../post/repostEvidence';
 import {isExpired} from 'rx-nostr';
 import {bech32} from '@scure/base';
 import {lightningAddress} from '../profile/lightning';
 import {safeRelayHint} from '../nostr/relayHint';
 import {validKey} from '../account/preferences';
-import {supportedComment} from '../post/comment';
+import {actionableComment} from '../post/comment';
 import {repostTarget} from '../post/repost';
 import type {Note} from '../timeline/store';
 import type {ProfileReference} from '../post/body';
@@ -24,13 +27,16 @@ export function zapEndpoint(info:ProfileInfo):string|undefined{
 export function zapPublicKey(value:unknown):value is string{
  if(typeof value!=='string'||!validKey(value))return false;const p=(1n<<256n)-(1n<<32n)-977n,x=BigInt('0x'+value);if(x>=p)return false;const c=(x*x%p*x+7n)%p;let a=c,b=(p+1n)/4n,y=1n;while(b){if(b&1n)y=y*a%p;a=a*a%p;b>>=1n;}return y*y%p===c;
 }
+/** Structural target eligibility; cryptographic verification remains at repository/controller boundaries. */
+export const zapCoordinate=(note:Note)=>{const address=articleAddress(note);return address?addressKey(address):undefined;};
+export function zapEvent(note:Note):boolean{return !isExpired(note)&&(note.kind===1||note.kind===7&&validReaction(note)||note.kind===1111&&actionableComment(note)||note.kind===30023&&validArticle(note));}
 export function zapTarget(note:Note,resolved?:Note):Note|undefined{
  if(isExpired(note))return;
- if(note.kind===6){const ref=repostTarget(note);return ref&&resolved?.id===ref.id&&resolved.kind===1&&!isExpired(resolved)?resolved:undefined;}
- return note.kind===1||note.kind===1111&&supportedComment(note)?note:undefined;
+ if(note.kind===6||note.kind===16){const ref=repostTarget(note),target=note.kind===16?repostEvidence(note):resolved;return ref&&target?.id===ref.id&&(ref.expectedKind===undefined?target.kind===1:target.kind===ref.expectedKind)&&zapEvent(target)?target:undefined;}
+ return zapEvent(note)?note:undefined;
 }
 export function zapRecipient(note:Note):ProfileReference|undefined{
- if(!(note.kind===1||note.kind===1111&&supportedComment(note)))return;
+ if(!zapEvent(note))return;
  const tags=note.tags.filter(t=>t[0]==='zap');if(!tags.length)return validKey(note.pubkey)?{pubkey:note.pubkey}:undefined;
  if(tags.length!==1)return;const tag=tags[0];if(tag.length<3||tag.length>4||!validKey(tag[1]))return;const hint=safeRelayHint(tag[2]);if(!hint)return;
  if(tag.length===4&&(!/^[1-9]\d*$/.test(tag[3])||!Number.isSafeInteger(Number(tag[3]))))return;

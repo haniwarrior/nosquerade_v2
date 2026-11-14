@@ -1,5 +1,7 @@
 # Reaction送信・変更・復元とUI（2026-10-27）
 
+2026-11-15更新：kind:7自身への4操作と参照表示を追加しました。以下には初期実装の記録も含みます。現在の対象範囲・制約は[kind:7操作の開発記録](reaction-event-actions.md)を参照してください。
+
 ## 構成と公式仕様
 
 既存のComposerControllerのbusy／signing／AbortSignal／writeリレー送信を拡張した。`signProtocol`はRepost・Reaction・削除要求で共有し、NIP-07の前後の公開鍵、kind・content・tags・created_at、ID・署名を検証する。通常投稿・Reply／Quoteの下書き、添付、完了回数をReaction操作で変更しない。
@@ -139,3 +141,13 @@ src/reaction/press.ts、components/ReactionAction.tsx・PostFooter.tsx、compose
 PC Safariの `/tests/reaction-publish-ui.html?run=1`（1097px）で実マウスクリックと合成タッチイベント、長押し、Shift+Enter、ピッカー選択、設定🌱、Quote外側・Repost元・通常投稿・詳細からの操作、二重送信抑止を確認した。`?restore=1`でリロード後の保存済み🌱とリアクション復元も成功。公開リレーへの実投稿は行っていない。
 
 本番ビルド成功（500kB超チャンク警告あり）、git diff --check成功。実iPhone Safariのタッチ／スクロール、320px幅の実表示、実拡張の権限確認と署名は未確認。合成イベントの成功だけで実機症状の解消を断言しない。リレー設定・通信履歴・永続キャッシュ・こたつ・モーダル構造は変更しない。commit/pushは実施しない。
+
+## kind:7自身への操作追加（2026-11-15）
+
+通知のフッターをReply/Repost/Quote/Reaction/🎭へ統合した。4操作は通知イベント自身、Reactionバッジは元投稿を対象とする。Replyはroot7を保持する1111、Repostは16、Quoteは1、Reactionは7。通知と参照表示の判定、状態の対象kind/ID、保存復元、有限取得と検証は共通化し、通常TLへroot7のCommentや単独7を無条件に追加しない。[詳細・検証・制約](reaction-event-actions.md)を参照。
+
+## kind:1111へのReaction（2026-11-15）
+
+短押し・長押し・Shift+Enter、Unicode/カスタム絵文字、共通Signer/公開・肯定的OK・失敗保持・再送・成功後の旧イベント削除を再利用する。対象解決はComment自身を構造・署名検証し、e/p/kに自身のID/著者/1111を記録する。起点・親は取得しない。
+
+OwnReactionStoreのkind付きキーを1/7/1111へ拡張。署名済み証拠の保存形式・512件/512KiB上限を維持し、復元時にk=1111も再検証する。表示中IDの既存有限取得で、3kindの既知リアクションIDを削除確認に含める。アカウント切替時の分離とキャンセルは既存処理。通知・詳細のReaction参照もkind:1111自身を表示用取得し、親やルートへ置き換えない。

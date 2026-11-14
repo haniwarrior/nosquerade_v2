@@ -54,3 +54,5 @@
 .reference-badge:disabled { cursor: default; opacity: .65; }
 
 .article-title { margin: 6px 0; font-size: 16px; overflow-wrap: anywhere; }
+/* Custom reaction image failures keep the shared action button's geometry. */
+.reaction-action .post-body { display: inline-block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; vertical-align: middle; }

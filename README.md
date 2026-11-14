@@ -327,7 +327,7 @@ Quote／Referenceでは、検証済みの外部スコープkind:1111（ハッシ
 
 ## Generic Repost（kind:16）
 
-通常表示に対応するkind:1111返信のリポストを受信・表示・送信できる。kind:1は従来どおりkind:6を使用する。外部スコープComment・未対応kindは通常Repostへ採用しない。フォローTLの初回履歴は既存kind90件＋kind:16を10件（authors分割合計100）で、リアルタイムの比率制限はない。保護投稿は非埋め込み・非ブロードキャスト。詳細・通信上限・保存復元・検証は [docs/generic-reposts.md](docs/generic-reposts.md)。
+通常表示に対応するkind:1111返信のリポストを受信・表示・送信できる。kind:1は従来どおりkind:6を使用する。検証済みkind:1111は起点・外部スコープに依存せずRepostへ採用する。その他の未対応kindは採用しない。フォローTLの初回履歴は既存kind90件＋kind:16を10件（authors分割合計100）で、リアルタイムの比率制限はない。保護投稿は非埋め込み・非ブロードキャスト。詳細・通信上限・保存復元・検証は [docs/generic-reposts.md](docs/generic-reposts.md)。
 
 ### kind:30023長文記事のGeneric Repost
 
@@ -336,3 +336,13 @@ kind:16で参照された記事を受信・表示・再リポストできます�
 記事のMarkdown本文でも、Nostrイベント参照は日時＋先頭1行のReferenceプレビュー、ユーザー参照は既存のMention表示を利用できます。コード内や通常のMarkdownリンクは変換せず、参照取得は既存の表示範囲・件数・キュー制限内に限定します。TL側の記事参照は取得を増やさず短縮IDで表示します。詳細は[記事の開発記録](docs/articles.md)を参照してください。
 
 記事詳細のReference／Mention操作は、通常投稿と同じく記事カードのヘッダー右側に各1個のバッジへ集約しています。本文内Referenceプレビューは表示専用で、参照先一覧はヘッダーから開きます。本文のユーザー名は引き続き直接操作できます。
+
+## kind:7自身への操作
+
+リアクション通知の共通フッターから、kind:7自身へReply（1111）・Repost（16）・Quote（1）・Reaction（7）を送信できます。Reactionバッジは元投稿、4操作は通知イベント自身、🎭は送信者を対象とします。kind:7を引用・リポストした内側も共通のリアクション表示を使います。署名済み再送・状態復元・保護指定・既存通信予算を維持し、有効なkind:7ルートの返信も通常kind:1111と同じフォローTL・ユーザーページに表示します。Generic Repost・Quote・Reactionは有効なkind:1111自身を起点に依存せず対象にできます。詳細と検証結果は[開発記録](docs/reaction-event-actions.md)を参照してください。
+
+kind:1111自身へのRepost（kind:16）・Quote（kind:1、q＋kind指定nevent）・Reaction（kind:7、k=1111）は、起点を取得せず検証済みCommentを対象にします。通常TLとReplyの対応範囲はkind:1/7起点のままです。リアクション状態は対象kindとIDで分離して保存・復元します。
+
+### Quote強調・Zap対象kind
+
+自分の検証済みkind:1111へのQuoteも既存の自分宛色で表示します。Zapはkind:1/7/1111自身、kind:6の元kind:1、kind:16の検証済み元イベントに対応します。記事kind:30023は固定版IDと正規座標を要求・レシートで照合します。受取人は実対象の著者または有効な単一zapタグで、親・ルート・Repost実行者には置き換えません。詳細と制約は[Zap開発記録](docs/zap-support.md)を参照してください。

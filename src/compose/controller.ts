@@ -5,7 +5,7 @@ import {commentPayload} from './comment';
 import type {Diagnostic} from '../diagnostics';
 import {postClientTags} from './clientTag';
 import {OwnReactionStore,type ReactionQuery} from '../reaction/store';
-import {DEFAULT_REACTION,unicodeEmoji,reactionPayload,deletionPayload} from '../reaction/events';
+import {DEFAULT_REACTION,unicodeEmoji,reactionChoice,type ReactionSelection,reactionPayload,deletionPayload} from '../reaction/events';
 import {isExpired} from 'rx-nostr';
 import {resolveComposeTarget,resolveRepostTarget} from './resolve';
 import {repostPayload,protectedEvent} from './repost';
@@ -15,7 +15,7 @@ import type {Preferences} from '../account/preferences';
 import {DEFAULT_IMAGES,imageSettings,appendImageUrl,type ImageSettings} from '../upload/settings';
 import {prepareImage} from '../upload/image';
 import {prepareMedia} from '../upload/media';
-import {bodyUrlOccurrences} from '../post/body';
+import {bodyUrlOccurrences,emojiTags} from '../post/body';
 import {blossomUploader,type UploadMedia,type AuthTemplate,type UploadedMedia} from '../upload/blossom';
 import type {AccountController} from '../account/controller';
 import {type Extension} from '../account/nip07';
@@ -49,7 +49,7 @@ export class ComposerController{
   if(this.account.getSnapshot().relaysReady===false||this.account.getSnapshot().busy||this.account.getSnapshot().followWriting){this.update({error:'リレー設定を確認しています。準備完了後に送信してください。'});return;}
   const owner=this.state.owner,draft=this.state.draft,target=this.state.target,urls=this.urls(),generation=this.generation;
   // Snapshot preference now; neither pending signing nor a signed retry changes format.
-  const useComment=target?.mode==='reply'&&(target.event.kind===1111||this.state.replyWithComment),includeClient=this.state.includeClientTag;
+  const useComment=target?.mode==='reply'&&(target.event.kind===1111||target.event.kind===7||this.state.replyWithComment),includeClient=this.state.includeClientTag;
   if(!owner){this.update({error:'投稿にはログインが必要です。'});return;}if(!draft.trim()){this.update({error:'本文を入力してください。'});return;}if(!urls.length){this.update({error:'write有効リレーがありません。'});return;}
   if(this.signing){this.update({error:'拡張側の署名要求への応答を待ってから再試行してください。'});return;}
   const controller=new AbortController();this.job=controller;const signal=controller.signal;this.sending=false;this.update({busy:true,error:undefined});
@@ -92,24 +92,25 @@ export class ComposerController{
   const value=this.state.defaultReaction,valid=unicodeEmoji(value);this.reactionTrace('default',valid?'valid':'fallback');
   return this.react(event,valid?value:DEFAULT_REACTION,lookup);
  };
- react=async(event:Note,emoji:string,lookup:Lookup)=>{
+ react=async(event:Note,emoji:ReactionSelection,lookup:Lookup)=>{
   this.reactionTrace('start');
   if(this.ended||this.state.busy||this.state.uploading){this.reactionTrace('blocked',this.ended?'disposed':this.state.busy?'busy':'uploading');return;}if(this.account.getSnapshot().relaysReady===false||this.account.getSnapshot().busy||this.account.getSnapshot().followWriting){this.reactionTrace('blocked','relay-settings');this.update({reactionOrigin:event.id,reactionError:'リレー設定を確認しています。準備完了後に送信してください。'});return;}
   const owner=this.state.owner,urls=this.urls(),generation=this.generation;
-  if(!owner||!urls.length||!unicodeEmoji(emoji)){this.reactionTrace('blocked',!owner?'logged-out':!urls.length?'no-write-relay':'invalid-emoji');this.update({reactionOrigin:event.id,reactionError:!owner?'リアクションにはログインが必要です。':!urls.length?'write有効リレーがありません。':'Unicode絵文字を1つ選択してください。'});return;}
+  const choice=reactionChoice(emoji);
+  if(!owner||!urls.length||!choice){this.reactionTrace('blocked',!owner?'logged-out':!urls.length?'no-write-relay':'invalid-emoji');this.update({reactionOrigin:event.id,reactionError:!owner?'リアクションにはログインが必要です。':!urls.length?'write有効リレーがありません。':'Unicode絵文字を1つ選択してください。'});return;}
   if(this.signing){this.reactionTrace('blocked','signing');this.update({reactionOrigin:event.id,reactionError:'拡張の署名要求への応答を待ってください。'});return;}
   this.lastDeletionResult=undefined;const job=new AbortController();this.job=job;const signal=job.signal;
   this.update({busy:true,reactionAccepted:false,reacting:event.id,reactionOrigin:event.id,reactionError:undefined});
   const current=()=>!this.ended&&!signal.aborted&&generation===this.generation&&this.state.owner===owner;
   let accepted=false,phase='resolve';
   try{
-   const target=await resolveComposeTarget(event,lookup,signal);if(!current())return;
+   const target=await resolveComposeTarget(event,lookup,signal,'self');if(!current())return;
    await this.ownReactions.ready();if(!current())return;
-   const latest=this.ownReactions.latest(target.event.id);
-   if(latest&&(latest.content===emoji||(latest.content==='+'||latest.content==='')&&emoji===DEFAULT_REACTION||latest.content==='-'&&emoji==='👎')){this.reactionTrace('same');return;}
-   const old=this.ownReactions.known(target.event.id),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
-   let signed=this.reactionCache?.owner===owner&&this.reactionCache.target===target.event.id&&this.reactionCache.content===emoji&&this.reactionCache.tags===tags&&this.reactionCache.event.created_at>Math.max(0,...old.map(e=>e.created_at))?this.reactionCache.event:undefined;
-   if(!signed){phase='sign';this.reactionTrace('sign');signed=await this.signProtocol(base,owner,signal);if(!current())return;this.reactionTrace('signed');this.reactionCache={owner,target:target.event.id,content:emoji,tags,event:signed};}
+   const latest=this.ownReactions.latest(target.event.id,target.event.kind as 1|7|1111);
+   if(latest&&(latest.content===choice.content&&(typeof emoji==='string'||emojiTags(latest.tags).get(emoji.shortcode)===choice.tags[0]?.[2])||(latest.content==='+'||latest.content==='')&&choice.content===DEFAULT_REACTION||latest.content==='-'&&choice.content==='👎')){this.reactionTrace('same');return;}
+   const old=this.ownReactions.known(target.event.id,target.event.kind as 1|7|1111),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
+   let signed=this.reactionCache?.owner===owner&&this.reactionCache.target===target.event.id&&this.reactionCache.content===choice.content&&this.reactionCache.tags===tags&&this.reactionCache.event.created_at>Math.max(0,...old.map(e=>e.created_at))?this.reactionCache.event:undefined;
+   if(!signed){phase='sign';this.reactionTrace('sign');signed=await this.signProtocol(base,owner,signal);if(!current())return;this.reactionTrace('signed');this.reactionCache={owner,target:target.event.id,content:choice.content,tags,event:signed};}
    if(isExpired(target.event))throw Error('リアクション対象の有効期限が切れました。');
    phase='publish';this.reactionTrace('publish');this.sending=true;const result=await this.publish(signed,urls,signal);if(!current())return;
    if(!result.accepted)throw Error('すべてのwriteリレーでリアクションの受理を確認できませんでした。同じ操作を再試行できます。');

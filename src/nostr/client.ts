@@ -109,9 +109,10 @@ export function createTimelineClient(store: TimelineStore, options: {
   const receipts=zapReceiptQuery(rx,()=>({owner,authors}),hintBudget,options.onError);
   const queryZapReceipts:typeof receipts=(key,records,signal,discovery)=>receipts(key,records,AbortSignal.any([signal,receiptNetwork.signal]),discovery);
   const publicZapTarget:import('./repository').Lookup=async(ref,signal)=>{
-    const held=repository.peek(ref.id);if(held&&(!ref.expectedKind||held.kind===ref.expectedKind))return held;
-    if(ref.expectedKind)return repository.getBackground(ref,signal);
-    try{return await repository.getBackground({...ref,expectedKind:1},signal);}catch(error){if(signal.aborted)throw error;return repository.getBackground({...ref,expectedKind:1111},signal);}
+    const reference={...ref,...(ref.expectedKind===30023?{purpose:'article' as const}:{purpose:'display' as const})};
+    const held=repository.peek(ref.id,true);if(held&&(!ref.expectedKind||held.kind===ref.expectedKind))return held;
+    if(ref.expectedKind)return repository.getBackground(reference,signal);
+    try{return await repository.getBackground({...reference,expectedKind:1},signal);}catch(error){if(signal.aborted)throw error;try{return await repository.getBackground({...reference,expectedKind:1111},signal);}catch(error){if(signal.aborted)throw error;return repository.getBackground({...reference,expectedKind:7},signal);}}
   };
   const publicZapRecipient:import('../zap/publicReceipt').PublicZapPorts['recipient']=async(ref,signal)=>{
     const combined=AbortSignal.any([signal,receiptNetwork.signal]);

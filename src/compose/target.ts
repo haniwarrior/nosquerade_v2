@@ -1,3 +1,4 @@
+import {actionableComment} from '../post/comment';
 import {bech32} from '@scure/base';
 import type {Note} from '../timeline/store';
 import {replyTarget} from '../post/reply';
@@ -9,15 +10,17 @@ export {nip10Root as threadRoot} from '../post/nip10';
 import {nip10Root as threadRoot} from '../post/nip10';
 export function composePayload(draft:string,owner:string,target?:ComposeTarget):{content:string;tags:string[][]}{
  if(!target)return {content:draft,tags:[]};
- if(target.event.kind!==1)throw Error('この投稿形式にはNIP-22の返信処理が必要です。');
  const e=target.event,hint=safeRelayHint(target.relayHint)??'',tags:string[][]=[];
  if(target.mode==='quote'){
+  if(!([1,7].includes(e.kind)||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
   tags.push(['q',e.id,hint,e.pubkey]);
   if(e.pubkey!==owner)tags.push(['p',e.pubkey]);
   const bytes=Uint8Array.from(e.id.match(/../g)!,h=>parseInt(h,16));
-  const uri='nostr:'+bech32.encode('note',bech32.toWords(bytes));
+  const author=Uint8Array.from(e.pubkey.match(/../g)!,h=>parseInt(h,16));
+  const uri='nostr:'+(e.kind!==1?bech32.encode('nevent',bech32.toWords(Uint8Array.from([0,32,...bytes,2,32,...author,3,4,0,0,(e.kind>>>8)&255,e.kind&255])),5000):bech32.encode('note',bech32.toWords(bytes)));
   return {content:draft+(draft.endsWith('\n')?'':'\n')+uri,tags};
  }
+ if(e.kind!==1)throw Error('この投稿形式にはNIP-22の返信処理が必要です。');
  const root=threadRoot(e),parent=replyTarget(e);
  if(root)tags.push(['e',root.id,root.hint??'','root',...(root.author?[root.author]:[])]);
  if(!parent&&!e.tags.some(t=>t[0]==='e'))tags.push(['e',e.id,hint,'root',e.pubkey]);

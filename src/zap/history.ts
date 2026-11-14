@@ -2,7 +2,7 @@ import type {Note} from '../timeline/store';
 import type {Invoice} from './payment';
 import {validKey,type Preferences} from '../account/preferences';
 export const ZAP_HISTORY={count:50,bytes:262144,ttl:7*86400000};
-export interface ZapRecord {owner:string;target:string;kind:number;recipient:string;request:Note;requestJson?:string;amount:number;endpoint:string;nostrPubkey:string;relays:string[];createdAt:number;deadline:number;invoice?:Invoice;receipt?:Note;verifiedAt?:number;state:'request-signed'|'invoice-issued'|'wallet-requested'|'copied'}
+export interface ZapRecord {owner:string;target:string;kind:number;coordinate?:string;recipient:string;request:Note;requestJson?:string;amount:number;endpoint:string;nostrPubkey:string;relays:string[];createdAt:number;deadline:number;invoice?:Invoice;receipt?:Note;verifiedAt?:number;state:'request-signed'|'invoice-issued'|'wallet-requested'|'copied'}
 export type ZapHistoryPreferences=Pick<Preferences,'zapHistory'|'saveZapHistory'>;
 /** Shallow bounds only; no persisted claim is trusted until cryptographic restoration. */
 export function loadZapHistory(preferences:ZapHistoryPreferences,owner:string,now=Date.now()):ZapRecord[]{

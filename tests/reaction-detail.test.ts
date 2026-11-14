@@ -20,7 +20,7 @@ test('Reaction reference reuses recipient validation and only the final e relay 
   for(const hint of ['ws://relay.example','wss://127.0.0.1','wss://user:pass@relay.example','wss://localhost']){
     assert.deepEqual(reactionReference({...reaction,tags:[['e',id,hint],['p',self]]},self),{id,expectedAuthor:self});
   }
-  assert.deepEqual(reactionReference({...reaction,tags:[null,['e',id],['p',self]] as unknown as string[][]},self),{id,expectedAuthor:self});
+  assert.equal(reactionReference({...reaction,tags:[null,['e',id],['p',self]] as unknown as string[][]},self),undefined);
   for(const event of [reaction,{...reaction,tags:[['e','bad'],['p',self]]},{...reaction,tags:[['e',id],['p',other]]}]){
     const viewer=event===reaction?undefined:self;
     assert.equal(reactionReference(event,viewer),undefined);

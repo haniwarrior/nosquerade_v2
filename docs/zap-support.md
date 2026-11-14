@@ -331,3 +331,34 @@ ZapIndicatorは過去の確認済み状態と現在の送信可能性を分離�
 - テスト追加：`tests/zap-public.test.ts`、`tests/zap-public-fixture.ts`、`tests/zap-public-ui.tsx`、`tests/zap-public-ui.html`、`tests/zap-public-narrow.html`。
 - テスト更新：`tests/zap-receipt-network.test.ts`、`tests/zap-receipt-display.test.ts`。
 - 文書更新：`README.md`、`docs/zap-support.md`。`docs/zap-cross-device-research.md`は既存の未コミット成果物を変更せず保持。
+
+## Quote強調・Zap対象kindの拡張（2026-11-15）
+
+### 原因と責務
+
+Quote強調は検証済み参照先を受け取ってもkind:1/7に限定されていたため、kind:1111の著者判定まで到達しなかった。既存の非同期参照更新にkind:1111の構造判定を追加し、Comment自身の著者を使用する。PostCardのonResolvedでも署名/ID等を検証してから参照表示状態を更新する。q/p宣言やCommentの起点・親の著者だけでは強調しない。
+
+Zapはkind:7フッターでスロットを除外し、対象/受取人判定がkind:1およびkind:1起点Commentに限定され、履歴・公開レシートも1/1111限定だった。`zapEvent`で構造上のZap資格を分離し、通常TL採用/Replyの資格は変更しない。署名/ID/日時/期限/サイズの検証は共通Repository・ZapController・レシート復元の既存境界を維持する。
+
+### 対象・受取人
+
+- kind:1/7/1111は自身、kind:6は元kind:1、kind:16は検証済みrepostEvidenceを使用。未取得/不一致の元イベント、wrapperそのものはZap対象にしない。
+- kind:1111はactionableCommentで起点・親の構造整合を検査し、kind:7はvalidReactionを使用する。Commentの起点やReactionのpタグは送金先に使用しない。
+- 受取人は対象イベント自身の著者、または既存の有効な単一zapタグ。分配や不正なzapタグは従来どおり拒否。プロフィールのlud16/lud06・LNURL優先順位とHTTP制限は変更しない。
+- kind:30023は既存のvalidArticle/articleAddress/addressKeyを利用する。特定の検証済み記事イベントのe/kと、正規座標のaを9734へ併記する。記事の最新版解決とリポスト方式は変更しない。
+
+### 署名・請求書・復元
+
+9734のp/e/kは実対象に対応し、記事はaも署名前に追加する。通常リレーへの9734公開やアプリからの自動送金は追加しない。Coinos callback更新、Primalのdescription hash不一致拒否、BOLT11署名・金額・期限・ネットワーク・ハッシュ等は変更しない。
+
+既存ZapRecordに記事用の任意coordinateを追加し、既存レコードとの互換性を保つ。保存済み9734のaと一致させ、記事以外のaや不正座標は拒否する。9735のaは署名済み要求と完全一致させる。公開証拠でも要求・レシート・検証済み記事の座標を照合し、eの特定版IDも照合する。座標だけで別の版へ確認済み状態を流用しない。既存のID/kindキーにより元投稿とRepostカードは状態を共有し、異なるkindや送金先へ流用しない。
+
+公開証拠の元イベント取得は既存Background Repositoryを利用し、1111はdisplay、30023はarticle目的を指定する。kind未指定の場合のみ1→1111→7の有限フォールバックとし、記事はaからkind30023を確定する。常時購読・ポーリング・保存上限・検証件数/時間上限・接続上限は変更しない。公開復元は従来どおり現在のサービス情報との照合であり、過去の全Zap復元を保証しない。
+
+### 検証
+
+tests/zap-kinds.test.tsでQuote/Repost強調、対象/送金先、正常なBOLT11/9735、kind不一致、description改変、記事座標の欠落・不一致、ローカル/公開証拠復元、Repostと元対象の金色共有を検証する。既存のローカルHTTP/WebSocket・模擬Signer/ウォレットの試験も維持。
+
+tests/zap-kinds-ui.htmlとzap-kinds-narrow.htmlで、1280px通常テーマ/320pxこたつテーマの遅延Quote強調、各kindの金色表示・詳細・内側フッターなし・横はみ出しなしを確認した。UIの証拠状態はモックであり、暗号検証は単体・保存復元試験で確認した。iPhone実機/実LNURLサービス/実Signer/実ウォレットでの新対象への送金は未確認。公開サービスの請求書発行・送金は行っていない。
+
+最終確認：`npm test` 590/590成功、`npm run build`成功、`git diff --check`成功。既存のチャンク容量・静的/動的import併用警告は残る。今回の主な変更ファイル：src/post/presentation.ts、src/components/PostCard.tsx・PostFooter.tsx、src/zap/data.ts・payment.ts・controller.ts・history.ts・receipt.ts・publicReceipt.ts、src/nostr/client.ts。追加回帰：tests/zap-kinds.test.ts、zap-kinds-ui.tsx/html、zap-kinds-narrow.html。既存のZap fixtureと対象制限を確認していたテストも更新した。

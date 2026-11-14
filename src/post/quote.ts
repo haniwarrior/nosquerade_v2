@@ -15,9 +15,9 @@ function decodeLink(token:string,strict=true):EventReference|undefined {
       fields.set(type,[...(fields.get(type)??[]),bytes.slice(pos,pos+length)]);pos+=length;
     }
     const ids=fields.get(0),authors=fields.get(2),kinds=fields.get(3);
-    if(ids?.length!==1||ids[0].length!==32||authors&&(authors.length!==1||authors[0].length!==32)||kinds&&(kinds.length!==1||kinds[0].length!==4||strict&&![1,1111].includes(new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0))))return;
+    if(ids?.length!==1||ids[0].length!==32||authors&&(authors.length!==1||authors[0].length!==32)||kinds&&(kinds.length!==1||kinds[0].length!==4||strict&&![1,7,1111].includes(new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0))))return;
     const relayHint=fields.get(1)?.map(v=>safeRelayHint(new TextDecoder('utf-8',{fatal:true}).decode(v))).find(Boolean);
-    return {id:hex(ids[0]),...(relayHint?{relayHint}:{}),...(authors?{expectedAuthor:hex(authors[0])}:{}),...(kinds?{expectedKind:new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0) as 1|1111}:{})};
+    return {id:hex(ids[0]),...(relayHint?{relayHint}:{}),...(authors?{expectedAuthor:hex(authors[0])}:{}),...(kinds?{expectedKind:new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0) as 1|7|1111}:{})};
   }catch{return;}
 }
 export function decodeQuoteLink(token:string,_reference=false){return decodeLink(token);}
@@ -28,7 +28,7 @@ function quoteReferences(event:QuoteEvent):EventReference[]{
   if(event.kind!==1||!Array.isArray(event.tags))return [];
   const hasQ=event.tags.some(t=>Array.isArray(t)&&t[0]==='q');
   const links=Array.from(event.content.matchAll(linkPattern()),m=>decodeLink(m[0],false)).filter((r):r is EventReference=>!!r);
-  const linkedIds=new Set(links.filter(r=>r.expectedKind===undefined||[1,1111].includes(r.expectedKind)).map(r=>r.id));
+  const linkedIds=new Set(links.filter(r=>r.expectedKind===undefined||[1,7,1111].includes(r.expectedKind)).map(r=>r.id));
   const candidates:EventReference[]=[];
   for(const t of event.tags){
     if(!Array.isArray(t)||!isEventId(t[1])||t[1]===event.id)continue;
@@ -42,7 +42,7 @@ function quoteReferences(event:QuoteEvent):EventReference[]{
   for(const id of new Set(candidates.map(r=>r.id))){
     const tags=candidates.filter(r=>r.id===id),matched=links.filter(r=>r.id===id),all=[...tags,...matched];
     const authors=new Set(all.map(r=>r.expectedAuthor).filter(Boolean)),kinds=new Set(all.map(r=>r.expectedKind).filter(k=>k!==undefined));
-    if(authors.size>1||kinds.size>1||[...kinds].some(k=>![1,1111].includes(k))){if(hasQ)return [];continue;}
+    if(authors.size>1||kinds.size>1||[...kinds].some(k=>![1,7,1111].includes(k))){if(hasQ)return [];continue;}
     const relayHint=all.find(r=>r.relayHint)?.relayHint,expectedAuthor=[...authors][0],expectedKind=[...kinds][0];
     references.push({id,...(relayHint?{relayHint}:{}),...(expectedAuthor?{expectedAuthor}:{}),...(expectedKind!==undefined?{expectedKind}:{})});
   }

@@ -1,3 +1,4 @@
+import {verifiedEvent} from '../nostr/validation';
 import {articleReferences} from '../article/references';
 import {lazy,Suspense,Component,type ReactNode} from 'react';
 import {articleMarkdown} from '../article/markdown';
@@ -22,12 +23,12 @@ import {quotePresentation} from '../post/quote';
 import type {Lookup} from '../nostr/repository';
 import {repostTarget} from '../post/repost';
 import {ReactionBody} from './ReactionBody';
-import {reactionReference,type KnownEvent} from '../post/reaction';
+import {reactionReference,reactionEventReference,type KnownEvent} from '../post/reaction';
 import {QuotePreview} from './QuotePreview';
 const ArticleBody=lazy(()=>import('../article/ArticleBody'));
 class ArticleFallback extends Component<{children:ReactNode;fallback:ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return {failed:true};}render(){return this.state.failed?this.props.fallback:this.props.children;}}
-export const PostCard = memo(function PostCard({ note, articleMode, profileLookup,prefetchAuthor=false,onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
-  note: Note;articleMode?:ArticleMode;profileLookup?:ProfileInfoLookup;prefetchAuthor?:boolean;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
+export const PostCard = memo(function PostCard({ note, articleMode, profileLookup,prefetchAuthor=false,onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, reactionDetail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
+  note: Note;articleMode?:ArticleMode;profileLookup?:ProfileInfoLookup;prefetchAuthor?:boolean;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;reactionDetail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
 }) {
   const authorElement=useRef<HTMLElement>(null);
   useEffect(()=>{if(prefetchAuthor&&!detail&&profileLookup&&authorElement.current)return watchAuthor(authorElement.current,note.pubkey,profileLookup);},[prefetchAuthor,detail,profileLookup,note.pubkey]);
@@ -37,11 +38,11 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
   const mentions=article?.mentions??mentionReferences(note);
   const date = new Date(note.created_at * 1000);
   const [reference,setReference]=useState<Note|undefined>(()=>repostEvidence(note));
-  const resolved=useCallback((event:Note)=>setReference(event),[]);
+  const resolved=useCallback((event:Note)=>{void verifiedEvent(event).then(valid=>{if(valid)setReference(event);});},[]);
   const quote=quotePresentation(note);
   const repost=repostTarget(note);
   const presentation=postPresentation(note,viewer,reference,getKnownEvent,{quote:quote.target,repost});
-  const reaction=reactionReference(note,viewer,getKnownEvent);
+  const reaction=detail||reactionDetail?reactionEventReference(note,getKnownEvent):reactionReference(note,viewer,getKnownEvent);
   const state=displayState ?? presentation.state;
   const articleFallback=<div className="post-body">{note.kind===30023?articleMarkdown(note).plain:note.content}</div>;
   const body=<>
@@ -50,7 +51,7 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }
   </>;
-  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={note.kind===1?note.id:note.kind===16?undefined:repost?.id}>
+  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={[1,7,1111].includes(note.kind)?note.id:note.kind===16?([7,1111].includes(repostEvidence(note)?.kind??0)?repostEvidence(note)!.id:undefined):repost?.id}>
     <div className="post-top" data-state={state.header}>
       <time dateTime={date.toISOString()} title={date.toISOString()}>{localTime(note.created_at)}</time>
       <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>♡ Reaction</button>}{(note.kind===6||note.kind===16)&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"
@@ -58,6 +59,6 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{(article?mentions.length>0:presentation.mention)&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentions,event.currentTarget,event.detail===0,'mention')}>@ Mention</button>}{references.length>0&&<button type="button" className="reference-badge" aria-haspopup="dialog" disabled={!referenceUI} onClick={e=>referenceUI?.open(references,note.id,e.currentTarget)}>📎 Reference</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}>{body}</div>:body}
-    <PostFooter pubkey={note.pubkey} articleMode={articleMode} note={note} zapTarget={zapTarget(note.kind===16?reference??note:note,reference)} zapEnabled={quoteEnabled}/>
+    <PostFooter pubkey={note.pubkey} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
   </article>;
 });

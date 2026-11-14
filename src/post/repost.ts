@@ -1,12 +1,13 @@
+import {validReaction} from './reactionEvent';
 import {validArticle,parseArticleAddress,addressKey} from '../article/data';
-import {supportedComment} from './comment';
+import {actionableComment} from './comment';
 import {repostEvidence} from './repostEvidence';
 import type {Note} from '../timeline/store';
 import {isEventId,type EventReference} from './reply';
 import {safeRelayHint} from '../nostr/relayHint';
 /** A repost's own ID/timestamp never replace those of its referenced note. */
 export function repostTarget(event:{id?:string;kind:number;tags:unknown;content:string}):EventReference|undefined{
-  if(event.kind===16){const target=repostEvidence(event as Note),ref=parseGenericRepost(event);return target&&ref?{id:target.id,...(ref.relayHint?{relayHint:ref.relayHint}:{}),expectedKind:target.kind as 1111|30023,expectedAuthor:target.pubkey,...(target.kind===30023?{purpose:'article' as const,articleMode:ref.address?'latest' as const:'fixed' as const,embeddedEvent:JSON.stringify(target)}:event.content?{embeddedEvent:event.content}:{})}:undefined;}
+  if(event.kind===16){const target=repostEvidence(event as Note),ref=parseGenericRepost(event);return target&&ref?{id:target.id,...(ref.relayHint?{relayHint:ref.relayHint}:{}),expectedKind:target.kind as 7|1111|30023,expectedAuthor:target.pubkey,...(target.kind===1111?{purpose:'display' as const}:{}),...(target.kind===30023?{purpose:'article' as const,articleMode:ref.address?'latest' as const:'fixed' as const,embeddedEvent:JSON.stringify(target)}:event.content?{embeddedEvent:event.content}:{})}:undefined;}
   if(event.kind!==6||!Array.isArray(event.tags))return;
   const tags=event.tags.filter(t=>Array.isArray(t)&&t[0]==='e');
   if(!tags.length||tags.some(t=>!isEventId(t[1])||t[1]===event.id||!t.every((v:unknown)=>typeof v==='string')))return;
@@ -15,10 +16,10 @@ export function repostTarget(event:{id?:string;kind:number;tags:unknown;content:
   return {id:tags[0][1],...(relayHint?{relayHint}:{}),...(event.content?{embeddedEvent:event.content}:{})};
 }
 
-/** Explicit ordinary-card targets; wrappers, reactions and reference-only Comments are excluded. */
-export const repostableKind=(kind:number)=>kind===1||kind===1111||kind===30023;
+/** Explicit repost targets; direct-feed eligibility remains separate and wrappers never recurse. */
+export const repostableKind=(kind:number)=>kind===1||kind===7||kind===1111||kind===30023;
 export const genericRepostKind=(kind:number)=>repostableKind(kind)&&kind!==1;
-export const repostableTarget=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===1111&&supportedComment(event,known)||event.kind===30023&&validArticle(event);
+export const repostableTarget=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===7&&validReaction(event)||event.kind===1111&&actionableComment(event)||event.kind===30023&&validArticle(event);
 /** Untrusted declarations only; missing k is resolved solely from a verified embedded event. */
 export function parseGenericRepost(event:{kind:number;id?:string;tags:unknown;content:string}):EventReference|undefined{
  if(event.kind!==16||!Array.isArray(event.tags)||!event.tags.every(t=>Array.isArray(t)&&t.every((v:unknown)=>typeof v==='string')))return;
@@ -28,5 +29,5 @@ export function parseGenericRepost(event:{kind:number;id?:string;tags:unknown;co
  if(!es.length&&!address||es.some(t=>t.length<2||t.length>3||!isEventId(t[1])||t[1]===event.id)||new Set(es.map(t=>t[1])).size>1||ps.length>1||ps.some(t=>t.length<2||t.length>3||!isEventId(t[1]))||ks.length>1||ks.some(t=>t.length!==2||!/^(0|[1-9]\d*)$/.test(t[1])||!genericRepostKind(Number(t[1])))||!ks.length&&!event.content&&!address)return;
  if(address&&(ks.length&&ks[0][1]!=='30023'||ps.length&&ps[0][1]!==address.pubkey))return;
  const relayHint=[...as,...es].map(t=>safeRelayHint(t[2])).find(Boolean);
- return {id:es[0]?.[1]??addressKey(address!),...(address?{address,purpose:'article' as const}:{}),...(relayHint?{relayHint}:{}),...(address?{expectedKind:30023 as const}:ks.length?{expectedKind:Number(ks[0][1]) as 1|1111|30023}:{}),...(ps.length?{expectedAuthor:ps[0][1]}:{})};
+ return {id:es[0]?.[1]??addressKey(address!),...(address?{address,purpose:'article' as const}:{}),...(relayHint?{relayHint}:{}),...(address?{expectedKind:30023 as const}:ks.length?{expectedKind:Number(ks[0][1]) as 1|7|1111|30023}:{}),...(ps.length?{expectedAuthor:ps[0][1]}:{})};
 }

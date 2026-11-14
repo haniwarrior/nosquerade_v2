@@ -4,11 +4,11 @@
 
 ## 対応範囲と責務
 
-`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の対象はsupportedCommentが認めるkind:1起点のkind:1111、および検証済みkind:30023記事。記事の追加仕様は[articles.md](articles.md)を参照。以下の1111向け規則は記事の専用座標処理と分離する。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
+`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の対象はsupportedCommentが認めるkind:1起点のkind:1111、検証済みkind:7、およびkind:30023記事。記事の追加仕様は[articles.md](articles.md)を参照。以下の1111向け規則は記事の専用座標処理と分離する。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
 
 3段階：parseGenericRepostが未検証のタグ宣言を抽出→resolveGenericRepostが元イベントを取得・検証→repostableTargetが通常表示条件を検査。supportedCommentやdisplayableCommentの条件は変更していない。
 
-- kタグは0または1件。存在時は正規の`1111`または`30023`を許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
+- kタグは0または1件。存在時は正規の`7`、`1111`または`30023`を許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
 - eタグは有効な非自己IDが一意。同じIDの複数eは許容し、安全なヒントを選ぶ。pは省略可能、存在時は1件の有効な著者を要求し実イベントと照合する。
 - kなしは非空埋め込みが必須。JSONのkindだけで判定せず、イベント全体のID・ハッシュ・署名・著者・kind・created_at・期限・64KiB上限を検査。kありでも非空埋め込みが不正ならネットワークで救済しない。
 - 空contentはkで対応kindが確定した場合だけ、保持中／LRUを優先してID指定・kind:1111・limit:1の既存取得へ進む。kind総当たりはしない。
@@ -113,3 +113,19 @@ Safariでtests/generic-reposts.html（1025px通常）とgeneric-reposts-mobile.h
 ## kind:30023追加
 
 記事の受信・最新版/固定版解決・Markdown詳細・版指定を保持したkind16送信を追加した。既存の90+10と通信/容量上限は維持。固定版は完全な署名済み埋め込みが必須、最新版はa座標で有限取得する。詳細・検証・依存・永続化の制約は[articles.md](articles.md)。
+
+## kind:7対象の追加（2026-11-15）
+
+検証済みkind7をGeneric Repostの対象へ追加。e/p/k=7、署名済みJSON（保護指定時は非埋め込み）、既存broadcast設定に対応する。内側は日時＋共通ReactionBodyのみで、元投稿への置き換え・再帰展開・内側フッターはない。外側バッジからkind7自身を開く。保存復元・検証証拠の再検証も含む[仕様・テスト結果](reaction-event-actions.md)を参照。
+
+## kind:1111自身への操作拡張（2026-11-15）
+
+従来のroot1限定Repost資格を撤廃。`actionableComment`でNIP-22の起点/親宣言の構造・整合性を検査し、イベントID・署名・日時・期限・サイズを既存経路で検証する。起点イベント自体は取得しない。通常TLへCommentを直接採用する`supportedComment`や返信生成資格とは分離し、外部スコープの直接表示/返信は広げない。
+
+kind:16のe/p/kはComment自身のID/著者/1111を使用し、通常は完全な署名済みJSONを埋め込む。NIP-70の埋め込み・補助ブロードキャスト禁止は維持。埋め込みなしの有限取得・Repostバッジ詳細はpurpose=displayで共有Repositoryへ渡す。内側は既存の非再帰・非操作プレビューを維持する。
+
+IndexedDBのrepostTargetsも同じ操作用Comment検証を使用し、保護された外部Commentの非埋め込みRepostを復元可能。スキーマ・保存容量・90＋10予算・キュー・接続/取得上限は変更しない。
+
+## Zap対象解決（2026-11-15）
+
+kind:16のZapはrepostEvidenceで検証済みの元kind:7/1111/30023を対象とする。wrapperのID・kind・著者や、元Commentの起点/Reactionのp宛先を送金先へ使用しない。記事は固定版IDと既存の30023座標を9734/9735で照合する。元イベント未解決なら対象を推測しない。既存Repost送信・最新版/固定版解決は変更しない。

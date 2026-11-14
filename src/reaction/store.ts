@@ -1,6 +1,6 @@
 import {isExpired} from 'rx-nostr';
 import {verifiedEvent} from '../nostr/validation';
-import {ownReactionTarget} from './events';
+import {ownReactionTarget,ownReactionKind} from './events';
 import {isEventId} from '../post/reply';
 import type {Note} from '../timeline/store';
 export interface ReactionQueryResult {events:Note[];complete:boolean;notice?:string}
@@ -18,8 +18,8 @@ export class OwnReactionStore{
  notice?:string;
  constructor(private storage?:ReactionStorage,private query?:ReactionQuery,private knownEvent?:(id:string)=>Note|undefined){}
  subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
- latest=(target:string):Note|undefined=>{const event=this.views.get(target);const known=this.knownEvent?.(target),author=event?.tags.filter(t=>t[0]==='p').at(-1)?.[1]??event?.tags.filter(t=>t[0]==='e').at(-1)?.[3];return event&&!isExpired(event)&&(!known||known.kind===1&&(!author||known.pubkey===author))?event:undefined;};
- known=(target:string)=>[...this.events.values()].filter(e=>ownReactionTarget(e,this.owner??'')===target&&!isExpired(e)).sort(newest);
+ latest=(target:string,kind:1|7|1111=1):Note|undefined=>{const event=this.views.get(kind+':'+target);const known=this.knownEvent?.(target),author=event?.tags.filter(t=>t[0]==='p').at(-1)?.[1]??event?.tags.filter(t=>t[0]==='e').at(-1)?.[3];return event&&!isExpired(event)&&(!known||known.kind===kind&&(!author||known.pubkey===author))?event:undefined;};
+ known=(target:string,kind:1|7|1111=1)=>[...this.events.values()].filter(e=>ownReactionTarget(e,this.owner??'')===target&&ownReactionKind(e)===kind&&!isExpired(e)).sort(newest);
  configure(owner:string|undefined,network:string){
   const changed=owner!==this.owner;if(!changed&&network===this.network)return;
   this.epoch++;this.job?.abort();this.job=undefined;this.pending.clear();this.inFlight.clear();this.checked.clear();this.network=network;this.notice=undefined;
@@ -31,7 +31,7 @@ export class OwnReactionStore{
   this.events.clear();for(const e of evidence){const size=new TextEncoder().encode(JSON.stringify(e)).length;if(this.events.size>=REACTION_CACHE_COUNT||bytes+size>REACTION_CACHE_BYTES)continue;this.events.set(e.id,e);bytes+=size;}
   const deleted=new Set(evidence.filter(e=>this.events.has(e.id)&&e.kind===5&&(!e.tags.some(t=>t[0]==='k')||e.tags.some(t=>t[0]==='k'&&t[1]==='7'))).flatMap(e=>e.tags.filter(t=>t[0]==='e'&&isEventId(t[1])).map(t=>t[1])));
   const next=new Map<string,Note>();for(const e of this.events.values()){
-   const target=ownReactionTarget(e,this.owner??'');if(!target||deleted.has(e.id)||isExpired(e)||next.has(target))continue;next.set(target,e);
+   const target=ownReactionTarget(e,this.owner??'');if(!target||deleted.has(e.id)||isExpired(e)||next.has(ownReactionKind(e)+':'+target))continue;next.set(ownReactionKind(e)+':'+target,e);
   }
   this.views=next;this.emit();
  }
@@ -57,7 +57,7 @@ export class OwnReactionStore{
   if(!this.owner||!this.query||!this.pending.size||this.ended)return;
   const owner=this.owner,epoch=this.epoch,ids=[...this.pending].slice(0,50);ids.forEach(id=>{this.pending.delete(id);this.inFlight.add(id);});
   const job=new AbortController();this.job=job;
-  const known=[...new Set(ids.flatMap(id=>this.known(id).map(e=>e.id)))];
+  const known=[...new Set(ids.flatMap(id=>[...this.known(id,1),...this.known(id,7),...this.known(id,1111)].map(e=>e.id)))];
   try{const result=await this.query(owner,ids,known,job.signal);if(job.signal.aborted||epoch!==this.epoch)return;await this.accept(result.events,epoch);this.notice=result.notice;if(result.notice)this.emit();ids.forEach(id=>this.checked.set(id,Date.now()+(result.complete?300000:30000)));}
   catch{if(!job.signal.aborted&&epoch===this.epoch){this.notice='自分のリアクション状態を一部取得できませんでした。';this.emit();ids.forEach(id=>this.checked.set(id,Date.now()+30000));}}
   finally{if(this.job===job){this.job=undefined;this.inFlight.clear();while(this.checked.size>512)this.checked.delete(this.checked.keys().next().value!);if(this.pending.size)void this.pump();}}

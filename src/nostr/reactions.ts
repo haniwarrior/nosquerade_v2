@@ -3,6 +3,7 @@ import {Subscription} from 'rxjs';
 import {isExpired} from 'rx-nostr';
 import {planTimeline,MAX_REQ_BYTES,FALLBACK_REQ_BYTES} from './timelinePlan';
 import {reactionTarget,type KnownEvent} from '../post/reaction';
+import {recordEventSource} from './eventSource';
 import {HISTORY_LIMIT} from './config';
 import type {TimelineStore,ReactionReport} from '../timeline/store';
 import type {Diagnostic} from '../diagnostics';
@@ -43,8 +44,8 @@ export function subscribeReactions(rx:RxNostr,store:TimelineStore,viewer:string,
       }));
       const wait=setTimeout(()=>{if(!ended&&report.status!=='live'&&report.status!=='closed'){report.message='Reaction購読の開始またはEOSEを確認できていません。';publish();}},8000);all.add(()=>clearTimeout(wait));
       const req=createRxForwardReq(id);
-      group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{
-        if(!ended&&report.status!=='closed'&&!isExpired(event)&&reactionTarget(event,viewer,known))store.receive(event);
+      group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event,from})=>{
+        if(!ended&&report.status!=='closed'&&!isExpired(event)&&reactionTarget(event,viewer,known)){recordEventSource(event,from);store.receive(event);}
       }));
       req.emit(filter);
     };

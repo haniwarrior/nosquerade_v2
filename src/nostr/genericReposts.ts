@@ -1,7 +1,8 @@
 import {validArticle,matchesAddress} from '../article/data';
-import {isExpired} from 'rx-nostr';import type {Note} from '../timeline/store';import type {Lookup} from './repository';import {verifiedEvent} from './validation';import {parseGenericRepost,repostableTarget,genericRepostKind} from '../post/repost';import {rememberRepost,repostEvidence} from '../post/repostEvidence';import {protectedEvent} from '../compose/repost';
+import {isExpired} from 'rx-nostr';import type {Note} from '../timeline/store';import type {Lookup} from './repository';import {verifiedEvent} from './validation';import {parseGenericRepost,repostableTarget,genericRepostKind} from '../post/repost';import {rememberRepost,repostEvidence,forgetRepost} from '../post/repostEvidence';import {protectedEvent} from '../compose/repost';
 /** Validation/admission, separate from synchronous tag parsing and UI. No kind probing. */
 export async function resolveGenericRepost(event:Note,lookup:Lookup|undefined,signal:AbortSignal,known?:(id:string)=>Note|undefined,mode:'receive'|'publish'='receive'):Promise<boolean>{
+ forgetRepost(event); // A fresh trust-boundary validation must not retain an earlier success.
  try{signal.throwIfAborted();const ref=parseGenericRepost(event);if(!ref||isExpired(event)||!await verifiedEvent(event))return false;
  let target:Note|undefined,embedded:Note|undefined;
  if(event.content){try{embedded=JSON.parse(event.content);}catch{return false;}
@@ -14,7 +15,7 @@ export async function resolveGenericRepost(event:Note,lookup:Lookup|undefined,si
   else if(lookup)target=await lookup({...ref,expectedKind:30023,purpose:'article',lowPriority:true},signal);
   if(mode==='publish'&&!event.content)return true; // Composer already verified the protected source; no embedding is permitted.
  }else if(embedded)target=embedded;
- else if(ref.expectedKind&&ref.expectedKind!==30023){target=known?.(ref.id);if(!target&&lookup)target=await lookup({...ref,lowPriority:true},signal);}
+ else if(ref.expectedKind&&ref.expectedKind!==30023){target=known?.(ref.id);if(!target&&lookup)target=await lookup({...ref,...(ref.expectedKind===1111?{purpose:'display' as const}:{}),lowPriority:true},signal);}
  signal.throwIfAborted();if(!target||!genericRepostKind(target.kind)||!ref.address&&target.id!==ref.id||ref.expectedKind!==undefined&&target.kind!==ref.expectedKind||ref.expectedAuthor&&target.pubkey!==ref.expectedAuthor||!repostableTarget(target,known)||isExpired(target)||!await verifiedEvent(target)||ref.address&&!matchesAddress(target,ref.address)||target.kind===30023&&!validArticle(target))return false;
  signal.throwIfAborted();rememberRepost(event,target);return true;
  }catch{return false;}

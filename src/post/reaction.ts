@@ -1,3 +1,4 @@
+import {reactionEventTarget} from './reactionEvent';
 import {isEventId,type EventReference} from './reply';
 import {safeRelayHint} from '../nostr/relayHint';
 import {validKey} from '../account/preferences';
@@ -5,15 +6,9 @@ import type {Note} from '../timeline/store';
 export type KnownEvent=(id:string)=>Note|undefined;
 /** NIP-25's final e/p tags are authoritative; never fall back from broken final tags. */
 export function reactionTarget(event:{id?:string;kind:number;tags:unknown},viewer:string|undefined,known?:KnownEvent):string|undefined{
-  if(event.kind!==7||!validKey(viewer)||!Array.isArray(event.tags))return;
-  const tags=event.tags;
-  const last=(name:string)=>tags.filter(t=>Array.isArray(t)&&t[0]===name).at(-1);
-  const e=last('e'),p=last('p');
-  if(!e||!p||!e.every((v:unknown)=>typeof v==='string')||!p.every((v:unknown)=>typeof v==='string')||!isEventId(e[1])||e[1]===event.id||!validKey(p[1])||p[1]!==viewer)return;
-  if(e[3]!==undefined&&(!validKey(e[3])||e[3]!==viewer))return;
-  if(tags.some(t=>Array.isArray(t)&&((t[0]==='k'&&(t[1]!=='1'||!t.every((v:unknown)=>typeof v==='string')))||t[0]==='a')))return;
-  const target=known?.(e[1]);if(target&&(target.id!==e[1]||target.kind!==1||target.pubkey!==viewer))return;
-  return e[1];
+  const ref=reactionEventTarget(event);if(!ref||![1,7,1111].includes(ref.kind)||!validKey(viewer)||ref.author!==viewer||!(event.tags as string[][]).some(t=>t[0]==='p'))return;
+  const target=known?.(ref.id);if(target&&(target.id!==ref.id||target.kind!==ref.kind||target.pubkey!==viewer))return;
+  return ref.id;
 }
 export function reactionContent(content:string):string{
   if(content==='+'||content==='')return '❤️';
@@ -28,5 +23,12 @@ export function reactionReference(event:Parameters<typeof reactionTarget>[0],vie
   const id=reactionTarget(event,viewer,known);if(!id)return;
   const e=(event.tags as string[][]).filter(tag=>Array.isArray(tag)&&tag[0]==='e').at(-1)!;
   const relayHint=safeRelayHint(e[2]);
-  return {id,expectedAuthor:viewer,...(relayHint?{relayHint}:{})};
+  return {id,expectedAuthor:viewer,...(reactionEventTarget(event)!.kind!==1?{expectedKind:reactionEventTarget(event)!.kind as 7|1111}:{}),...(reactionEventTarget(event)?.kind===1111?{purpose:'display' as const}:{}),...(relayHint?{relayHint}:{})};
+}
+
+/** Referenced reaction details are not restricted to notifications addressed to the viewer. */
+export function reactionEventReference(event:Parameters<typeof reactionTarget>[0],known?:KnownEvent):EventReference|undefined{
+ const ref=reactionEventTarget(event);if(!ref||![1,7,1111].includes(ref.kind)||!ref.author)return;
+ const target=known?.(ref.id);if(target&&(target.id!==ref.id||target.kind!==ref.kind||target.pubkey!==ref.author))return;
+ return {id:ref.id,expectedKind:ref.kind as 1|7|1111,...(ref.kind===1111?{purpose:'display' as const}:{}),expectedAuthor:ref.author,...(ref.relayHint?{relayHint:ref.relayHint}:{})};
 }
