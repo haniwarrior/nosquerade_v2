@@ -46,7 +46,7 @@ export class EventRepository {
       const controller=new AbortController(),current={controller,promise:undefined as unknown as Promise<Note>,users:0};operation=current;this.operations.set(key,current);
       current.promise=Promise.resolve().then(async()=>{
         if(controller.signal.aborted)throw aborted();
-        const embedded=reference.embeddedEvent?await embeddedNote(reference.id,reference.embeddedEvent):undefined;
+        const embedded=reference.embeddedEvent?await embeddedNote(reference.id,reference.embeddedEvent,reference.expectedKind??1):undefined;
         if(controller.signal.aborted)throw aborted();
         return embedded??this.lookup({id:reference.id,relayHint:reference.relayHint,expectedKind:reference.expectedKind,purpose:reference.purpose},controller.signal);
       }).then(async event=>{

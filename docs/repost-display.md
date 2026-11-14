@@ -57,3 +57,7 @@ commit・pushは行っていない。
 仕様：[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)。rx-nostrのNIP-40判定とcrypto検証はインストール済みパッケージの現行ソースを確認した。
 
 初回履歴は現在、kind1/6/7を合算して最新100件。フォロー分割合計の候補予算100件と表示上限を分離する。詳細は [focus-history-video.md](focus-history-video.md)。
+
+## Generic Repost追加（2026-11-14）
+
+kind:6の既存動作を維持し、対応済み1111を対象とするkind:16を追加。対象の検証完了後だけ通常カードへ採用する。UIと詳細履歴は共通で、外側・ソートはリポスト日時、内側は元イベント日時。新しい対象条件・90＋10の初回予算・永続化・検証記録は [generic-reposts.md](generic-reposts.md) を参照。

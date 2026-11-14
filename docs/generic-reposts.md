@@ -1,0 +1,111 @@
+# NIP-18 Generic Repost（kind:16）
+
+2026-11-14実装。kind:6のkind:1対象・日時・並び順・既存の不正埋め込み時フォールバックは維持する。
+
+## 対応範囲と責務
+
+`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の追加対象はsupportedCommentが認めるkind:1起点のkind:1111のみ。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
+
+3段階：parseGenericRepostが未検証のタグ宣言を抽出→resolveGenericRepostが元イベントを取得・検証→repostableTargetが通常表示条件を検査。supportedCommentやdisplayableCommentの条件は変更していない。
+
+- kタグは0または1件。存在時は正規の`1111`だけを許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
+- eタグは有効な非自己IDが一意。同じIDの複数eは許容し、安全なヒントを選ぶ。pは省略可能、存在時は1件の有効な著者を要求し実イベントと照合する。
+- kなしは非空埋め込みが必須。JSONのkindだけで判定せず、イベント全体のID・ハッシュ・署名・著者・kind・created_at・期限・64KiB上限を検査。kありでも非空埋め込みが不正ならネットワークで救済しない。
+- 空contentはkで対応kindが確定した場合だけ、保持中／LRUを優先してID指定・kind:1111・limit:1の既存取得へ進む。kind総当たりはしない。
+- 保護元イベントを埋め込んだ16は採用しない。署名済みwrapper／targetのcontent・tagsは変更しない。
+
+検証済みtargetは`post/repostEvidence.ts`のWeakMapでwrapperと対応付ける。未検証16はsupportedPost／Storeで拒否。解決後もtargetの期限と既知の親・起点との整合を確認する。target自体を独立したTL投稿として挿入しない。WeakMapだけで永続化の証明済みフラグを保存することはない。
+
+## 有限取得と優先順位
+
+GenericRepostResolverは1 worker／待機16候補／既知ID2000。埋め込みなしの新規lookup開始は最大20件/分（resolver世代内）。失敗・未対応IDをEOSEや再接続で毎回取り直さない。上限超過・失敗は非表示。再接続では同じresolverを使い、アカウント／リレー／follow変更による購読終了では中止・破棄する。
+
+対象REQは既存EventRepository・共有LRU50件/2MiB・共有接続・安全なread先とヒント最大8先・8秒タイムアウトを使用。候補の取得はpreview待ち行列で低優先順位とし、通常Quote／Reference待ち要求を先に処理する。同じIDへの通常preview要求が合流した場合は優先順位を昇格。実行中の1件は最大タイムアウトまで共有する。新しい常時接続／常時購読は追加しない。
+
+## TLの初回90＋10
+
+同じREQ／同じsubscription IDで2フィルターを送る。
+
+```json
+[
+  {"kinds":[1,6,1111],"authors":["…"],"limit":90},
+  {"kinds":[16],"authors":["…"],"limit":10}
+]
+```
+
+authors分割全体で各リレーの合計を90＋10に配分。NIP-11のmax_limitが小さい場合はさらに減らす。#kは付けずk欠落候補も受ける。limit:0の分割も新着は受信する。90:10は初回要求だけで、リアルタイム新着の表示比率制限や16の別保持枠は作らない。EOSE後も既存forward購読を維持。未対応16の不足分を履歴遡りで補充しない。
+
+REQサイズ計算も同じ2フィルターを使い、authors重複分を含めて分割する。最大32購読・一時取得用3枠予約を維持する。このため従来より必要分割数は増える。例：5000人・16KiB上限は42分割が必要なので全体を安全に停止して制限を報告する。5000人・32KiBでは21分割で取得可能。固定のフォロー人数制限ではなく、リレーのサイズ／購読枠制約によるもの。
+
+Storeは既存のリポスト日時順・ID重複排除、履歴100／表示200／保留200／各4MiBを維持。wrapper外に保持するtargetのバイトも計上する。
+
+## UI・フッター
+
+6/16は同じRepostバッジとQuotePreviewを再利用。外側日時・並び順はwrapper、内側日時はtarget。内側は日時＋本文のみ、再帰カードやフッターは作らない。16の検証済みtargetをそのままプレビューに渡す。バッジはexpectedKind／expectedAuthor／必要なら埋め込みを持つ参照で既存の単一詳細モーダルを開く。返信元たどり・戻る・スクロール復元は共通。
+
+フッターのReplyは元1111への既存NIP-22返信、Repostは元1111への16送信。QuoteとReactionは元1111への既存制限で無効。Zapは元1111に対する既存条件をそのまま適用。🎭はwrapperのpubkey、つまりリポストしたユーザー。通常kind:1／kind:6の操作対象は維持する。resolveComposeTargetのComment許可を一律に変えず、Repost専用のresolveRepostTargetを追加した。
+
+## 送信・保護・再送
+
+共通repostPayloadでkind:1→6、対応1111→16。16はe（ID＋安全なヒント）、p（著者）、k（1111）を生成し、通常は署名済みtargetのJSONを埋める。NIP-70の厳密な`["-"]`がある場合は空contentにし、設定ONでも元イベントをbroadcastしない。
+
+既存Signer／アカウント再確認／writeリレー／肯定的OKを再利用。再送比較にkindも含め、失敗後は同じ署名・IDを再使用する。成功後、broadcast設定ONかつ非保護の場合だけ、元イベントを改変・再署名せず送る。broadcast失敗は既存どおり補助結果として扱う。publish許可リストへ16を追加し、非空contentは送信時にも対象検証する。
+
+## 永続化・ユーザーページ
+
+IndexedDBスキーマversion:1を維持。アカウントキャッシュに任意のrepostTargets配列を追加（最大100件、全体4MiB以内でwrapperと合わせて選択）。空contentの16も対象を再検証して復元できる。復元時にwrapper・targetの署名等と同じadmissionを実行し、不正／不足は表示しない。旧キャッシュはそのまま利用でき、旧クライアントは16を除外できる。
+
+UserPageQueryの投稿kindへ16を追加。同じ既存ページ用rx接続内にEventRepositoryを置き、同じResolverを使用する。候補の対象解決にもページ単位の有限時間（既定8秒）を設け、失敗対象は非表示。30件追加・until境界・ID重複排除・最大960件の重なり取得・既存リレー上限は維持。メモリキャッシュの4MiB計算にもtargetを含め、再訪問時は保持済み検証結果を再利用する。
+
+## 検証と制約
+
+ローカルWS・模擬Signerで受信・公開・kindフィルター・90＋10・EOSE後新着・不正署名拒否・CLOSE・ユーザーページ・保存復元を検証。単体でkあり/なし、不正タグ、外部Comment、期限、k/ID/著者矛盾、候補数／要求数上限、中止、保護投稿、同一署名再送とbroadcastを検証する。既存kind:6、Reply、Reaction、Zapの回帰テストも実行する。
+
+Safariでtests/generic-reposts.html（1025px通常）とgeneric-reposts-mobile.html（320pxこたつ）の両方PASS：6/16併存、外側／内側日時、JSON非表示、詳細・返信元・戻る、スクロール復元、Reply対象、Quote／Reaction無効化、kind:16の模擬公開、横はみ出しなし。公開リレーへの自動投稿・送金は行わない。iPhone実機／PWAと実署名拡張の操作は未確認。
+
+a座標解決、外部Commentの通常Repost、その他kind、候補上限を超える完全取得、未取得の保護元投稿の表示は対象外。通信制限下では一部の有効16も非表示になり得る。
+
+最終確認：npm test **547/547成功**、npm run build成功（既存のチャンクサイズ／動的import警告のみ）、git diff --check成功。
+
+## 変更ファイル
+
+- `README.md`
+- `docs/generic-reposts.md`
+- `docs/repost-display.md`
+- `docs/repost-publishing.md`
+- `src/clientInfo/data.ts`
+- `src/components/PostCard.tsx`
+- `src/components/PostFooter.tsx`
+- `src/compose/controller.ts`
+- `src/compose/repost.ts`
+- `src/compose/resolve.ts`
+- `src/nostr/client.ts`
+- `src/nostr/genericReposts.ts`
+- `src/nostr/previewQueue.ts`
+- `src/nostr/publish.ts`
+- `src/nostr/repository.ts`
+- `src/nostr/timelinePlan.ts`
+- `src/nostr/timelineSubscription.ts`
+- `src/nostr/validation.ts`
+- `src/persistence/data.ts`
+- `src/post/comment.ts`
+- `src/post/presentation.ts`
+- `src/post/reply.ts`
+- `src/post/repost.ts`
+- `src/post/repostEvidence.ts`
+- `src/timeline/store.ts`
+- `src/user/pageCache.ts`
+- `src/user/pageQuery.ts`
+- `tests/client.test.ts`
+- `tests/follow-timeline.test.ts`
+- `tests/generic-repost-network.test.ts`
+- `tests/generic-repost.test.ts`
+- `tests/generic-reposts-mobile.html`
+- `tests/generic-reposts.html`
+- `tests/generic-reposts.tsx`
+- `tests/large-follow.test.ts`
+- `tests/nip22-network.test.ts`
+- `tests/reaction-network.test.ts`
+- `tests/repost-network.test.ts`
+- `tests/repost-publishing.test.ts`
+- `tests/timeline-persistence-network.test.ts`

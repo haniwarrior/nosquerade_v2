@@ -1,3 +1,4 @@
+import {retainedBytes} from '../post/repostEvidence';
 import {showReply,directOwn,replyRelation,limitForeign,PARENT_BYTES,PARENT_COUNT,type ReplyFilterSettings,type Known} from '../replyFilter/data';
 import {supportedPost,supportedComment} from '../post/comment';
 import type {ScrollPosition} from '../persistence/data';
@@ -21,7 +22,7 @@ export interface TimelineSnapshot {
   relays: readonly RelayView[];
 }
 const compare = (a: Note, b: Note) => b.created_at - a.created_at || a.id.localeCompare(b.id);
-const bytes = (event: Note) => new TextEncoder().encode(JSON.stringify(event)).length;
+const bytes = retainedBytes;
 function bounded(notes: Note[], count: number): Note[] {
   let size = 0;
   return notes.sort(compare).slice(0, count).filter(note => {
@@ -71,7 +72,7 @@ export class TimelineStore {
     if(removed.length)this.publish({notes:this.snapshot.notes.filter(n=>!invalid.has(n.id)),pendingCount:this.pending.length,pendingOverflow:this.pending.length>0&&this.snapshot.pendingOverflow});
   };
   revalidateReactions=()=>{
-    const valid=(n:Note)=>n.kind===1111?supportedComment(n,this.knownReactionTarget??this.findEvent):n.kind!==7||!!reactionTarget(n,this.reactionOwner,this.knownReactionTarget??this.findEvent);
+    const valid=(n:Note)=>n.kind===16?supportedPost(n,this.knownReactionTarget??this.findEvent):n.kind===1111?supportedComment(n,this.knownReactionTarget??this.findEvent):n.kind!==7||!!reactionTarget(n,this.reactionOwner,this.knownReactionTarget??this.findEvent);
     const notes=this.snapshot.notes.filter(valid),pending=this.pending.filter(valid);
     if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
   };

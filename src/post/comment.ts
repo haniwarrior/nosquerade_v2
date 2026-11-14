@@ -1,3 +1,4 @@
+import {repostEvidence} from './repostEvidence';
 import {validCommentScope} from './commentDisplay';
 import type {Note} from '../timeline/store';
 import {isEventId,nip10ReplyTarget,nip10Root,nip10IsRoot} from './nip10';
@@ -44,7 +45,7 @@ export function supportedComment(event:Note,known?:(id:string)=>Note|undefined):
  return (!root||root.kind===1&&root.pubkey===t.root.author&&nip10IsRoot(root))&&(!parent||referenceMatches(t.parent,parent));
 }
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known);
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&supportedComment(repostEvidence(event)!,known);
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>supportedComment(event)||validCommentScope(event);

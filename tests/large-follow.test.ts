@@ -27,26 +27,27 @@ async function relay(limits:RelayLimits,rejectPart=-1,delayInfo=0){
 test('byte-based plans cover all 200/201/500/1000/5000 authors, minimize parts and cap total history',()=>{
   for(const size of [200,201,500,1000,5000])for(const bytes of [16*1024,64*1024,512*1024]){
     const authors=keys(size),plan=planTimeline(authors,{max_message_length:bytes,max_subscriptions:300});
+    if(size===5000&&bytes===16384){assert.match(plan.error!,/42購読/);continue;}
     assert.equal(plan.error,undefined);assert.deepEqual(plan.parts.flatMap(p=>p.authors),authors);
-    assert.ok(plan.parts.every(p=>reqBytes('f000:0',p)<=bytes));assert.equal(plan.parts.reduce((n,p)=>n+p.limit,0),100);
+    assert.ok(plan.parts.every(p=>reqBytes('f000:0',p)<=bytes));assert.equal(plan.parts.reduce((n,p)=>n+p.limit+(p.genericLimit??0),0),100);
     if(plan.parts.length>1){const both={authors:[...plan.parts[0].authors,plan.parts[1].authors[0]],limit:100};assert.ok(reqBytes('f'.repeat(24)+':0',both)>bytes);}
   }
-  assert.equal(planTimeline(keys(5000),{max_message_length:512*1024}).parts.length,1);
-  const reduced=planTimeline(keys(500),{max_message_length:16384,max_subscriptions:4});assert.equal(reduced.parts.length,0);assert.match(reduced.error!,/全500人.*3購読/);
+  assert.equal(planTimeline(keys(5000),{max_message_length:512*1024}).parts.length,2);
+  const reduced=planTimeline(keys(500),{max_message_length:16384,max_subscriptions:4});assert.equal(reduced.parts.length,0);assert.match(reduced.error!,/全500人.*5購読/);
   assert.match(planTimeline(keys(10),{max_message_length:20}).error!,/格納できません/);
   assert.ok(planTimeline(keys(500),{max_message_length:16384,max_limit:1}).parts.every(p=>p.limit===1));
 });
 test('actual WebSocket REQs cover thousands with one socket, bounded bytes/history, dedup and CLOSE every split',async(t)=>{
-  const r=await relay({max_message_length:16384,max_subscriptions:300}),store=new TimelineStore(0,[r.url]),client=createTimelineClient(store,{relays:[r.url],websocketCtor:WebSocket});
+  const r=await relay({max_message_length:32768,max_subscriptions:300}),store=new TimelineStore(0,[r.url]),client=createTimelineClient(store,{relays:[r.url],websocketCtor:WebSocket});
   const signer=seckeySigner('9'.repeat(64)),key=await signer.getPublicKey(),note=await signer.signEvent({kind:1,created_at:Math.floor(Date.now()/1000),content:'live',tags:[]});
   try{
     for(const size of [200,201,500,1000,5000]){
       const authors=keys(size);authors[authors.length-1]=key;authors.sort();
-      const before=r.requests.length,plan=planTimeline(authors,{max_message_length:16384,max_subscriptions:300});client.setTimeline(owner,authors);
+      const before=r.requests.length,plan=planTimeline(authors,{max_message_length:32768,max_subscriptions:300});client.setTimeline(owner,authors);
       await wait(()=>r.requests.length===before+plan.parts.length);
       const batch=r.requests.slice(before),filters=batch.map(v=>v.message[2]);
       assert.deepEqual(filters.flatMap(f=>f.authors).sort(),authors);
-      assert.ok(batch.every(v=>Buffer.byteLength(JSON.stringify(v.message))<=16384));assert.equal(filters.reduce((n,f)=>n+f.limit,0),100);
+      assert.ok(batch.every(v=>Buffer.byteLength(JSON.stringify(v.message))<=32768));assert.equal(batch.reduce((n,v)=>n+v.message.slice(2).reduce((sum:number,f:any)=>sum+f.limit,0),0),100);
       await wait(()=>store.getSnapshot().timelineReports[0]?.confirmed===plan.parts.length);
       const target=batch.find(v=>v.message[2].authors.includes(key))!;
       for(let n=0;n<2;n++)target.ws.send(JSON.stringify(['EVENT',target.message[1],note]));
@@ -81,10 +82,10 @@ test('read-relay change closes all split subscriptions while identical follow se
   const first=await relay({max_message_length:16384,max_subscriptions:300}),second=await relay({max_message_length:16384,max_subscriptions:300});
   const store=new TimelineStore(0,[first.url]),client=createTimelineClient(store,{relays:[first.url],websocketCtor:WebSocket}),authors=keys(1000);
   try{
-    client.setTimeline(owner,authors);await wait(()=>first.requests.length===5);
+    client.setTimeline(owner,authors);const count=planTimeline(authors,{max_message_length:16384,max_subscriptions:300}).parts.length;await wait(()=>first.requests.length===count);
     const config=[{url:second.url,read:true,write:false}];client.setRelays(config);client.setRelays(config);client.setTimeline(owner,[...authors].reverse());
-    await wait(()=>second.requests.length===5&&first.wss.clients.size===0);
-    assert.equal(first.stats().closes,5);assert.deepEqual(second.requests.flatMap(v=>v.message[2].authors).sort(),authors);
-    assert.equal(second.stats().connections,1);client.setTimeline(undefined,[]);await wait(()=>second.stats().closes===5);
+    await wait(()=>second.requests.length===count&&first.wss.clients.size===0);
+    assert.equal(first.stats().closes,count);assert.deepEqual(second.requests.flatMap(v=>v.message[2].authors).sort(),authors);
+    assert.equal(second.stats().connections,1);client.setTimeline(undefined,[]);await wait(()=>second.stats().closes===count);
   }finally{client();await first.close();await second.close();}
 });

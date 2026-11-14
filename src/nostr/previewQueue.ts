@@ -16,6 +16,7 @@ export class PreviewQueue {
       const promise=new Promise<Note>((a,b)=>{resolve=a;reject=b;});
       job={reference,controller:new AbortController(),users:0,promise,resolve,reject};this.jobs.set(key,job);this.waiting.push(job);
     }
+    if(!reference.lowPriority&&job.reference.lowPriority)job.reference={...job.reference,lowPriority:false};
     const operation=job;operation.users++;
     const result=new Promise<Note>((resolve,reject)=>{
       let done=false;
@@ -26,7 +27,7 @@ export class PreviewQueue {
     this.drain();return result;
   };
   private drain(){
-    if(this.active||this.disposed)return;const job=this.waiting.shift();if(!job)return;this.active=job;
+    if(this.active||this.disposed)return;this.waiting.sort((a,b)=>Number(!!a.reference.lowPriority)-Number(!!b.reference.lowPriority));const job=this.waiting.shift();if(!job)return;this.active=job;
     Promise.resolve().then(()=>{if(job.controller.signal.aborted)throw aborted();return this.lookup(job.reference,job.controller.signal);}).then(job.resolve,job.reject).finally(()=>{if(this.jobs.get(lookupKey(job.reference))===job)this.jobs.delete(lookupKey(job.reference));if(this.active===job)this.active=undefined;this.drain();});
   }
   clear(){for(const job of this.jobs.values()){job.controller.abort();job.reject(aborted());}this.waiting=[];this.jobs.clear();}

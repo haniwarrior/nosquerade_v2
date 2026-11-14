@@ -1,3 +1,4 @@
+import {repostEvidence} from '../post/repostEvidence';
 import {ReferenceContext} from '../reference/context';
 import {referencePresentation} from '../post/reference';
 import {zapTarget} from '../zap/data';
@@ -27,7 +28,7 @@ export const PostCard = memo(function PostCard({ note, profileLookup,prefetchAut
   const openUsers=useContext(UserInfoContext),referenceUI=useContext(ReferenceContext);
   const references=note.kind===1||note.kind===1111?referencePresentation(note).references:[];
   const date = new Date(note.created_at * 1000);
-  const [reference,setReference]=useState<Note>();
+  const [reference,setReference]=useState<Note|undefined>(()=>repostEvidence(note));
   const resolved=useCallback((event:Note)=>setReference(event),[]);
   const quote=quotePresentation(note);
   const repost=repostTarget(note);
@@ -35,19 +36,19 @@ export const PostCard = memo(function PostCard({ note, profileLookup,prefetchAut
   const reaction=reactionReference(note,viewer,getKnownEvent);
   const state=displayState ?? presentation.state;
   const body=<>
-    {note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:note.content} enabled={quoteEnabled}/>}
-    {note.kind===6&&(repost?<QuotePreview displayReference={false} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
+    {note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:note.content} enabled={quoteEnabled}/>}
+    {(note.kind===6||note.kind===16)&&(repost?<QuotePreview displayReference={false} known={note.kind===16?repostEvidence(note):undefined} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }
   </>;
-  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={note.kind===1?note.id:repost?.id}>
+  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={note.kind===1?note.id:note.kind===16?undefined:repost?.id}>
     <div className="post-top" data-state={state.header}>
       <time dateTime={date.toISOString()} title={date.toISOString()}>{localTime(note.created_at)}</time>
-      <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>♡ Reaction</button>}{note.kind===6&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"
+      <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>♡ Reaction</button>}{(note.kind===6||note.kind===16)&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"
         onClick={event=>onReply(presentation.reply!,note.id,event.currentTarget)}>↩︎ Reply</button>}
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{presentation.mention&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentionReferences(note),event.currentTarget,event.detail===0,'mention')}>@ Mention</button>}{references.length>0&&<button type="button" className="reference-badge" aria-haspopup="dialog" disabled={!referenceUI} onClick={e=>referenceUI?.open(references,note.id,e.currentTarget)}>📎 Reference</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}>{body}</div>:body}
-    <PostFooter pubkey={note.pubkey} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
+    <PostFooter pubkey={note.pubkey} note={note} zapTarget={zapTarget(note.kind===16?reference??note:note,reference)} zapEnabled={quoteEnabled}/>
   </article>;
 });

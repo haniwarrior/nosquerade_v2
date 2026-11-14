@@ -324,3 +324,7 @@ Zap送信の調査修正：Coinosの初期GETごとに変わるcallbackへ対応
 note／neventを本文内の日時＋1行プレビューと「📎 Reference」一覧で表示。既存Quote対象は除外し、同一IDは重複表示しない。一覧は5件ずつ取得・追加し、通常の投稿カードと共通フッター操作を利用する。npub（nostr:なしも対応）／nprofileは表示名を優先するクリック可能なMentionとして既存ユーザー情報モーダルへ接続する。aboutにも参照プレビューを表示する。上限・通信・検証記録は [docs/references.md](docs/references.md)。
 
 Quote／Referenceでは、検証済みの外部スコープkind:1111（ハッシュタグ・Web URL等）も表示できる。通常TL・ユーザーページ一覧・返信送信のNIP-22対応範囲は従来どおり。表示用検証・取得と操作制限の詳細は [docs/nip22-replies.md](docs/nip22-replies.md) と [docs/references.md](docs/references.md) を参照。
+
+## Generic Repost（kind:16）
+
+通常表示に対応するkind:1111返信のリポストを受信・表示・送信できる。kind:1は従来どおりkind:6を使用する。外部スコープComment・未対応kindは通常Repostへ採用しない。フォローTLの初回履歴は既存kind90件＋kind:16を10件（authors分割合計100）で、リアルタイムの比率制限はない。保護投稿は非埋め込み・非ブロードキャスト。詳細・通信上限・保存復元・検証は [docs/generic-reposts.md](docs/generic-reposts.md)。

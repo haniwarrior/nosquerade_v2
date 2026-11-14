@@ -1,13 +1,17 @@
+import {GenericRepostResolver} from './genericReposts';
+import type {Lookup} from './repository';
 import {supportedPost} from '../post/comment';
 import {recordEventSource} from './eventSource';
 import {createRxForwardReq,Nip11Registry,type RxNostr} from 'rx-nostr';
 import {Subscription} from 'rxjs';
 import type {TimelineStore,TimelineReport} from '../timeline/store';
 import type {Diagnostic} from '../diagnostics';
-import {planTimeline,reqBytes} from './timelinePlan';
+import {planTimeline,reqBytes,timelineFilters} from './timelinePlan';
 let sequence=0;
 /** A bounded group on each configured read relay. No polling or retry on CLOSED. */
-export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonly string[],urls:readonly string[],diagnostic?:Diagnostic){
+export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonly string[],urls:readonly string[],diagnostic?:Diagnostic,lookup?:Lookup,known=store.findEvent){
+  const generic=lookup?new GenericRepostResolver(lookup,known):undefined;
+  const admission=new AbortController();
   const all=new Subscription(),allowed=new Set(authors);let ended=false;
   const reports=new Map<string,TimelineReport>();
   const publish=()=>{if(!ended)store.setTimelineReports([...reports.values()]);};
@@ -50,7 +54,7 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
       all.add(rx.createOutgoingMessageObservable().subscribe(({to,message})=>{
         if(new URL(to).href!==new URL(url).href||message[0]!=='REQ')return;
         const part=parts.find(p=>message[1]===`${p.id}:0`);if(!part||part.state==='closed')return;
-        part.state='sent';diagnostic?.('timeline.req',{relay:url,part:part.id,authors:part.part.authors.length,bytes:reqBytes(message[1],part.part),limit:part.part.limit});update();
+        part.state='sent';diagnostic?.('timeline.req',{relay:url,part:part.id,authors:part.part.authors.length,bytes:reqBytes(message[1],part.part),limit:part.part.limit+(part.part.genericLimit??0),baseLimit:part.part.limit,repostLimit:part.part.genericLimit});update();
       }));
       all.add(rx.createAllMessageObservable().subscribe(packet=>{
         if(new URL(packet.from).href!==new URL(url).href||!('subId'in packet))return;
@@ -66,14 +70,16 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
         all.add(part.group);
         const req=createRxForwardReq(part.id);
         part.group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{
-          if(!ended&&part.state!=='closed'&&supportedPost(event,store.findEvent)&&allowed.has(event.pubkey)){recordEventSource(event,url);store.receive(event);}
+          if(ended||part.state==='closed'||!allowed.has(event.pubkey))return;
+          if(event.kind===16){void generic?.resolve(event,admission.signal).then(valid=>{if(valid&&!ended&&part.state!=='closed'){recordEventSource(event,url);store.receive(event);}});}
+          else if(supportedPost(event,store.findEvent)){recordEventSource(event,url);store.receive(event);}
         }));
-        req.emit({kinds:[1,6,1111],authors:part.part.authors,limit:part.part.limit});
+        req.emit(timelineFilters(part.part));
       }
       update();
     };
     void begin().catch(()=>{if(ended)return;report.error=`購読計画を開始できません。全${authors.length}人がこのリレーでは未購読です。`;report.failedAuthors=authors.length;report.waitingAuthors=0;publish();});
   }
   publish();
-  return ()=>{ended=true;all.unsubscribe();store.setTimelineReports([]);};
+  return ()=>{ended=true;admission.abort();generic?.dispose();all.unsubscribe();store.setTimelineReports([]);};
 }

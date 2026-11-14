@@ -1,3 +1,6 @@
+import {GenericRepostResolver} from '../nostr/genericReposts';
+import {EventRepository} from '../nostr/repository';
+import {eventLookup} from '../nostr/lookup';
 import {supportedPost} from '../post/comment';
 import {createRxBackwardReq,createRxNostr,isExpired,type RxNostr} from 'rx-nostr';
 import {Subscription} from 'rxjs';
@@ -16,12 +19,13 @@ export function discoveryRelays(bootstrap:readonly string[],event?:Note){return 
 let sequence=0;
 /** Private read-only pool: never changes account relays, subscriptions or timeline state. */
 export class UserPageQuery{
- private rx:RxNostr;private urls:string[]=[...DEFAULT_RELAYS];private discovered=false;private discovery?:{controller:AbortController;users:number;promise:Promise<void>};
+ private generic:GenericRepostResolver;private events:EventRepository;private rx:RxNostr;private urls:string[]=[...DEFAULT_RELAYS];private discovered=false;private discovery?:{controller:AbortController;users:number;promise:Promise<void>};
  constructor(private key:string,private timeoutMs=8000,rx?:RxNostr,private bootstrap:readonly string[]=DEFAULT_RELAYS){
   if(!validKey(key))throw Error('公開鍵が不正です。');
   this.rx=rx??createRxNostr({verifier:verifiedEvent,connectionStrategy:'lazy',disconnectTimeout:100,retry:{strategy:'off'}});
+  this.events=new EventRepository(()=>undefined,eventLookup(this.rx,this.timeoutMs));this.generic=new GenericRepostResolver(this.events.getPreview,this.events.peek);
  }
- dispose(){this.discovery?.controller.abort();this.rx.dispose();}
+ dispose(){this.discovery?.controller.abort();this.generic.dispose();this.events.dispose();this.rx.dispose();}
  private query(kinds:number[],limit:number,until:number,signal:AbortSignal,urls=this.urls,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
   return new Promise((resolve,reject)=>{
    if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
@@ -42,7 +46,7 @@ export class UserPageQuery{
   if(signal.aborted)throw new DOMException('Aborted','AbortError');if(this.discovered)return;
   if(!this.discovery||this.discovery.controller.signal.aborted){
    const controller=new AbortController();const task={controller,users:0,promise:Promise.resolve()};
-   task.promise=(async()=>{const {events}=await this.query([10002],3,Math.floor(Date.now()/1000)+600,controller.signal,[...this.bootstrap],true);if(controller.signal.aborted)return;let latest:Note|undefined;for(const e of events)latest=latestEvent(latest,e,this.key,10002);this.urls=discoveryRelays(this.bootstrap,latest);this.discovered=true;})();this.discovery=task;
+   task.promise=(async()=>{const {events}=await this.query([10002],3,Math.floor(Date.now()/1000)+600,controller.signal,[...this.bootstrap],true);if(controller.signal.aborted)return;let latest:Note|undefined;for(const e of events)latest=latestEvent(latest,e,this.key,10002);this.urls=discoveryRelays(this.bootstrap,latest);this.rx.setDefaultRelays(this.urls.map(url=>({url,read:true,write:false})));this.discovered=true;})();this.discovery=task;
   }
   const task=this.discovery;task.users++;
   await new Promise<void>((resolve,reject)=>{let done=false;const finish=(error?:unknown)=>{if(done)return;done=true;signal.removeEventListener('abort',abort);if(!--task.users&&!this.discovered)task.controller.abort();error?reject(error):resolve();};const abort=()=>finish(new DOMException('Aborted','AbortError'));signal.addEventListener('abort',abort,{once:true});task.promise.then(()=>finish(),finish);});
@@ -53,7 +57,10 @@ export class UserPageQuery{
   await this.discover(signal);
   // Inclusive until: enlarge the bounded overlap instead of subtracting a second.
   for(let limit=60;limit<=MAX_PAGE_LIMIT;limit*=2){
-   const {events,complete}=await this.query([1,6,1111],limit,until,signal),notes=pageSelection(events.filter(e=>supportedPost(e,id=>events.find(n=>n.id===id))),seen);
+   const {events,complete}=await this.query([1,6,1111,16],limit,until,signal);
+   const admission=AbortSignal.any([signal,AbortSignal.timeout(this.timeoutMs)]);
+   await Promise.all(events.filter(e=>e.kind===16&&!seen.has(e.id)).map(e=>this.generic.resolve(e,admission)));signal.throwIfAborted();
+   const notes=pageSelection(events.filter(e=>supportedPost(e,id=>events.find(n=>n.id===id))),seen);
    const warning=complete?undefined:'一部のリレーの応答が未完了です。再試行時も同じ取得境界を使用します。';
    if(notes.length===PAGE_SIZE)return {notes,more:true,warning,nextUntil:complete?notes.at(-1)!.created_at:until};
    if(events.length<limit)return {notes,more:!complete,warning,nextUntil:complete?notes.at(-1)?.created_at??until:until};

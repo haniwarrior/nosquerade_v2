@@ -6,7 +6,7 @@ import {postClientTags} from './clientTag';
 import {OwnReactionStore,type ReactionQuery} from '../reaction/store';
 import {DEFAULT_REACTION,unicodeEmoji,reactionPayload,deletionPayload} from '../reaction/events';
 import {isExpired} from 'rx-nostr';
-import {resolveComposeTarget} from './resolve';
+import {resolveComposeTarget,resolveRepostTarget} from './resolve';
 import {repostPayload,protectedEvent} from './repost';
 import type {Lookup} from '../nostr/repository';
 import {composePayload,type ComposeTarget} from './target';
@@ -29,7 +29,7 @@ export class ComposerController{
  private state:ComposerState={replyFilter:replyFilterSettings(null),replyWithComment:false,includeClientTag:true,kotatsu:false,defaultReaction:DEFAULT_REACTION,broadcast:false,draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
  readonly ownReactions:OwnReactionStore;
  private reactionCache?:{owner:string;target:string;content:string;tags:string;event:Note};
- private repostCache?:{owner:string;target:string;content:string;tags:string;event:Note};
+ private repostCache?:{owner:string;target:string;kind:number;content:string;tags:string;event:Note};
  private cached?:{owner:string;draft:string;content:string;tags:string;event:Note};private config='';private unsubscribe:()=>void;
  private uploadJob?:AbortController;private imageRunning=false;private attachments=new Map<string,UploadedMedia>();
  lastResult?:PublishResult;
@@ -135,15 +135,15 @@ export class ComposerController{
   this.update({busy:true,reposting:event.id,repostOrigin:event.id,repostError:undefined});
   const current=()=>!this.ended&&!signal.aborted&&generation===this.generation&&this.account.getSnapshot().pubkey===owner;
   try{
-   const target=await resolveComposeTarget(event,lookup,signal);if(!current())return;
+   const target=await resolveRepostTarget(event,lookup,signal);if(!current())return;
    if(this.repostCache?.target!==target.event.id)this.repostCache=undefined;
    const original=structuredClone(target.event),base=repostPayload(original,target.relayHint),tags=JSON.stringify(base.tags);
    if(new TextEncoder().encode(JSON.stringify(base)).length>MAX_EVENT_BYTES-1024)throw Error('リポストが送信サイズの上限を超えています。');
    const extension=this.provider();if(!extension?.signEvent)throw Error('NIP-07の署名機能が見つかりません。');
-   let signed=this.repostCache?.owner===owner&&this.repostCache.target===original.id&&this.repostCache.content===base.content&&this.repostCache.tags===tags?this.repostCache.event:undefined;
+   let signed=this.repostCache?.owner===owner&&this.repostCache.target===original.id&&this.repostCache.kind===base.kind&&this.repostCache.content===base.content&&this.repostCache.tags===tags?this.repostCache.event:undefined;
    if(!signed){
     signed=await this.signProtocol(base,owner,signal);if(!current())return;
-    this.repostCache={owner,target:original.id,content:base.content,tags,event:signed};
+    this.repostCache={owner,target:original.id,kind:base.kind,content:base.content,tags,event:signed};
    }
    const key=await signerCall(extension,()=>extension.getPublicKey(),signal);if(!current())return;if(key!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
    if(isExpired(original))throw Error('リポスト元の有効期限が切れました。');

@@ -92,7 +92,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   const startTimeline=()=>{
     if(!timelineEnabled||!authors.length||!readUrls.length||stopped)return;
     options.diagnostic?.('timeline.start',{authors:authors.length,relays:readUrls.length});
-    endSubscription=subscribeTimeline(rx,store,authors,readUrls,options.diagnostic);
+    endSubscription=subscribeTimeline(rx,store,authors,readUrls,options.diagnostic,repository.getPreview,known);
   };
   const setTimeline=(nextOwner:string|undefined,values:readonly string[],enabled=true)=>{
     if(stopped)return;

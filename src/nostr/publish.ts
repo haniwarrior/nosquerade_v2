@@ -1,3 +1,5 @@
+import {parseGenericRepost} from '../post/repost';
+import {resolveGenericRepost} from './genericReposts';
 import {supportedComment} from '../post/comment';
 import type {ErrorSink} from '../communication/history';
 import {isExpired} from 'rx-nostr';
@@ -12,7 +14,8 @@ export type Publish=(event:Note,urls:readonly string[],signal:AbortSignal)=>Prom
 export function eventPublisher(rx:RxNostr,timeoutMs=8000,report?:ErrorSink,accountOwner?:()=>string|undefined,waitAll=false):Publish{
  return async(event,urls,signal)=>{
   const actor=accountOwner?accountOwner():event.pubkey;
-  if(signal.aborted)throw aborted();if(![0,1,3,5,6,7,1111,10002].includes(event.kind)||isExpired(event)||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(event.kind===1111&&!supportedComment(event))throw Error('返信の参照タグが不正です。');if(signal.aborted)throw aborted();
+  if(signal.aborted)throw aborted();if(![0,1,3,5,6,7,16,1111,10002].includes(event.kind)||isExpired(event)||!await verifiedEvent(event))throw Error('署名済みの投稿が不正です。');if(event.kind===1111&&!supportedComment(event))throw Error('返信の参照タグが不正です。');if(signal.aborted)throw aborted();
+  if(event.kind===16&&(!parseGenericRepost(event)||!!event.content&&!await resolveGenericRepost(event,undefined,signal)))throw Error('リポスト対象を検証できません。');
   const targets=[...new Set(urls.map(url=>new URL(url).href))];if(!targets.length)throw Error('write有効リレーがありません。');
   return new Promise((resolve,reject)=>{
    const group=new Subscription(),statuses=new Map(targets.map(url=>[url,'unconfirmed' as PublishResult['relays'][number]['status']]));let done=false;

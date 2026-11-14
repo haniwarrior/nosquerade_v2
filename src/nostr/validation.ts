@@ -1,3 +1,4 @@
+import {supportedComment} from '../post/comment';
 import {isExpired} from 'rx-nostr';
 import {verifier,getEventHash} from '@rx-nostr/crypto';
 import type {Note} from '../timeline/store';
@@ -13,10 +14,10 @@ export async function verifiedEvent(value:unknown):Promise<boolean>{
     return getEventHash(e)===e.id&&await verifier(e);
   }catch{return false;}
 }
-export async function embeddedNote(id:string,json:string):Promise<Note|undefined>{
+export async function embeddedNote(id:string,json:string,kind:1|1111=1):Promise<Note|undefined>{
   try{
     if(new TextEncoder().encode(json).length>MAX_EVENT_BYTES)return;
     const event=JSON.parse(json) as Note;
-    if(event?.kind===1&&event.id===id&&await verifiedEvent(event)&&!isExpired(event))return event;
+    if(event?.kind===kind&&(kind===1||supportedComment(event))&&event.id===id&&await verifiedEvent(event)&&!isExpired(event))return event;
   }catch{/* Invalid content falls back to the ID-limited lookup. */}
 }

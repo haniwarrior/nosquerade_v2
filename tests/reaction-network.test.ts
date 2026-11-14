@@ -10,13 +10,13 @@ const wait=async(fn:()=>unknown)=>{const end=Date.now()+6000;while(!fn()){if(Dat
 const settle=()=>new Promise(r=>setTimeout(r,100));
 async function relay(limits:RelayLimits={},rejectReaction=false,delay=0){
   let connections=0,infoRequests=0,peak=0;
-  const requests:{socket:WebSocket;id:string;filter:any}[]=[],closes:string[]=[],outgoing:string[]=[],active=new Map<WebSocket,Set<string>>();
+  const requests:{socket:WebSocket;id:string;filter:any;filters:any[]}[]=[],closes:string[]=[],outgoing:string[]=[],active=new Map<WebSocket,Set<string>>();
   const server=createServer((_req,res)=>{infoRequests++;setTimeout(()=>{res.setHeader('Content-Type','application/nostr+json');res.end(JSON.stringify({limitation:limits}));},delay);});
   const wss=new WebSocketServer({server});
   wss.on('connection',socket=>{connections++;active.set(socket,new Set());socket.on('close',()=>active.delete(socket));socket.on('message',raw=>{
     const message=JSON.parse(raw.toString());outgoing.push(message[0]);
     if(message[0]==='REQ'){
-      requests.push({socket,id:message[1],filter:message[2]});active.get(socket)!.add(message[1]);peak=Math.max(peak,active.get(socket)!.size);
+      requests.push({socket,id:message[1],filter:message[2],filters:message.slice(2)});active.get(socket)!.add(message[1]);peak=Math.max(peak,active.get(socket)!.size);
       if(rejectReaction&&message[2].kinds?.[0]===7){active.get(socket)!.delete(message[1]);socket.send(JSON.stringify(['CLOSED',message[1],'blocked reaction']));}
       else if(!message[2].ids)socket.send(JSON.stringify(['EOSE',message[1]]));
     }
@@ -38,7 +38,7 @@ test('recipient REQ shares socket with author feed, verified outsiders merge/ded
     await settle();assert.equal(r.requests.length,0);
     client.setTimeline(self,[author]);client.setReactionAccount(self);await wait(()=>r.requests.length===2);
     const feed=r.requests.find(q=>q.filter.kinds[0]===1)!,reaction=r.requests.find(q=>q.filter.kinds[0]===7)!;
-    assert.deepEqual(feed.filter,{kinds:[1,6,1111],authors:[author],limit:100});assert.deepEqual(reaction.filter,{kinds:[7],'#p':[self],limit:100});assert.equal(r.stats().connections,1);assert.equal(r.stats().infoRequests,1);assert.equal(r.stats().peak,2);
+    assert.deepEqual(feed.filter,{kinds:[1,6,1111],authors:[author],limit:90});assert.deepEqual(reaction.filter,{kinds:[7],'#p':[self],limit:100});assert.equal(r.stats().connections,1);assert.equal(r.stats().infoRequests,1);assert.equal(r.stats().peak,2);
     send(feed,post);send(reaction,react);send(reaction,react);await wait(()=>store.getSnapshot().notes.length===2);assert.deepEqual(store.getSnapshot().notes.map(n=>n.kind),[7,1]);assert.notEqual(react.pubkey,author);
     const badTags=[['e',target.id],['p',self],['p',other]];
     for(const tags of [badTags,[['e',target.id],['p',self],['k','6']],[['e','bad'],['p',self]]])send(reaction,await outsider.signEvent({kind:7,created_at:now()+2,content:'+',tags}));
@@ -94,11 +94,11 @@ test('known cached target author contradiction removes received reaction without
 });
 
 test('large follow plans keep every author and original history budget when Reaction has no spare slot',async()=>{
-  const r=await relay({max_subscriptions:8,max_message_length:16384}),store=new TimelineStore(0,[r.url]),client=createTimelineClient(store,{relays:[r.url],websocketCtor:WebSocket});
+  const r=await relay({max_subscriptions:12,max_message_length:16384}),store=new TimelineStore(0,[r.url]),client=createTimelineClient(store,{relays:[r.url],websocketCtor:WebSocket});
   const self=await viewer.getPublicKey(),authors=Array.from({length:1000},(_,i)=>(i+1).toString(16).padStart(64,'0'));
   try{
-    client.setTimeline(self,authors);client.setReactionAccount(self);await wait(()=>store.getSnapshot().reactionReports[0]?.status==='skipped'&&r.requests.length===5);
-    assert.deepEqual(r.requests.flatMap(q=>q.filter.authors).sort(),authors);assert.equal(r.requests.reduce((sum,q)=>sum+q.filter.limit,0),100);assert.equal(r.stats().connections,1);assert.equal(r.stats().peak,5);
+    client.setTimeline(self,authors);client.setReactionAccount(self);await wait(()=>store.getSnapshot().reactionReports[0]?.status==='skipped'&&r.requests.length===9);
+    assert.deepEqual(r.requests.flatMap(q=>q.filter.authors).sort(),authors);assert.equal(r.requests.reduce((sum,q)=>sum+q.filters.reduce((n:number,f:any)=>n+f.limit,0),0),100);assert.equal(r.stats().connections,1);assert.equal(r.stats().peak,9);
   }finally{client();await r.close();}
 });
 
@@ -109,7 +109,7 @@ test('real sockets: two bounded 100-candidate streams merge into newest 100 even
  const reactions=await Promise.all(Array.from({length:100},(_,i)=>outsider.signEvent({kind:7,created_at:i<90?boot-2000+i:boot-100+i,content:'+',tags:[['e',target],['p',self],['k','1']]})));
  try{
   client.setTimeline(self,[author]);client.setReactionAccount(self);await wait(()=>r.requests.length===2);const feed=r.requests.find(q=>q.filter.kinds[0]===1)!,rx=r.requests.find(q=>q.filter.kinds[0]===7)!;
-  assert.equal(feed.filter.limit,100);assert.equal(rx.filter.limit,100);for(const post of posts)send(feed,post);await wait(()=>store.getSnapshot().notes.length===100);
+  assert.equal(feed.filter.limit,90);assert.equal(rx.filter.limit,100);for(const post of posts)send(feed,post);await wait(()=>store.getSnapshot().notes.length===100);
   for(const reaction of reactions){send(rx,reaction);send(rx,reaction);}await wait(()=>store.getSnapshot().notes.filter(e=>e.kind===7).length===10);
   const expected=[...posts,...reactions].sort((a,b)=>b.created_at-a.created_at||a.id.localeCompare(b.id)).slice(0,100);assert.deepEqual(store.getSnapshot().notes.map(e=>e.id),expected.map(e=>e.id));
   const live=await follow.signEvent({kind:1,created_at:boot+1,content:'live',tags:[]});send(feed,live);await wait(()=>store.getSnapshot().notes.length===101);store.setAtTop(false);const frozen=store.getSnapshot().notes;

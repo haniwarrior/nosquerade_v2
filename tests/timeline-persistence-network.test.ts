@@ -31,7 +31,7 @@ test('real pooled REQs restore before delayed kind3, merge duplicates/pending, a
  const reply=async(keys:string[],time:number)=>{const request=count(3).at(-1)!;request.ws.send(JSON.stringify(['EVENT',request.message[1],await f(keys,time)]));request.ws.send(JSON.stringify(['EOSE',request.message[1]]));};
  try{
  await account.login();await wait(()=>count(3).length===1&&count(1).length===1&&store.getSnapshot().pendingCount===1);
- assert.deepEqual(store.getSnapshot().notes.map(n=>n.id),[second.id,first.id]);assert.equal(account.getSnapshot().follow.status,'loading');assert.equal(count(1)[0].message[2].limit,100);assert.deepEqual([...count(1)[0].message[2].authors].sort(),[ak,bk].sort());assert.equal(connections,1);
+ assert.deepEqual(store.getSnapshot().notes.map(n=>n.id),[second.id,first.id]);assert.equal(account.getSnapshot().follow.status,'loading');assert.equal(count(1)[0].message[2].limit,90);assert.deepEqual([...count(1)[0].message[2].authors].sort(),[ak,bk].sort());assert.equal(connections,1);
  const revision=store.getSnapshot().revision;store.finishRestore();await reply([bk,ak,bk],2);await wait(()=>account.getSnapshot().follow.status==='ready');assert.equal(count(1).length,1);assert.equal(store.getSnapshot().notes.length,2);
  const refresh=account.reloadFollows();await wait(()=>count(3).length===2);await reply([bk,ck],3);await refresh;await wait(()=>count(1).length===2);
  assert.deepEqual(store.getSnapshot().notes.map(n=>n.id),[second.id]);assert.equal(store.getSnapshot().pendingCount,0);assert.equal(store.getSnapshot().revision,revision);assert.deepEqual([...count(1)[1].message[2].authors].sort(),[bk,ck].sort());
