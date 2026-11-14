@@ -1,3 +1,4 @@
+import {articleMarkdown} from '../article/markdown';
 import {referenceLookup} from '../reference/lookup';
 import {firstReferenceLine} from '../post/reference';
 import {PostBody} from './PostBody';
@@ -7,9 +8,9 @@ import type {EventReference} from '../post/reply';
 import type {Note} from '../timeline/store';
 import {quoteDisplayContent} from '../post/quote';
 import {localTime} from '../post/time';
-export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden,displayReference=true}:{displayReference?:boolean;reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
+export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden,displayReference=true,inline=false}:{inline?:boolean;displayReference?:boolean;reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
   const fetch=useMemo(()=>lookup&&(displayReference?referenceLookup(lookup):lookup),[lookup,displayReference]);
-  const element=useRef<HTMLDivElement>(null),finished=useRef('');
+  const element=useRef<HTMLSpanElement & HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note}>({id:reference.id,status:'idle'});
   useEffect(()=>{
     if(!enabled||!fetch||finished.current===reference.id&&!compact||!element.current||typeof IntersectionObserver==='undefined')return;
@@ -29,7 +30,8 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
   },[reference.id,reference.relayHint,reference.embeddedEvent,fetch,enabled,compact,known,onHidden]);
   const note=known??(state.id===reference.id?state.note:undefined);
   useEffect(()=>{if(note)onResolved?.(note);},[note,onResolved]);
-  return <div ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>
-    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><PostBody key={note.id} note={note} references={false} singleLine={compact} truncate={compact?false:truncate} content={compact?firstReferenceLine(quoteDisplayContent(note)):quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
-  </div>;
+  const Root=inline?'span':'div';
+  return <Root ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>
+    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time>{note.kind===30023&&articleMarkdown(note).title&&<h3 className="article-title">{articleMarkdown(note).title}</h3>}<PostBody inline={inline} key={note.id} note={note} references={false} singleLine={compact} truncate={compact?false:truncate} content={note.kind===30023?articleMarkdown(note).plain:compact?firstReferenceLine(quoteDisplayContent(note)):quoteDisplayContent(note)} enabled={enabled}/></>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+  </Root>;
 }

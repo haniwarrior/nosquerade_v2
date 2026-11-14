@@ -1,3 +1,4 @@
+import {validArticle,type ArticleMode} from '../article/data';
 import {repostEvidence} from '../post/repostEvidence';
 import {supportedComment} from '../post/comment';
 import {eventSource} from '../nostr/eventSource';
@@ -16,4 +17,8 @@ export async function resolveComposeTarget(event:Note,lookup:Lookup,signal:Abort
 }
 
 /** Repost-specific permission; Quote and Reaction keep their existing kind:1 scope. */
-export const resolveRepostTarget=(event:Note,lookup:Lookup,signal:AbortSignal)=>resolveComposeTarget(event,lookup,signal,true);
+export async function resolveRepostTarget(event:Note,lookup:Lookup,signal:AbortSignal,mode?:ArticleMode):Promise<{event:Note;relayHint?:string;articleMode?:ArticleMode}>{
+ const reference=repostTarget(event),article=event.kind===30023?event:repostEvidence(event);
+ if(article?.kind===30023){signal.throwIfAborted();if(!validArticle(article)||!await verifiedEvent(article))throw Error('記事を検証できませんでした。');signal.throwIfAborted();return {event:article,relayHint:eventSource(article)??reference?.relayHint,articleMode:mode??reference?.articleMode??'latest'};}
+ return resolveComposeTarget(event,lookup,signal,true);
+}

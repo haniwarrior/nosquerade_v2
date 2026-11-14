@@ -31,3 +31,6 @@ export function referenceTokens(event:Event,content=event.content):readonly Body
  const map=variants.get(event)??new Map();if(map.size>=3)map.delete(map.keys().next().value!);map.set(content,result);variants.set(event,map);return result;
 }
 export function firstReferenceLine(text:string){const parts=text.split(/\r\n|\r|\n/);return parts[0]+(parts.slice(1).some(s=>s.length>0)?'…':'');}
+
+/** Lightweight, non-fetching label for article timeline previews. */
+export const shortEventReference=(ref:EventReference)=>'📎 '+ref.id.slice(0,8)+'…'+ref.id.slice(-6);

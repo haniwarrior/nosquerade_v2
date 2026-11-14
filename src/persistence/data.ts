@@ -1,3 +1,4 @@
+import {validArticle} from '../article/data';
 import {resolveGenericRepost} from '../nostr/genericReposts';
 import {repostEvidence} from '../post/repostEvidence';
 import {directOwn,replyRelation,limitForeign,PARENT_COUNT,PARENT_BYTES,type Known} from '../replyFilter/data';
@@ -29,7 +30,7 @@ export async function validateCache(value:unknown,owner:string,signal:AbortSigna
  if(c.replyParents!==undefined){if(!Array.isArray(c.replyParents)||c.replyParents.length>PARENT_COUNT||new TextEncoder().encode(JSON.stringify(c.replyParents)).length>PARENT_BYTES)return;for(const parent of c.replyParents){signal.throwIfAborted();if(parent&&[1,1111].includes(parent.kind)&&!isExpired(parent)&&await verifiedEvent(parent)&&supportedPost(parent))parents.push(parent);}}
  for(const [index,candidate] of c.notes.entries()){if(index&&index%8===0)await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();if(!candidate||![1,6,7,16,1111].includes(candidate.kind)||!await verifiedEvent(candidate)||isExpired(candidate))continue;verified.push(candidate);}
  signal.throwIfAborted();const targets:Note[]=[];
- if(c.repostTargets!==undefined){if(!Array.isArray(c.repostTargets)||c.repostTargets.length>CACHE_COUNT)return;for(const target of c.repostTargets){signal.throwIfAborted();if(target?.kind===1111&&supportedPost(target)&&!isExpired(target)&&await verifiedEvent(target))targets.push(target);}}
+ if(c.repostTargets!==undefined){if(!Array.isArray(c.repostTargets)||c.repostTargets.length>CACHE_COUNT)return;for(const target of c.repostTargets){signal.throwIfAborted();if((target?.kind===1111&&supportedPost(target)||target?.kind===30023&&validArticle(target))&&!isExpired(target)&&await verifiedEvent(target))targets.push(target);}}
  const known=new Map([...targets,...parents,...verified].map(n=>[n.id,n]));
  for(const event of verified)if(event.kind===16)await resolveGenericRepost(event,undefined,signal,id=>known.get(id));
  const notes=limitForeign(verified.filter(n=>n.kind===7?!!reactionTarget(n,owner,id=>known.get(id)):supportedPost(n,id=>known.get(id))&&(allowed.has(n.pubkey)||n.pubkey===owner&&replyRelation(n,id=>known.get(id)).reply||directOwn(n,owner,id=>known.get(id)))),n=>n.kind!==7&&!allowed.has(n.pubkey)&&n.pubkey!==owner).sort(order);

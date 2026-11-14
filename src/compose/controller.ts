@@ -1,3 +1,4 @@
+import type {ArticleMode} from '../article/data';
 import {signerCall} from '../account/signer';
 import {replyFilterSettings,type ReplyFilterSettings} from '../replyFilter/data';
 import {commentPayload} from './comment';
@@ -125,7 +126,7 @@ export class ComposerController{
  setReplyWithComment=(value:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveReplyWithComment?.(owner,value);this.update({replyWithComment:value,replySettingError:undefined});}catch{this.update({replySettingError:'返信形式の設定を保存できませんでした。'});}};
  setKotatsu=(value:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveKotatsu?.(owner,value);this.update({kotatsu:value,kotatsuError:undefined});}catch{this.update({kotatsuError:'こたつ設定を保存できませんでした。'});}};
  setBroadcast=(broadcast:boolean)=>{const owner=this.state.owner;if(!owner||this.ended)return;try{this.imagePorts.preferences?.saveBroadcast?.(owner,broadcast);this.update({broadcast,error:undefined});}catch{this.update({error:'ブロードキャスト設定を保存できませんでした。'});}};
- repost=async(event:Note,lookup:Lookup)=>{
+ repost=async(event:Note,lookup:Lookup,articleMode?:ArticleMode)=>{
   if(this.ended||this.state.busy||this.state.uploading)return;if(this.account.getSnapshot().relaysReady===false||this.account.getSnapshot().busy||this.account.getSnapshot().followWriting){this.update({error:'リレー設定を確認しています。準備完了後に送信してください。'});return;}
   const owner=this.state.owner,urls=this.urls(),generation=this.generation,broadcast=this.state.broadcast;
   if(!owner||!urls.length){this.update({repostOrigin:event.id,repostError:!owner?'リポストにはログインが必要です。':'write有効リレーがありません。'});return;}
@@ -135,9 +136,9 @@ export class ComposerController{
   this.update({busy:true,reposting:event.id,repostOrigin:event.id,repostError:undefined});
   const current=()=>!this.ended&&!signal.aborted&&generation===this.generation&&this.account.getSnapshot().pubkey===owner;
   try{
-   const target=await resolveRepostTarget(event,lookup,signal);if(!current())return;
+   const target=await resolveRepostTarget(event,lookup,signal,articleMode);if(!current())return;
    if(this.repostCache?.target!==target.event.id)this.repostCache=undefined;
-   const original=structuredClone(target.event),base=repostPayload(original,target.relayHint),tags=JSON.stringify(base.tags);
+   const original=structuredClone(target.event),base=repostPayload(original,target.relayHint,target.articleMode),tags=JSON.stringify(base.tags);
    if(new TextEncoder().encode(JSON.stringify(base)).length>MAX_EVENT_BYTES-1024)throw Error('リポストが送信サイズの上限を超えています。');
    const extension=this.provider();if(!extension?.signEvent)throw Error('NIP-07の署名機能が見つかりません。');
    let signed=this.repostCache?.owner===owner&&this.repostCache.target===original.id&&this.repostCache.kind===base.kind&&this.repostCache.content===base.content&&this.repostCache.tags===tags?this.repostCache.event:undefined;

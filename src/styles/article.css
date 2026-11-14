@@ -1,0 +1,14 @@
+.article-body { min-width: 0; overflow-wrap: anywhere; }
+.article-body :is(h1,h2,h3,h4,h5,h6) { line-height: 1.35; margin: .9em 0 .5em; overflow-wrap: anywhere; }
+.article-body img { display: block; max-width: 100%; max-height: 70dvh; width: auto; height: auto; object-fit: contain; margin: 8px auto; }
+.article-body :is(pre,code) { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.article-body pre { padding: 10px; background: var(--color-strip); border-radius: var(--radius-strip); }
+.article-body blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--color-ring); }
+.article-body :is(ul,ol) { padding-left: 24px; }
+.article-body a { color: var(--color-link, #1675c4); }
+.article-table { max-width: 100%; overflow-x: auto; }
+.article-body table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.article-body :is(th,td) { padding: 5px; border: 1px solid var(--color-ring); overflow-wrap: anywhere; }
+.article-title { margin: 6px 0; font-size: 16px; overflow-wrap: anywhere; }
+.article-reference { display: inline-block; max-width: 100%; min-width: 0; vertical-align: top; font-size: 14px; font-weight: 400; }
+.article-reference .quote-card { width: 100%; margin: 4px 0; font-size: 14px; font-weight: 400; font-style: normal; text-align: start; }

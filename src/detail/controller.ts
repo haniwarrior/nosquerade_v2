@@ -6,7 +6,7 @@ import type {Note} from '../timeline/store';
 import {LookupError,type Lookup} from '../nostr/repository';
 export type DetailReferenceType='reply'|'quote'|'repost'|'reaction'|'reference';
 export interface ReferenceItem {reference:EventReference;status:'idle'|'loading'|'ready'|'error';note?:Note;message?:string}
-export interface DetailState {referenceType?:DetailReferenceType;open:boolean;status:'loading'|'ready'|'error';note?:Note;message?:string;canBack:boolean;list?:{key:string;items:readonly ReferenceItem[];total:number}}
+export interface DetailState {articleMode?:import('../article/data').ArticleMode;referenceType?:DetailReferenceType;open:boolean;status:'loading'|'ready'|'error';note?:Note;message?:string;canBack:boolean;list?:{key:string;items:readonly ReferenceItem[];total:number}}
 const initial:DetailState={open:false,status:'loading',canBack:false};
 type PostPage=EventReference&{mode:'post';referenceType:DetailReferenceType};
 type ListPage={mode:'list';key:string;origin:string;targets:EventReference[];items:ReferenceItem[]};
@@ -44,8 +44,8 @@ export class DetailController {
   const job=new AbortController();this.abort=job;const revision=++this.revision;
   let pending:Promise<Note>;try{pending=(page.referenceType==='quote'||page.referenceType==='reference'?referenceLookup(this.lookup):this.lookup)(page,job.signal);}catch(error){pending=Promise.reject(error);}
   this.publish({open:true,referenceType:page.referenceType,status:'loading',canBack:this.trail.length>1});
-  pending.then(note=>{if(![1,1111].includes(note.kind)||!referenceMatches(page.referenceType==='quote'||page.referenceType==='reference'?{...page,purpose:'display',expectedKind:page.expectedKind??note.kind as 1|1111}:page,note)||page.referenceType==='reaction'&&(note.kind!==1||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');return note;}).then(note=>{
-   if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,canBack:this.trail.length>1});
+  pending.then(note=>{if(![1,1111,30023].includes(note.kind)||note.kind===30023&&page.referenceType!=='repost'||!referenceMatches(page.referenceType==='quote'||page.referenceType==='reference'?{...page,purpose:'display',expectedKind:page.expectedKind??note.kind as 1|1111}:page,note)||page.referenceType==='reaction'&&(note.kind!==1||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');return note;}).then(note=>{
+   if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,articleMode:page.articleMode,canBack:this.trail.length>1});
   },error=>{if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});
  }
  private loadList(page:ListPage){

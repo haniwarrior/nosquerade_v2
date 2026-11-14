@@ -1,3 +1,4 @@
+import {validArticle,matchesAddress} from '../article/data';
 import {repostEvidence} from './repostEvidence';
 import {validCommentScope} from './commentDisplay';
 import type {Note} from '../timeline/store';
@@ -26,7 +27,8 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
 }
 /** No network work: compare only available, previously validated parent/root data. */
 export function referenceMatches(ref:EventReference,event:Note):boolean{
- if(event.id!==ref.id||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
+ if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
+ if(event.kind===30023)return ref.purpose==='article'&&!ref.threadRoot&&validArticle(event)&&(!ref.address||matchesAddress(event,ref.address));
  if(event.kind===1111&&ref.purpose==='display'&&!ref.threadRoot)return displayableComment(event);
  if(event.kind===1111){const thread=commentThread(event);if(!thread)return false;if(ref.threadRoot&&(thread.root.id!==ref.threadRoot.id||thread.root.author!==ref.threadRoot.author))return false;}
  if(ref.threadRoot&&event.kind===1){
@@ -45,7 +47,7 @@ export function supportedComment(event:Note,known?:(id:string)=>Note|undefined):
  return (!root||root.kind===1&&root.pubkey===t.root.author&&nip10IsRoot(root))&&(!parent||referenceMatches(t.parent,parent));
 }
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&supportedComment(repostEvidence(event)!,known);
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):supportedComment(repostEvidence(event)!,known));
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>supportedComment(event)||validCommentScope(event);

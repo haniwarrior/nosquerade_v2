@@ -65,3 +65,7 @@ OSピッカーも実操作し、キャンセルボタン・Escapeの双方でフ
 ## Generic Repost送信（2026-11-14）
 
 kind:1→6は維持し、通常対応済み1111→16（e/p/k、署名済み元イベントJSON）を共通処理へ追加。外部Commentとその他kindは送信しない。保護元イベントは空content・非broadcast、署名済み再送の比較にはkindも含める。詳細は [generic-reposts.md](generic-reposts.md)。
+
+## kind:30023記事の追加対応
+
+kind16の記事も対象。a座標の最新版参照とe＋完全JSONの固定版参照を分離し、再リポスト・詳細フッターでも方式を保持する。記事プレビューはplain、詳細は遅延Markdown。NIP70では固定版送信を停止し、元記事broadcastも禁止する。[仕様・検証・制約](articles.md)を参照。

@@ -15,11 +15,15 @@ export function mentionReferences(event:MentionEvent):readonly ProfileReference[
       const relayHint=safeRelayHint(tag[2]);occurrences.push({index:match.index,reference:{pubkey:tag[1],...(relayHint?{relayHint}:{})}});
     }
   }
+  const values=uniqueMentionReferences(occurrences.sort((a,b)=>a.index-b.index).map(o=>o.reference));references.set(event,values);return values;
+}
+/** Shared stable ordering and relay-hint merging for validated user references. */
+export function uniqueMentionReferences(ordered:readonly ProfileReference[]):readonly ProfileReference[]{
   const unique=new Map<string,ProfileReference>();
-  for(const {reference}of occurrences.sort((a,b)=>a.index-b.index)){
+  for(const reference of ordered){
     const previous=unique.get(reference.pubkey);if(!previous)unique.set(reference.pubkey,{...reference});else if(!previous.relayHint&&reference.relayHint)previous.relayHint=reference.relayHint;
   }
-  const values=[...unique.values()];references.set(event,values);return values;
+  return [...unique.values()];
 }
 export function mentionTargets(event:MentionEvent):ReadonlySet<string>{
   const known=results.get(event);if(known)return known;

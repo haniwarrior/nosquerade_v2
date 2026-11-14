@@ -4,11 +4,11 @@
 
 ## 対応範囲と責務
 
-`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の追加対象はsupportedCommentが認めるkind:1起点のkind:1111のみ。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
+`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の対象はsupportedCommentが認めるkind:1起点のkind:1111、および検証済みkind:30023記事。記事の追加仕様は[articles.md](articles.md)を参照。以下の1111向け規則は記事の専用座標処理と分離する。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
 
 3段階：parseGenericRepostが未検証のタグ宣言を抽出→resolveGenericRepostが元イベントを取得・検証→repostableTargetが通常表示条件を検査。supportedCommentやdisplayableCommentの条件は変更していない。
 
-- kタグは0または1件。存在時は正規の`1111`だけを許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
+- kタグは0または1件。存在時は正規の`1111`または`30023`を許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
 - eタグは有効な非自己IDが一意。同じIDの複数eは許容し、安全なヒントを選ぶ。pは省略可能、存在時は1件の有効な著者を要求し実イベントと照合する。
 - kなしは非空埋め込みが必須。JSONのkindだけで判定せず、イベント全体のID・ハッシュ・署名・著者・kind・created_at・期限・64KiB上限を検査。kありでも非空埋め込みが不正ならネットワークで救済しない。
 - 空contentはkで対応kindが確定した場合だけ、保持中／LRUを優先してID指定・kind:1111・limit:1の既存取得へ進む。kind総当たりはしない。
@@ -63,7 +63,7 @@ UserPageQueryの投稿kindへ16を追加。同じ既存ページ用rx接続内�
 
 Safariでtests/generic-reposts.html（1025px通常）とgeneric-reposts-mobile.html（320pxこたつ）の両方PASS：6/16併存、外側／内側日時、JSON非表示、詳細・返信元・戻る、スクロール復元、Reply対象、Quote／Reaction無効化、kind:16の模擬公開、横はみ出しなし。公開リレーへの自動投稿・送金は行わない。iPhone実機／PWAと実署名拡張の操作は未確認。
 
-a座標解決、外部Commentの通常Repost、その他kind、候補上限を超える完全取得、未取得の保護元投稿の表示は対象外。通信制限下では一部の有効16も非表示になり得る。
+記事a座標解決は追加済み。外部Commentの通常Repost、その他kind、候補上限を超える完全取得、未取得の保護元投稿の表示は対象外。通信制限下では一部の有効16も非表示になり得る。
 
 最終確認：npm test **547/547成功**、npm run build成功（既存のチャンクサイズ／動的import警告のみ）、git diff --check成功。
 
@@ -109,3 +109,7 @@ a座標解決、外部Commentの通常Repost、その他kind、候補上限を�
 - `tests/repost-network.test.ts`
 - `tests/repost-publishing.test.ts`
 - `tests/timeline-persistence-network.test.ts`
+
+## kind:30023追加
+
+記事の受信・最新版/固定版解決・Markdown詳細・版指定を保持したkind16送信を追加した。既存の90+10と通信/容量上限は維持。固定版は完全な署名済み埋め込みが必須、最新版はa座標で有限取得する。詳細・検証・依存・永続化の制約は[articles.md](articles.md)。

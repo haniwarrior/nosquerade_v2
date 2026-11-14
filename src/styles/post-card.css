@@ -52,3 +52,5 @@
 .reference-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--color-reference, #0369a1); background: var(--color-reference-bg, #e0f2fe); box-shadow: 2px 2px 4px -1px #0003; -webkit-text-fill-color: currentColor; }
 .reference-badge:not(:disabled):hover { background: var(--color-reference-hover, #bae6fd); }
 .reference-badge:disabled { cursor: default; opacity: .65; }
+
+.article-title { margin: 6px 0; font-size: 16px; overflow-wrap: anywhere; }
