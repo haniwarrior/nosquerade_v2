@@ -6,16 +6,16 @@ export function EmojiImage({emoji}:{emoji:CustomEmoji}){const [failed,setFailed]
 export function CustomEmojiGrid({emojis,onSelect}:{emojis:readonly CustomEmoji[];onSelect?:(value:CustomEmoji)=>void}){
  const [search,setSearch]=useState(''),[visible,setVisible]=useState<Set<string>>(()=>new Set()),viewport=useRef<HTMLDivElement>(null);
  const container=useRef<HTMLDivElement>(null),[preview,setPreview]=useState<{emoji:CustomEmoji;left:number;top:number;size:number}|null>(null),touch=useRef<{emoji:CustomEmoji;cell:HTMLElement;id:number;x:number;y:number}|null>(null);
- const show=(emoji:CustomEmoji,cell:HTMLElement)=>{
+ const show=(emoji:CustomEmoji,cell:HTMLElement,touchPreview=false)=>{
   const outer=container.current!.getBoundingClientRect(),bounds=viewport.current!.getBoundingClientRect(),r=cell.getBoundingClientRect(),vv=window.visualViewport;
   const style=getComputedStyle(container.current!),safe=(edge:string)=>Math.max(8,parseFloat(style.getPropertyValue('--emoji-preview-safe-'+edge))||0);
   const left=Math.max(bounds.left,(vv?.offsetLeft??0)+safe('left')),right=Math.min(bounds.right,(vv?.offsetLeft??0)+(vv?.width??innerWidth)-safe('right')),top=Math.max(bounds.top,(vv?.offsetTop??0)+safe('top')),bottom=Math.min(bounds.bottom,(vv?.offsetTop??0)+(vv?.height??innerHeight)-safe('bottom')),size=Math.min(144,right-left,bottom-top);
   if(size<=16)return;
-  const x=Math.max(left,Math.min(right-size,(r.left+r.right-size)/2)),above=r.top-size-8,y=Math.max(top,Math.min(bottom-size,above>=top?above:r.bottom+8));
+  const x=Math.max(left,Math.min(right-size,(r.left+r.right-size)/2)),above=r.top-size-8,y=Math.max(top,Math.min(bottom-size,touchPreview||above>=top?above:r.bottom+8));
   setPreview({emoji,left:x-outer.left,top:y-outer.top,size});
  };
  const showLatest=useRef(show);showLatest.current=show;
- const press=useRef(new ReactionPress(()=>{const target=touch.current;if(target)showLatest.current(target.emoji,target.cell);})).current;
+ const press=useRef(new ReactionPress(()=>{const target=touch.current;if(target)showLatest.current(target.emoji,target.cell,true);})).current;
  const dismiss=()=>{press.cancel();touch.current=null;setPreview(null);};
  useEffect(()=>{const close=()=>{press.cancel();touch.current=null;setPreview(null);};window.addEventListener('resize',close);visualViewport?.addEventListener('resize',close);visualViewport?.addEventListener('scroll',close);return ()=>{press.cancel();window.removeEventListener('resize',close);visualViewport?.removeEventListener('resize',close);visualViewport?.removeEventListener('scroll',close);};},[press]);
  const all=useMemo(()=>mergeEmojis(emojis).filter(e=>(e.shortcode+' '+(e.title??'')+' '+(e.coordinate??'')).toLowerCase().includes(search.toLowerCase())),[emojis,search]);

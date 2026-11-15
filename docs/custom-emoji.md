@@ -121,3 +121,13 @@ CustomEmojiGridの選択可能なbuttonに、マウスhover・キーボードfoc
 変更ファイルはsrc/components/CustomEmojiGrid.tsx、src/styles/custom-emoji.css、tests/custom-default-reaction.test.ts、tests/custom-emoji-ui.tsx、README.md、本書。ブラウザーUIで合成PointerEventによるmouse/touch・500ms長押し・短押し・移動・cancel・誤click防止・hover対象切替・scroll/search/tab終了・keyboard focus・端の位置補正・画像エラーを確認する。実機iPhone Safari/PWAの長押しと慣性スクロールは未確認。
 
 最終結果：npm test 606/606成功、npm run build成功（既存警告のみ）、git diff --check成功。1280px/320px × 通常/こたつの4条件で拡大プレビューを含むUIシナリオ成功。safe-area-insetの四辺もCSS変数から取得し、visualViewportとの境界計算へ反映する。タッチはブラウザー上の合成PointerEvent検証であり、実機検証済みとはしない。
+
+## タッチ長押しの位置補正
+
+位置計算が入力種別を区別せず「上側が不足したらセル下側へ切替」していたため、長押し画像が指の下に隠れる原因となっていた。長押しコールバックからのみtouchPreviewを指定し、上側候補(cell.top - size - 8)を表示領域の上端/下端でclampする。上側が不足するとプレビュー上端が表示領域上端へ揃い、セル下側への切替はしない。マウスhoverとキーボードfocusは従来どおり上側不足時に下側へ切り替える。
+
+座標はgetBoundingClientRectによるviewport座標で統一し、一覧とvisualViewport/safe-areaの共通範囲で計算後、プレビュー親の矩形原点を引いてabsolute座標へ変換する。スクロール量の足し引きや本文位置補正は追加しない。左右のclamp、最大144px枠/128px画像、500ms/8pxの長押し、誤click抑止、スクロール、画像生成・通信・送信処理に変更はない。極端に上端へ近いセルでは指との重なりが残り得るが、表示領域内への収まりを優先する。
+
+UI回帰で最上段/上半分/中央/下半分と一覧をスクロールした後の上端行の実描画矩形を確認する。PC hoverの下側切替も別に確認する。
+
+検証結果：npm test 606/606、npm run build成功（既存警告のみ）、git diff --check成功。1280px/320px × 通常/こたつの4条件で、上端補正・上側配置・PCの下側切替を実描画矩形で確認。短いタップ、長押し後の誤click防止、scroll/search/tab終了、画像遅延生成などの既存UI回帰も成功。タッチは合成PointerEventであり、iPhone実機Safari/PWAでの長押し・慣性スクロールは未確認。変更対象はCustomEmojiGrid.tsx、custom-emoji-ui.tsx、本書のみ。
