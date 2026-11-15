@@ -5,14 +5,14 @@ import {emojiKey,mergeEmojis,type CustomEmoji} from '../emoji/data';
 export function EmojiImage({emoji}:{emoji:CustomEmoji}){const [failed,setFailed]=useState(false);return failed?<span className="custom-emoji-unavailable" role="img" aria-label={`:${emoji.shortcode}:（画像を読み込めません）`}/>:<img className="custom-emoji-image" src={emoji.url} alt={`:${emoji.shortcode}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;}
 export function CustomEmojiGrid({emojis,onSelect}:{emojis:readonly CustomEmoji[];onSelect?:(value:CustomEmoji)=>void}){
  const [search,setSearch]=useState(''),[visible,setVisible]=useState<Set<string>>(()=>new Set()),viewport=useRef<HTMLDivElement>(null);
- const container=useRef<HTMLDivElement>(null),[preview,setPreview]=useState<{emoji:CustomEmoji;left:number;top:number;size:number}|null>(null),touch=useRef<{emoji:CustomEmoji;cell:HTMLElement;id:number;x:number;y:number}|null>(null);
+ const container=useRef<HTMLDivElement>(null),[preview,setPreview]=useState<{emoji:CustomEmoji;left:number;top:number;size:number;touch:boolean}|null>(null),touch=useRef<{emoji:CustomEmoji;cell:HTMLElement;id:number;x:number;y:number}|null>(null);
  const show=(emoji:CustomEmoji,cell:HTMLElement,touchPreview=false)=>{
   const outer=container.current!.getBoundingClientRect(),bounds=viewport.current!.getBoundingClientRect(),r=cell.getBoundingClientRect(),vv=window.visualViewport;
   const style=getComputedStyle(container.current!),safe=(edge:string)=>Math.max(8,parseFloat(style.getPropertyValue('--emoji-preview-safe-'+edge))||0);
-  const left=Math.max(bounds.left,(vv?.offsetLeft??0)+safe('left')),right=Math.min(bounds.right,(vv?.offsetLeft??0)+(vv?.width??innerWidth)-safe('right')),top=Math.max(bounds.top,(vv?.offsetTop??0)+safe('top')),bottom=Math.min(bounds.bottom,(vv?.offsetTop??0)+(vv?.height??innerHeight)-safe('bottom')),size=Math.min(144,right-left,bottom-top);
+  const left=Math.max(bounds.left,(vv?.offsetLeft??0)+safe('left')),right=Math.min(bounds.right,(vv?.offsetLeft??0)+(vv?.width??innerWidth)-safe('right')),top=touchPreview?(vv?.offsetTop??0)+safe('top'):Math.max(bounds.top,(vv?.offsetTop??0)+safe('top')),bottom=Math.min(bounds.bottom,(vv?.offsetTop??0)+(vv?.height??innerHeight)-safe('bottom')),size=Math.min(144,right-left,bottom-top);
   if(size<=16)return;
   const x=Math.max(left,Math.min(right-size,(r.left+r.right-size)/2)),above=r.top-size-8,y=Math.max(top,Math.min(bottom-size,touchPreview||above>=top?above:r.bottom+8));
-  setPreview({emoji,left:x-outer.left,top:y-outer.top,size});
+  setPreview({emoji,left:touchPreview?x:x-outer.left,top:touchPreview?y:y-outer.top,size,touch:touchPreview});
  };
  const showLatest=useRef(show);showLatest.current=show;
  const press=useRef(new ReactionPress(()=>{const target=touch.current;if(target)showLatest.current(target.emoji,target.cell,true);})).current;
@@ -32,5 +32,5 @@ export function CustomEmojiGrid({emojis,onSelect}:{emojis:readonly CustomEmoji[]
  onPointerUp={()=>{press.up();touch.current=null;setPreview(null);}} onPointerCancel={dismiss}
  onContextMenu={event=>event.preventDefault()}
  onFocus={event=>{if(currentKeyboard())show(e,event.currentTarget);}} onBlur={()=>setPreview(null)}
- onClick={event=>{if(event.detail!==0&&press.suppress)return;dismiss();onSelect(e);}}>{child}</button>:<div key={key} data-emoji-key={key} role="img" aria-label={label}>{child}</div>;})}</div>}</div>{preview&&<div className="custom-emoji-preview" aria-hidden="true" style={{left:preview.left,top:preview.top,width:preview.size,height:preview.size}}><EmojiImage key={emojiKey(preview.emoji)} emoji={preview.emoji}/></div>}</div>;
+ onClick={event=>{if(event.detail!==0&&press.suppress)return;dismiss();onSelect(e);}}>{child}</button>:<div key={key} data-emoji-key={key} role="img" aria-label={label}>{child}</div>;})}</div>}</div>{preview&&<div className={preview.touch?'custom-emoji-preview custom-emoji-preview--touch':'custom-emoji-preview'} aria-hidden="true" style={{left:preview.left,top:preview.top,width:preview.size,height:preview.size}}><EmojiImage key={emojiKey(preview.emoji)} emoji={preview.emoji}/></div>}</div>;
 }

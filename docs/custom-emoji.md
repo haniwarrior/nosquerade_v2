@@ -131,3 +131,15 @@ CustomEmojiGridの選択可能なbuttonに、マウスhover・キーボードfoc
 UI回帰で最上段/上半分/中央/下半分と一覧をスクロールした後の上端行の実描画矩形を確認する。PC hoverの下側切替も別に確認する。
 
 検証結果：npm test 606/606、npm run build成功（既存警告のみ）、git diff --check成功。1280px/320px × 通常/こたつの4条件で、上端補正・上側配置・PCの下側切替を実描画矩形で確認。短いタップ、長押し後の誤click防止、scroll/search/tab終了、画像遅延生成などの既存UI回帰も成功。タッチは合成PointerEventであり、iPhone実機Safari/PWAでの長押し・慣性スクロールは未確認。変更対象はCustomEmojiGrid.tsx、custom-emoji-ui.tsx、本書のみ。
+
+## タッチプレビューの画面上端への拡張
+
+調査結果：JavaScriptのtop=Math.max(list.top, visualViewport.top + safeArea)が一覧上端で位置を制限していた。また、プレビューは一覧コンテナ内のabsolute要素で、上位のカスタムパネルとnative dialogにoverflow:hiddenがあり、座標制限だけ外しても上側が切り取られる構造だった。関連祖先にはtransform/filter/containによるfixed包含ブロックはない。
+
+実現可能と判断し、タッチプレビューだけ同じdialog内のposition:fixedへ変更した。上端はvisualViewport.offsetTop + max(8px,safe-area-inset-top)とし、getBoundingClientRectのviewport座標を直接使う。PC/キーボードは従来のabsolute配置と親原点の差し引きを維持。左右・下端の既存制約とサイズ、500ms/8px判定、誤click抑止・スクロール・viewport変更時の終了は維持する。新しいdialog・portal・イベント管理や、既存overflowの変更は追加していない。将来祖先にtransform等を追加する場合はfixed包含ブロックの再確認が必要。
+
+ブラウザーの320px幅で、一覧上端199.5pxに対しプレビュー上端59.5px・下端203.5pxを確認。検索欄とタブの上へ画像が切り取られず描画されることをスクリーンショットでも確認した。回帰テストは最上段/上半分/中央/下半分、スクロール後の上端行、PCの下側切替、短押し・長押し・検索・タブ・画像生成を検証する。iPhone実機Safari/PWAの長押し・慣性スクロールは未確認であり、タッチ検証は合成PointerEventによる。
+
+npm testは初回に既存reply-filterの20ms固定待機テストが1件失敗（プロフィール/絵文字コードに依存しない非同期署名検証待ち）。該当11テストの単独実行と全606テストの再実行はいずれも成功し、関連しないテストやResolverは変更していない。npm run build成功（既存警告のみ）、git diff --check成功。
+
+最終UI検証：1280px/320px × 通常/こたつの4条件すべて成功。変更ファイルはCustomEmojiGrid.tsx、custom-emoji.css、custom-emoji-ui.tsx、README.md、本書のみ。実機確認は未実施。
