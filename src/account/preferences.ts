@@ -2,7 +2,7 @@ import {DEFAULT_ZAP,zapSettings,type ZapSettings} from '../zap/settings';
 import {replyFilterSettings,type ReplyFilterSettings} from '../replyFilter/data';
 import type {RelayPolicy} from './relayPolicy';
 import type {CommunicationError} from '../communication/history';
-import {DEFAULT_REACTION,unicodeEmoji} from '../reaction/events';
+import {DEFAULT_REACTION,unicodeEmoji,reactionSelection,type ReactionSelection} from '../reaction/events';
 import {REACTION_CACHE_COUNT,REACTION_CACHE_BYTES} from '../reaction/store';
 import type {Note} from '../timeline/store';
 import {imageSettings,type ImageSettings} from '../upload/settings';
@@ -12,6 +12,9 @@ export const SESSION_KEY='nosquerade:session';
 export const RELAY_PREFIX='nosquerade:relays:';
 export const validKey=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 export class Preferences {
+ customEmojiEvents=(owner:string):unknown=>{try{const raw=this.storage.getItem('nosquerade:custom-emoji:'+owner)??'[]';return new TextEncoder().encode(raw).length<=262144?JSON.parse(raw):[];}catch{return [];}};
+ saveCustomEmojiEvents=(owner:string,events:readonly unknown[])=>{if(!validKey(owner))throw Error('account');const raw=JSON.stringify(events);if(new TextEncoder().encode(raw).length>262144)throw Error('絵文字キャッシュ容量上限');this.storage.setItem('nosquerade:custom-emoji:'+owner,raw);let old:string[]=[];try{const keys=JSON.parse(this.storage.getItem('nosquerade:custom-emoji-accounts')??'[]');if(Array.isArray(keys))old=keys.filter(validKey).slice(0,32);}catch{}const accounts=[owner,...old.filter(k=>k!==owner)];this.storage.setItem('nosquerade:custom-emoji-accounts',JSON.stringify(accounts.slice(0,3)));for(const key of accounts.slice(3))this.storage.removeItem('nosquerade:custom-emoji:'+key);};
+
   constructor(private storage:PreferencesStorage){}
   zap(pubkey:string):ZapSettings|undefined{try{const raw=this.storage.getItem('nosquerade:zap-settings:'+pubkey);return raw===null?{...DEFAULT_ZAP}:zapSettings(JSON.parse(raw));}catch{return;}}
   saveZap(pubkey:string,value:ZapSettings){const v=zapSettings(value);if(!validKey(pubkey)||!v)throw Error('Zap設定が不正です。');this.storage.setItem('nosquerade:zap-settings:'+pubkey,JSON.stringify(v));}
@@ -21,8 +24,8 @@ export class Preferences {
   saveRelayPolicy(pubkey:string,value:RelayPolicy){if(!validKey(pubkey))throw Error('アカウントが不正です。');this.storage.setItem('nosquerade:relay-policy:'+pubkey,JSON.stringify(value));}
   communicationErrors(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:communication-errors:'+pubkey);if(!raw||raw.length>32768)return [];return JSON.parse(raw);}
   saveCommunicationErrors(pubkey:string,value:readonly CommunicationError[]){if(!validKey(pubkey))return;this.storage.setItem('nosquerade:communication-errors:'+pubkey,JSON.stringify(value.slice(0,50)));}
-  defaultReaction(pubkey:string):string{try{const value=JSON.parse(this.storage.getItem('nosquerade:reaction-default:'+pubkey)??'null');return unicodeEmoji(value)?value:DEFAULT_REACTION;}catch{return DEFAULT_REACTION;}}
-  saveDefaultReaction(pubkey:string,value:string){if(!validKey(pubkey)||!unicodeEmoji(value))throw Error('絵文字が不正です。');this.storage.setItem('nosquerade:reaction-default:'+pubkey,JSON.stringify(value));}
+  defaultReaction(pubkey:string):ReactionSelection|null{try{const value=JSON.parse(this.storage.getItem('nosquerade:reaction-default:'+pubkey)??'null'),valid=reactionSelection(value);if(valid)return valid;if(value&&typeof value==='object'&&('shortcode'in value||'url'in value))return null;return DEFAULT_REACTION;}catch{return DEFAULT_REACTION;}}
+  saveDefaultReaction(pubkey:string,value:ReactionSelection){const selected=reactionSelection(value);if(!validKey(pubkey)||!selected)throw Error('絵文字が不正です。');this.storage.setItem('nosquerade:reaction-default:'+pubkey,JSON.stringify(selected));}
   ownReactions(pubkey:string):unknown{const raw=this.storage.getItem('nosquerade:own-reactions:'+pubkey);if(!raw||new TextEncoder().encode(raw).length>REACTION_CACHE_BYTES)return [];return JSON.parse(raw);}
   saveOwnReactions(pubkey:string,events:readonly Note[]){if(!validKey(pubkey))throw Error('アカウントが不正です。');const selected:Note[]=[];let size=2;for(const e of events.slice(0,REACTION_CACHE_COUNT)){const bytes=new TextEncoder().encode(JSON.stringify(e)).length+1;if(size+bytes>REACTION_CACHE_BYTES)continue;selected.push(e);size+=bytes;}this.storage.setItem('nosquerade:own-reactions:'+pubkey,JSON.stringify(selected));}
   includeClientTag(pubkey:string):boolean {try{const value=JSON.parse(this.storage.getItem('nosquerade:include-client-tag:'+pubkey)??'null');return typeof value==='boolean'?value:true;}catch{return true;}}

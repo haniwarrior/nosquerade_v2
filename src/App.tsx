@@ -1,4 +1,5 @@
-import type {CustomReaction} from './reaction/events';
+import {mergeEmojis} from './emoji/data';
+import type {CustomReaction,ReactionSelection} from './reaction/events';
 import {referenceLookup} from './reference/lookup';
 import {ReferenceContext} from './reference/context';
 import {ZapReceiptContext} from './zap/context';
@@ -69,10 +70,10 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   useLayoutEffect(()=>{document.documentElement.dataset.kotatsu=kotatsu?'on':'off';},[kotatsu]);
   useEffect(()=>()=>{delete document.documentElement.dataset.kotatsu;},[]);
   useEffect(trackModalInput,[]);
-  const [emoji,setEmoji]=useState<{opener:HTMLElement;select:(emoji:string)=>void;custom?:readonly CustomReaction[];owner?:string}>();
-  const openEmoji=useCallback((opener:HTMLElement,select:(emoji:string)=>void,custom?:readonly CustomReaction[])=>{store.pause(true);setEmoji({opener,select,custom,owner:composer?.getSnapshot().owner});},[composer,store]);
+  const [emoji,setEmoji]=useState<{opener:HTMLElement;select:(emoji:ReactionSelection)=>void;custom?:readonly CustomReaction[];unicodeOnly?:boolean;owner?:string}>();
+  const openEmoji=useCallback((opener:HTMLElement,select:(emoji:ReactionSelection)=>void,custom?:readonly CustomReaction[],unicodeOnly=false)=>{store.pause(true);setEmoji({opener,select,unicodeOnly,custom:mergeEmojis(custom??[],composer?.customEmojis?.available()??[]),owner:composer?.getSnapshot().owner});},[composer,store]);
   const closeEmoji=useCallback(()=>setEmoji(undefined),[]);
-  const selectEmoji=useCallback((value:string)=>{setEmoji(undefined);if(emoji&&composer?.getSnapshot().owner===emoji.owner)emoji.select(value);},[emoji,composer]);
+  const selectEmoji=useCallback((value:ReactionSelection)=>{setEmoji(undefined);if(emoji&&composer?.getSnapshot().owner===emoji.owner)emoji.select(value);},[emoji,composer]);
   const [composeError,setComposeError]=useState<string>();
   const [composeRequest,setComposeRequest]=useState<{sequence:number;opener:HTMLElement;placement:ComposePlacement}>();
   const composeJob=useRef<AbortController|undefined>(undefined);
@@ -179,7 +180,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
       </div>
     </main>
     <PostDetailModal prefetchEnabled={accountState?.relaysReady!==false} operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
-    {emoji&&<EmojiPickerModal custom={emoji.custom} opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+    {emoji&&<EmojiPickerModal unicodeOnly={emoji.unicodeOnly} custom={emoji.custom} opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}

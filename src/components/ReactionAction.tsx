@@ -1,6 +1,6 @@
 import {PostBody} from './PostBody';
 import {repostEvidence} from '../post/repostEvidence';
-import {reactionCustomChoices} from '../reaction/events';
+import {reactionCustomChoices,type ReactionSelection} from '../reaction/events';
 import {useContext,useEffect,useRef,useSyncExternalStore} from 'react';
 import {RepostContext} from '../compose/repostContext';
 import {EmojiPickerContext} from '../reaction/context';
@@ -17,7 +17,7 @@ export function ReactionAction({note}:{note:Note}){
  const snap=()=>{const s=action?.controller.getSnapshot();return s?JSON.stringify([s.owner,s.busy,s.writeReady,!!s.uploading,s.defaultReaction,s.reacting===note.id,s.reactionAccepted,s.reactionOrigin===note.id?s.reactionError:undefined]):'';};
  useSyncExternalStore(action?.controller.subscribe??noSubscribe,snap,snap);const state=action?.controller.getSnapshot();
  const choices=reactionCustomChoices(repostEvidence(note)??note,reaction);
- const run=(emoji:string)=>{if(action){action.before();void action.controller.react(note,choices.find(c=>':'+c.shortcode+':'===emoji)??emoji,action.lookup);}};
+ const run=(emoji:ReactionSelection)=>{if(action){action.before();void action.controller.react(note,emoji,action.lookup);}};
  const open=()=>{if(button.current&&!button.current.disabled){action?.controller.reactionTrace('picker-open');picker?.(button.current,run,choices);}};
  const latest=useRef(open);latest.current=open;const press=useRef(new ReactionPress(()=>latest.current())).current;
  useEffect(()=>()=>press.cancel(),[press,state?.owner]);
