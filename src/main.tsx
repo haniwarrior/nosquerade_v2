@@ -1,3 +1,4 @@
+import {CustomEmojiStore} from './emoji/store';
 import {PublicZapDatabase} from './zap/publicDatabase';
 import {ZapReceiptStore} from './zap/receiptStore';
 import {ZapController} from './zap/controller';
@@ -42,7 +43,8 @@ const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>c
   setRelays:relays=>stop.setRelays(relays),
   query:(key,kind,signal)=>stop.queryAccount(key,kind,signal),
 });
-const composer=new ComposerController(account,account.getSigner,(event,urls,signal)=>stop.publish(event,urls,signal),{diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
+const customEmojis=new CustomEmojiStore((key,kind,signal,identifier)=>stop.queryEmoji(key,kind,signal,identifier),{load:key=>preferences.customEmojiEvents(key),save:(key,events)=>preferences.saveCustomEmojiEvents(key,events)});
+const composer=new ComposerController(account,account.getSigner,(event,urls,signal)=>stop.publish(event,urls,signal),{customEmojis,diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
 const followController=new FollowController({account,provider:account.getSigner,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled)=>stop.setTimeline(owner,authors,enabled),owner=>stop.setReactionAccount(owner));
 const syncReplyFilter=()=>{const state=account.getSnapshot(),feed=followTimeline(state);stop.setReplyFilter(state.relaysReady===false||feed.status==='loading'?undefined:state.pubkey,composer.getSnapshot().replyFilter);};

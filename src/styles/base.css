@@ -28,3 +28,6 @@ button.close-control {display:inline-flex;align-items:center;justify-content:cen
 @media (any-pointer: coarse), (max-width: 600px) {
   :root { --font-input-size: max(16px, 1em); }
 }
+
+/* Inline emoji slots align with the text middle; images are centered inside their own slot. */
+.emoji-inline {display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;line-height:1;}

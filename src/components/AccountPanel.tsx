@@ -1,3 +1,4 @@
+import {CustomEmojiSettings} from './CustomEmojiSettings';
 import {ProfileUser} from './ProfileUser';
 import type {ProfileInfoLookup} from '../profile/query';
 import {RelayEditor} from './RelayEditor';
@@ -38,7 +39,7 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,re
       <nav className="settings-menu" aria-label="設定メニュー">
         {([{panel:'settings',label:'リレー設定'},{panel:'follows',label:'フォローリスト'}] as const).map(item=><button key={item.panel} disabled={!state.pubkey} onClick={()=>openPanel(item.panel)}><span>{item.label}</span><span aria-hidden="true">›</span></button>)}
       </nav>
-      {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer} group="posting"/><hr/><RepostSettings controller={composer} group="replies"/><hr/><ImageSettingsPanel controller={composer}/></>}
+      {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer} group="posting"/>{composer.customEmojis&&<CustomEmojiSettings store={composer.customEmojis}/>}<hr/><RepostSettings controller={composer} group="replies"/><hr/><ImageSettingsPanel controller={composer}/></>}
       {state.pubkey&&<div className="panel-actions account-logout"><button type="button" onClick={controller.logout}>ログアウト</button></div>}
     </section>}
     {state.pubkey&&<><section hidden={panel!=='settings'} className="account-panel" aria-label="リレー設定">

@@ -1,6 +1,7 @@
 .post-url { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.post-emoji { display: inline; }
-.post-emoji__image { display: inline-block; height: 1.25em; width: auto; max-width: 3em; object-fit: contain; vertical-align: -0.2em; }
+.post-emoji {height:1.25em;max-width:3em;}
+.post-emoji--fallback {display:inline;height:auto;max-width:none;}
+.post-emoji__image {display:block;height:100%;width:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center;}
 .post-body__measure { position: absolute; top: 0; left: 0; width: 100%; visibility: hidden; pointer-events: none; }
 .post-body__fold { max-height: var(--fold-max); overflow: hidden; }
 .post-body__fold .post-body__head { max-height: var(--fold-head); overflow: hidden; }

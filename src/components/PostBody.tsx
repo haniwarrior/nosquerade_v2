@@ -28,7 +28,7 @@ export function ProfileMention({token,enabled,known,request}:{token:Extract<Body
 function CustomEmoji({token,enabled,measuring,state,changed}:{token:Extract<BodyToken,{type:'emoji'}>;enabled:boolean;measuring:boolean;state?:ImageState;changed:(url:string,value:ImageState)=>void}){
   const {ref,visible}=useVisible(enabled&&!state);
   useEffect(()=>{if(visible&&!state)changed(token.url,{phase:'started'});},[visible,state,changed,token.url]);
-  return <span ref={ref} className="post-emoji">{state?.phase==='failed'?`:${token.shortcode}:`:measuring?<span className="post-emoji__image" style={{width:`${state?.width??3}em`}}/>:<img className="post-emoji__image" src={state?token.url:undefined} alt={`:${token.shortcode}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+  return <span ref={ref} className={state?.phase==='failed'?'post-emoji post-emoji--fallback':'post-emoji emoji-inline'} style={state?.phase==='failed'?undefined:{width:`${state?.width??3}em`}}>{state?.phase==='failed'?`:${token.shortcode}:`:measuring?<span className="post-emoji__image"/>:<img className="post-emoji__image" src={state?token.url:undefined} alt={`:${token.shortcode}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer"
     onLoad={e=>changed(token.url,{phase:'loaded',width:Math.min(3,1.25*e.currentTarget.naturalWidth/Math.max(1,e.currentTarget.naturalHeight))})} onError={()=>changed(token.url,{phase:'failed'})}/>}</span>;
 }
 /** Shared name lifecycle: repository queue/cache, one pending request per key, cancellation on hide. */

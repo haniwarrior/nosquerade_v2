@@ -1,3 +1,4 @@
+import {customEmoji,emojiTag,mergeEmojis,type CustomEmoji} from '../emoji/data';
 import {actionableComment} from '../post/comment';
 import {safeEmojiUrl,emojiTags} from '../post/body';
 import emojiRegex from 'emoji-regex';
@@ -18,16 +19,22 @@ export function ownReactionTarget(event:Note,owner:string):string|undefined{
  return e[1];
 }
 export function ownReactionKind(event:Note):1|7|1111|undefined{const ks=event.tags.filter(t=>t[0]==='k');return ks.length===0?1:ks.length===1&&ks[0].length===2&&['1','7','1111'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|1111:undefined;}
-export interface CustomReaction {shortcode:string;url:string}
+export type CustomReaction=CustomEmoji;
 export type ReactionSelection=string|CustomReaction;
+/** Settings accept legacy Unicode strings or a complete, independently usable custom definition. */
+export function reactionSelection(value:unknown):ReactionSelection|undefined{
+ if(typeof value==='string')return unicodeEmoji(value)?value:undefined;
+ const e=customEmoji(value as CustomReaction);return e?{shortcode:e.shortcode,url:e.url,...(e.coordinate?{coordinate:e.coordinate}:{})}:undefined;
+}
 export function reactionChoice(value:ReactionSelection):{content:string;tags:string[][]}|undefined{
  if(typeof value==='string')return unicodeEmoji(value)?{content:value,tags:[]}:undefined;
- if(!value||!/^[A-Za-z0-9_-]{1,100}$/.test(value.shortcode))return;const url=safeEmojiUrl(value.url);return url?{content:':'+value.shortcode+':',tags:[['emoji',value.shortcode,url]]}:undefined;
+ const e=customEmoji(value);return e?{content:':'+e.shortcode+':',tags:[emojiTag(e)]}:undefined;
 }
 /** Bounded choices from already displayed event metadata, never fetches emoji sets. */
-export function reactionCustomChoices(...events:(Note|undefined)[]):CustomReaction[]{const values=new Map<string,CustomReaction>();for(const e of events)if(e)for(const [shortcode,url] of emojiTags(e.tags)){if(!values.has(shortcode)&&values.size<16)values.set(shortcode,{shortcode,url});}return [...values.values()];}
+export function reactionCustomChoices(...events:(Note|undefined)[]):CustomReaction[]{return mergeEmojis(...events.filter((e):e is Note=>!!e).map(e=>e.tags.filter(t=>t[0]==='emoji'&&t.length>=3&&t.length<=4).map(t=>({shortcode:t[1],url:t[2],coordinate:t[3]})))).slice(0,16);}
+
 export function reactionPayload(target:Note,emoji:ReactionSelection,hint?:string,after=0){
- const selection=reactionChoice(emoji);if(!([1,7].includes(target.kind)||target.kind===1111&&actionableComment(target))||!selection)throw Error('有効なUnicode絵文字を1つ選択してください。');
+ const selection=reactionChoice(emoji);if(!([1,7].includes(target.kind)||target.kind===1111&&actionableComment(target))||!selection)throw Error('有効な絵文字を選択してください。');
  const relay=safeRelayHint(hint)??'';
  return {kind:7 as const,created_at:Math.max(Math.floor(Date.now()/1000),after+1),content:selection.content,tags:[['e',target.id,relay,target.pubkey],['p',target.pubkey,relay],['k',String(target.kind)],...selection.tags]};
 }

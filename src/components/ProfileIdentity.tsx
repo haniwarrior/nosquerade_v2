@@ -9,7 +9,7 @@ export function profileIdentity(info:ProfileInfo|undefined,pubkey:string){
 }
 function ProfileEmoji({code,url}:{code:string;url:string}){
  const [failed,setFailed]=useState(false);
- return failed?<>{`:${code}:`}</>:<img className="profile-emoji" src={url} alt={`:${code}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>;
+ return failed?<>{`:${code}:`}</>:<span className="emoji-inline profile-emoji-frame"><img className="profile-emoji" src={url} alt={`:${code}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/></span>;
 }
 /** Only mounted, enabled profile identities create inline image elements. */
 export function ProfileText({text,emojis,enabled=true}:{text:string;emojis?:ProfileInfo['emojis'];enabled?:boolean}){
