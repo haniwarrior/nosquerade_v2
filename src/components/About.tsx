@@ -9,7 +9,7 @@ function AboutReference({reference,lookup}:{reference:ProfileReference;lookup?:P
  const name=profileLabel(info)??shortNpub(reference.pubkey).slice(1);
  return <span ref={ref}><button className="about-profile" type="button" aria-haspopup="dialog" disabled={!open} onClick={e=>open?.([reference],e.currentTarget,e.detail===0,'mention')}>@<ProfileText text={name} emojis={info?.emojis} enabled={visible}/></button></span>;
 }
-export function About({text,lookup}:{text:string;lookup?:ProfileInfoLookup}){
- const referenceUI=useContext(ReferenceContext);const tokens=useMemo(()=>referencePresentation({kind:0,content:text,tags:[]} as unknown as Note).tokens,[text]);
- return <div className="user-page__about">{tokens.map((token,index)=>token.type==='event'?<QuotePreview key={index} reference={token.reference} lookup={referenceUI?.lookup} enabled={true} label="参照先"/>:token.type==='url'?<a key={index} href={token.url} target="_blank" rel="noopener noreferrer">{token.url}</a>:token.type==='profile'?<AboutReference key={index} reference={token.reference} lookup={lookup}/>:token.type==='text'?token.text:':'+token.shortcode+':')}</div>;
+export function About({text,lookup,emojis}:{text:string;lookup?:ProfileInfoLookup;emojis?:ProfileInfo['emojis']}){
+ const referenceUI=useContext(ReferenceContext);const tokens=useMemo(()=>referencePresentation({kind:0,content:text,tags:(emojis??[]).map(([code,url])=>['emoji',code,url])} as unknown as Note).tokens,[text,emojis]);
+ return <div className="user-page__about">{tokens.map((token,index)=>token.type==='event'?<QuotePreview key={index} reference={token.reference} lookup={referenceUI?.lookup} enabled={true} label="参照先"/>:token.type==='url'?<a key={index} href={token.url} target="_blank" rel="noopener noreferrer">{token.url}</a>:token.type==='profile'?<AboutReference key={index} reference={token.reference} lookup={lookup}/>:token.type==='text'?token.text:<ProfileText key={index} text={':'+token.shortcode+':'} emojis={[[token.shortcode,token.url]]}/>)}</div>;
 }

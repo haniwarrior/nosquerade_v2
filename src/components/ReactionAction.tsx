@@ -9,9 +9,14 @@ import {reactionContent} from '../post/reaction';
 import {repostTarget} from '../post/repost';
 import type {Note} from '../timeline/store';
 const noSubscribe=()=>()=>{},noValue=()=>undefined;
+/** Display uses the same original kind/id as reaction submission, never the wrapper kind. */
+export function reactionDisplayTarget(note:Note):{id:string;kind:1|7|1111}|undefined{
+ const reference=repostTarget(note),kind=reference?(reference.expectedKind??1):note.kind,id=reference?.id??note.id;
+ return [1,7,1111].includes(kind)?{id,kind:kind as 1|7|1111}:undefined;
+}
 export function ReactionAction({note}:{note:Note}){
  const action=useContext(RepostContext),picker=useContext(EmojiPickerContext),button=useRef<HTMLButtonElement>(null);
- const reference=repostTarget(note),target=[1,7,1111].includes(note.kind)?note.id:reference&&[1,7,1111].includes(reference.expectedKind??1)?reference.id:undefined,targetKind=(reference?.expectedKind??note.kind) as 1|7|1111;
+ const displayTarget=reactionDisplayTarget(note),target=displayTarget?.id,targetKind=displayTarget?.kind;
  const get=()=>target?action?.controller.ownReactions.latest(target,targetKind):undefined;
  const reaction=useSyncExternalStore(action?.controller.ownReactions.subscribe??noSubscribe,get,noValue);
  const snap=()=>{const s=action?.controller.getSnapshot();return s?JSON.stringify([s.owner,s.busy,s.writeReady,!!s.uploading,s.defaultReaction,s.reacting===note.id,s.reactionAccepted,s.reactionOrigin===note.id?s.reactionError:undefined]):'';};

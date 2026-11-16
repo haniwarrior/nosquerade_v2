@@ -45,7 +45,7 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
  }
  return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/><>{card.viewer===pubkey&&onEdit?<button className="user-page__edit" aria-label="プロフィールを編集" onClick={onEdit}>⚙️</button>:<FollowSwitch target={pubkey} controller={followController} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/>}</></div>
  <LightningAddress value={info?.lud16}/>
- {info?.about&&<About text={info.about} lookup={profileLookup}/>}</div>
+ {info?.about&&<About text={info.about} emojis={info.emojis} lookup={profileLookup}/>}</div>
  {state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
  
  {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:state.notes.length===0?<p>投稿はありません。</p>:null}</div>
