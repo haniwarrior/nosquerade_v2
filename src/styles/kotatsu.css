@@ -11,10 +11,11 @@
 .kotatsu-background ~ .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 2s ease-in-out; }
 .kotatsu-background, .kotatsu-background ~ .topbar::before { background-image: var(--kotatsu-gradient); background-size: 100vw 100vh; background-size: 100vw 100svh; background-position: 50% 0; background-repeat: no-repeat; }
 .kotatsu-background.is-active ~ .topbar::before { opacity: 1; }
-/* Keep disabled controls' original opacity, over an identically colored surface. */
+/* Match the two equal flex rows, including their shared gap, rather than the
+   buttons' pre-flex 32px preferred height. Keep disabled opacity and shadows. */
 .kotatsu-background ~ main .composer__buttons { position: relative; isolation: isolate; }
 .kotatsu-background ~ main .composer__buttons::before,
-.kotatsu-background ~ main .composer__buttons::after { content: ''; position: absolute; left: 0; width: 60px; height: 32px; border-radius: 8px; z-index: -1; pointer-events: none; background-color: var(--color-composer-underlay, transparent); transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out; }
+.kotatsu-background ~ main .composer__buttons::after { content: ''; position: absolute; left: 0; width: 100%; height: calc((100% - var(--composer-buttons-gap)) / 2); border-radius: 8px; z-index: -1; pointer-events: none; background-color: var(--color-composer-underlay, transparent); transition: background-color var(--kotatsu-color-duration, 2s) ease-in-out; }
 .kotatsu-background ~ main .composer__buttons::before { top: 0; }
 .kotatsu-background ~ main .composer__buttons::after { bottom: 0; }
 :root[data-kotatsu="on"] {

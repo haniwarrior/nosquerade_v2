@@ -3,8 +3,8 @@
 .status { color: var(--color-muted); font-size: 12px; text-align: right; }
 main { max-width: var(--width-main); margin: 0 auto; padding: 16px; }
 .new-posts { position: sticky; top: var(--header-height, 60px); height: 0; z-index: 11; display: flex; justify-content: center; }
-.new-posts__button { align-self: flex-start; max-width: 100%; padding: 8px 16px; border: 1px solid var(--color-ring); border-radius: var(--radius-card); background: var(--color-button, var(--color-card)); box-shadow: var(--shadow-button); font-size: 14px; }
-.new-posts__button:hover { background: var(--color-button-hover, #f3f4f6); }
-.new-posts__button:active { background: var(--color-button-active, #eeeff1); box-shadow: none; }
+.new-posts__button { align-self: flex-start; max-width: 100%; padding: 8px 16px; border: 1px solid var(--color-ring); border-radius: var(--radius-card); background: var(--floating-glass-background); backdrop-filter: blur(var(--floating-glass-blur)); -webkit-backdrop-filter: blur(var(--floating-glass-blur)); box-shadow: var(--shadow-button); font-size: 14px; }
+.new-posts__button:hover { background: color-mix(in srgb, var(--floating-glass-background) 94%, var(--color-text)); }
+.new-posts__button:active { background: color-mix(in srgb, var(--floating-glass-background) 90%, var(--color-text)); box-shadow: none; }
 .empty { color: var(--color-muted); font-size: 14px; }
 .notice { overflow-wrap: anywhere; padding: 12px 14px; border: 1px dashed var(--color-ring); border-radius: var(--radius-card); background: var(--color-strip); font-size: 14px; }
