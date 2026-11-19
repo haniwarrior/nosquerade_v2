@@ -9,6 +9,9 @@
   --color-body: #111827;
   --radius-card: 12px;
   --radius-strip: 8px;
+  --floating-glass-background: rgba(255,0,0,.032);
+  --floating-glass-blur: 6px;
+  --floating-glass-shadow: 2px 2px 4px rgba(0,0,0,.25);
   --shadow-button: 2px 2px 3px -1px #0002;
   --color-button-primary: #2563eb;
   --color-button-primary-hover: #1d4ed8;
