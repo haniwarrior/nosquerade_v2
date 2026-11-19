@@ -118,3 +118,8 @@ IndexedDBのスキーマ・上限は変更しない。既存のreplyParents補�
 ## Quote強調とZap（2026-11-15）
 
 kind:1111自身が自分の投稿なら、そのQuoteのヘッダーも既存の自分宛色にする。ルート/親やp宣言だけでは判定しない。Zapのroot1制限は撤廃し、actionableCommentを満たすComment自身と、その単一受取先を対象にする。通常TL・Replyの起点制限は維持。詳細・検証・復元はzap-support.md参照。
+
+
+## 2026-11-19：独立フィルタと自分宛てタブ
+
+独立フィルタ／自分宛てタブでもNIP-22の直接親と起点の区別を維持する。本人がルートPに含まれるだけでは直接返信に採用せず、既存referenceMatchesと実際の直接親著者を照合する。通常カードとして対応するCommentの範囲は変更しない。 詳細は [inbox-tabs.md](inbox-tabs.md)。

@@ -1,3 +1,4 @@
+import './styles/feed-tabs.css';
 import {mergeEmojis} from './emoji/data';
 import type {CustomReaction,ReactionSelection} from './reaction/events';
 import {referenceLookup} from './reference/lookup';
@@ -132,14 +133,20 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     detailOpener.current=opener;
     store.pause(true);detail.open(reference,origin);
   }
+  const [homeTab,setHomeTab]=useState<'home'|'inbox'>('home'),homeTabRef=useRef<'home'|'inbox'>('home'),switchingTab=useRef(false),feedTabs=useRef<HTMLElement>(null);
+  const tabPositions=useRef({home:{y:0,anchors:[] as ReplyAnchor[]},inbox:{y:0,anchors:[] as ReplyAnchor[]}});
+  function changeHomeTab(next:'home'|'inbox'){
+    if(next===homeTabRef.current)return;
+    tabPositions.current[homeTabRef.current]={y:scrollY,anchors:captureReplyAnchor()};switchingTab.current=true;store.pause(true);homeTabRef.current=next;store.setFeedTab(next);replyAnchor.current=[];timelineScroll.current=tabPositions.current[next].y;setHomeTab(next);
+  }
   const replyAnchor=useRef<ReplyAnchor[]>([]),lastProjection=useRef(store.getSnapshot().visibleNotes);
-  const subscribeHome=useCallback((notify:()=>void)=>store.subscribe(()=>{const next=store.getSnapshot().visibleNotes;if(next!==lastProjection.current){const anchor=captureReplyAnchor();if(anchor.length)replyAnchor.current=anchor;lastProjection.current=next;}notify();}),[store]);
-  const {notes, visibleNotes, visiblePendingCount, pendingCount, pendingOverflow, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
-  const homeNotes=visibleNotes??notes,homePending=visiblePendingCount??pendingCount;
+  const subscribeHome=useCallback((notify:()=>void)=>store.subscribe(()=>{const snapshot=store.getSnapshot(),next=homeTabRef.current==='inbox'?snapshot.inboxNotes:snapshot.visibleNotes;if(!switchingTab.current&&next!==lastProjection.current){const anchor=captureReplyAnchor();if(anchor.length)replyAnchor.current=anchor;lastProjection.current=next;}notify();}),[store]);
+  const {notes, inboxNotes, inboxPendingCount, visibleNotes, visiblePendingCount, pendingCount, pendingOverflow, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
+  const homeNotes=homeTab==='inbox'?inboxNotes??[]:visibleNotes??notes,homePending=homeTab==='inbox'?inboxPendingCount??0:visiblePendingCount??pendingCount;
   const active=(!feed||!!accountState?.pubkey)&&(timelineOwner===undefined||timelineOwner===accountState?.pubkey);
-  useReactionVisibility(composer,useMemo(()=>({notes,detail:detailState.note?.id,referenceItems:detailState.list?.items,open:detailState.open,panel,owner:accountState?.pubkey}),[notes,detailState.note?.id,detailState.list?.items,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
+  useReactionVisibility(composer,useMemo(()=>({notes:homeNotes,detail:detailState.note?.id,referenceItems:detailState.list?.items,open:detailState.open,panel,owner:accountState?.pubkey}),[homeNotes,detailState.note?.id,detailState.list?.items,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
   useLayoutEffect(()=>{
-    timelineScroll.current=0;
+    timelineScroll.current=0;homeTabRef.current='home';setHomeTab('home');switchingTab.current=false;tabPositions.current={home:{y:0,anchors:[]},inbox:{y:0,anchors:[]}};
     if(!panel&&!viewingUser&&!detail.getSnapshot().open&&!media&&!users){window.scrollTo({top:0,behavior:'instant'});store.setAtTop(true);}
   },[revision,store]);
   useLayoutEffect(()=>{
@@ -147,13 +154,20 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     return restoreTimelinePosition(restoration.position,()=>{timelineScroll.current=window.scrollY;store.finishRestore();});
   },[restoration,store,viewingUser]);
   useLayoutEffect(()=>{if(!panel&&!viewingUser&&!detailState.open){const anchors=replyAnchor.current;return restoreReplyAnchor(anchors,()=>{if(replyAnchor.current===anchors)replyAnchor.current=[];});}},[homeNotes,panel,viewingUser,detailState.open]);
+  useLayoutEffect(()=>{
+    if(!switchingTab.current)return;const saved=tabPositions.current[homeTab];window.scrollTo({top:saved.y,behavior:'instant'});
+    return restoreReplyAnchor(saved.anchors,()=>{if(homeTabRef.current!==homeTab)return;switchingTab.current=false;replyAnchor.current=[];store.pause(false);store.setAtTop(scrollY<=8);});
+  },[homeTab,store]);
+  useLayoutEffect(()=>{homeTabRef.current='home';setHomeTab('home');switchingTab.current=false;tabPositions.current={home:{y:0,anchors:[]},inbox:{y:0,anchors:[]}};store.setFeedTab('home');},[accountState?.pubkey,store]);
+  const tabsVisible=!!accountState?.pubkey&&!panel&&!viewingUser;
+  useLayoutEffect(()=>{document.documentElement.style.setProperty('--home-tabs-space',tabsVisible?'56px':'0px');return ()=>{document.documentElement.style.removeProperty('--home-tabs-space');};},[tabsVisible]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
-    const scroll = () => {if(!panel&&!viewingUser)store.setAtTop(window.scrollY <= 8);};
+    const scroll = () => {if(feedTabs.current)feedTabs.current.dataset.scrolled=String(window.scrollY>8);if(!panel&&!viewingUser&&!switchingTab.current)store.setAtTop(window.scrollY <= 8);};
     scroll();
     window.addEventListener('scroll', scroll, {passive: true});
     return () => window.removeEventListener('scroll', scroll);
-  }, [store,panel,viewingUser]);
+  }, [store,panel,viewingUser,homeTab]);
   function reveal() {
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
@@ -162,7 +176,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
     <header ref={header} className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();setPanel(undefined);route.home();}}>nosquerade</a>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
-    <main>
+    <main className={tabsVisible?'home-with-tabs':undefined}>
       {account&&<AccountArea profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
       {composer&&<ComposerSurface inlineHidden={viewingUser||!!panel} request={composeRequest} controller={composer} header={header} blocked={viewingUser||!!panel||detailState.open||!!users||!!media||!!emoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
@@ -172,13 +186,14 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
 
 
       <div className="new-posts" aria-live="polite">{active && homePending > 0 &&
-        <button className="new-posts__button" onClick={reveal}>新着 {homePending}件{pendingOverflow ? '以上' : ''}を表示</button>}</div>
-      {feed&&feed.status!=='guest'&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
+        <button className="new-posts__button" onClick={reveal}>新着 {homePending}件{homeTab==='home'&&pendingOverflow ? '以上' : ''}を表示</button>}</div>
+      {homeTab==='home'&&feed&&feed.status!=='guest'&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
       {account&&!panel&&!viewingUser&&<><AccountHomeLogin controller={account}/>{!accountState?.pubkey&&<HomeAbout lookup={getProfileInfo}/>}</>}
-      {active&&(notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{notes.length>0?'現在の返信表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
-      <section aria-label="タイムライン">{active && homeNotes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingUser&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingUser&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
+      {active&&(homeTab==='inbox'||notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{homeTab==='inbox'?'自分宛ての投稿はありません。':notes.length>0?'現在の表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
+      <section id="home-feed" data-feed={homeTab} aria-label="タイムライン">{active && homeNotes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingUser&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingUser&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
       </div>
     </main>
+    {tabsVisible&&<nav ref={feedTabs} className="feed-tabs" aria-label="ホームの表示" data-scrolled={false}><div role="tablist" aria-label="タイムラインの種類"><button type="button" role="tab" aria-label="タイムライン" aria-controls="home-feed" aria-selected={homeTab==='home'} onClick={()=>changeHomeTab('home')}><span aria-hidden="true">☷</span></button><button type="button" role="tab" aria-label="自分宛て" aria-controls="home-feed" aria-selected={homeTab==='inbox'} onClick={()=>changeHomeTab('inbox')}><span aria-hidden="true">@</span></button></div></nav>}
     <PostDetailModal prefetchEnabled={accountState?.relaysReady!==false} operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
     {emoji&&<EmojiPickerModal unicodeOnly={emoji.unicodeOnly} custom={emoji.custom} opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {media&&<MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/>}

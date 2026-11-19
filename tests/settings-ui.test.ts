@@ -38,9 +38,9 @@ test('large relay editor paginates without truncation and keeps collapsed histor
 });
 
 test('image preferences stay on home while relay editor has its own return navigation',()=>{
- const composer={getSnapshot:()=>({replyFilter:{scope:'all',includeOwn:true},images:{server:'https://cdn.nostrcheck.me',quality:2},owner:key}),subscribe:()=>()=>{}} as unknown as import('../src/compose/controller').ComposerController;
+ const composer={getSnapshot:()=>({replyFilter:{scope:'all',includeOwn:true},mentionFilter:{scope:'all',includeOwn:true},images:{server:'https://cdn.nostrcheck.me',quality:2},owner:key}),subscribe:()=>()=>{}} as unknown as import('../src/compose/controller').ComposerController;
  const home=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'home',openPanel:()=>{},close:()=>{},connections:[]}));
- assert.match(home,/aria-label="アップロード先"/);assert.match(home,/aria-label="画像縮小"/);assert.equal((home.match(/<option /g)??[]).length,7);
+ assert.match(home,/aria-label="アップロード先"/);assert.match(home,/aria-label="画像縮小"/);assert.equal((home.match(/<option /g)??[]).length,11);
  const relay=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'settings',openPanel:()=>{},close:()=>{},connections:[]}));assert.doesNotMatch(relay,/aria-label="画像縮小"/);assert.match(relay,/← 設定へ戻る/);assert.match(relay,/>保存<\/button>/);
 });
 
@@ -57,10 +57,10 @@ test('home login retains busy disabling, exact label, status and existing cancel
 test('NossKey busy method and NO_KEY link are exposed without changing settings header',()=>{const snapshot=state(false);snapshot.busy=true;snapshot.pendingMethod='nosskey';const html=renderToStaticMarkup(createElement(AccountHomeLogin,{controller:controller(snapshot)}));assert.equal((html.match(/disabled=""/g)??[]).length,2);assert.match(html,/NossKeyで確認中/);snapshot.busy=false;snapshot.error='No key';snapshot.showNosskeyLink=true;const area=renderToStaticMarkup(createElement(AccountArea,{controller:controller(snapshot),panel:undefined,openPanel:()=>{},close:()=>{},connections:[]}));assert.match(area,/href="https:\/\/nosskey.app" target="_blank" rel="noopener noreferrer"/);});
 
 test('settings groups retain controls, place every item in order with exactly three separators',()=>{
- const composer={getSnapshot:()=>({replyFilter:{scope:'all',includeOwn:true},images:{server:'https://cdn.nostrcheck.me',quality:2},owner:key,defaultReaction:'🌱'}),subscribe:()=>()=>{}} as unknown as import('../src/compose/controller').ComposerController;
+ const composer={getSnapshot:()=>({replyFilter:{scope:'all',includeOwn:true},mentionFilter:{scope:'all',includeOwn:true},images:{server:'https://cdn.nostrcheck.me',quality:2},owner:key,defaultReaction:'🌱'}),subscribe:()=>()=>{}} as unknown as import('../src/compose/controller').ComposerController;
  const html=renderToStaticMarkup(createElement(AccountArea,{controller:controller(state()),composer,panel:'home',openPanel:()=>{},close:()=>{},connections:[]})).split('</section>')[0];
- const labels=['account-profile','リレー設定','フォローリスト','こたつをつける','投稿にクライアント名を付ける','リポストと同時にブロードキャストする','デフォルトのリアクション','返信の表示範囲','kind:1111で返信','メディアアップロード','ログアウト'];let position=-1;for(const label of labels){const next=html.indexOf(label);assert.ok(next>position,label);position=next;}
- assert.equal((html.match(/<hr/g)??[]).length,3);assert.equal((html.match(/role="switch"/g)??[]).length,4);assert.match(html,/自分宛の返信はすべて表示/);assert.match(html,/🌱/);assert.match(html,/aria-label="画像縮小"/);
+ const labels=['account-profile','リレー設定','フォローリスト','こたつをつける','投稿にクライアント名を付ける','リポストと同時にブロードキャストする','デフォルトのリアクション','返信の表示範囲','メンションの表示範囲','kind:1111で返信','メディアアップロード','ログアウト'];let position=-1;for(const label of labels){const next=html.indexOf(label);assert.ok(next>position,label);position=next;}
+ assert.equal((html.match(/<hr/g)??[]).length,3);assert.equal((html.match(/role="switch"/g)??[]).length,4);assert.match(html,/自分宛ての返信をすべて表示/);assert.match(html,/🌱/);assert.match(html,/aria-label="画像縮小"/);
 });
 test('current profile shares avatar and two identity rows, custom emoji and fallbacks; NIP05 hidden',()=>{
  const info={displayName:'表示 :cat:',name:'name',nip05:'test@example.com',picture:'https://example.com/avatar.png',emojis:[['cat','https://example.com/cat.png']] as [string,string][]};

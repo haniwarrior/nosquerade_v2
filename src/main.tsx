@@ -47,7 +47,7 @@ const customEmojis=new CustomEmojiStore((key,kind,signal,identifier)=>stop.query
 const composer=new ComposerController(account,account.getSigner,(event,urls,signal)=>stop.publish(event,urls,signal),{customEmojis,diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
 const followController=new FollowController({account,provider:account.getSigner,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled)=>stop.setTimeline(owner,authors,enabled),owner=>stop.setReactionAccount(owner));
-const syncReplyFilter=()=>{const state=account.getSnapshot(),feed=followTimeline(state);stop.setReplyFilter(state.relaysReady===false||feed.status==='loading'?undefined:state.pubkey,composer.getSnapshot().replyFilter);};
+const syncReplyFilter=()=>{const state=account.getSnapshot(),feed=followTimeline(state);stop.setReplyFilter(state.relaysReady===false||feed.status==='loading'?undefined:state.pubkey,composer.getSnapshot().replyFilter,composer.getSnapshot().mentionFilter);};
 const replyAccountOff=account.subscribe(syncReplyFilter),replyComposerOff=composer.subscribe(syncReplyFilter);syncReplyFilter();
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});

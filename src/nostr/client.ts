@@ -59,19 +59,19 @@ export function createTimelineClient(store: TimelineStore, options: {
   }));
   let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
   const known=(id:string)=>store.findEvent(id)??store.replyParents().find(n=>n.id===id)??repository.peek(id);
-  let replySettings=replyFilterSettings(null),replyOwner:string|undefined,endInbox:(()=>void)|undefined;
-  const resolver=new ReplyResolver(store,repository.getPreview,known,()=>({owner:replyOwner,authors,settings:replySettings}));
-  const refreshFilter=()=>{store.setReplyFilter(owner,authors,replySettings,known);resolver.schedule();};
+  let mentionSettings=replyFilterSettings(null),replySettings=replyFilterSettings(null),replyOwner:string|undefined,endInbox:(()=>void)|undefined;
+  const resolver=new ReplyResolver(store,repository.getPreview,known,()=>({owner:replyOwner,authors,settings:replySettings,mentions:mentionSettings}));
+  const refreshFilter=()=>{store.setReplyFilter(owner,authors,replySettings,known,mentionSettings);resolver.schedule();};
   subscriptions.add(store.subscribe(resolver.schedule));
   subscriptions.add(repository.subscribe(()=>{store.refreshReplyView();resolver.schedule();}));
   const stopInbox=()=>{endInbox?.();endInbox=undefined;};
-  const startInbox=()=>{stopInbox();if(replyOwner&&inboxEnabled(replySettings)&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic);};
-  const setReplyFilter=(key:string|undefined,value:ReplyFilterSettings)=>{
-    if(stopped)return;const next=key===owner&&key&&validKey(key)?key:undefined,settings=replyFilterSettings(value);
-    if(replyOwner===next&&replySettings.scope===settings.scope&&replySettings.includeOwn===settings.includeOwn)return;
-    const previousEnabled=!!replyOwner&&inboxEnabled(replySettings),changedOwner=replyOwner!==next;
-    replyOwner=next;replySettings=settings;
-    if(changedOwner||previousEnabled!==(!!next&&inboxEnabled(settings))){stopInbox();resolver.reset(changedOwner);startInbox();}
+  const startInbox=()=>{stopInbox();if(replyOwner&&(inboxEnabled(replySettings)||inboxEnabled(mentionSettings))&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic);};
+  const setReplyFilter=(key:string|undefined,value:ReplyFilterSettings,mentionValue:ReplyFilterSettings=replyFilterSettings(null))=>{
+    if(stopped)return;const next=key===owner&&key&&validKey(key)?key:undefined,settings=replyFilterSettings(value),mentions=replyFilterSettings(mentionValue);
+    if(replyOwner===next&&replySettings.scope===settings.scope&&replySettings.includeOwn===settings.includeOwn&&mentionSettings.scope===mentions.scope&&mentionSettings.includeOwn===mentions.includeOwn)return;
+    const previousEnabled=!!replyOwner&&(inboxEnabled(replySettings)||inboxEnabled(mentionSettings)),changedOwner=replyOwner!==next;
+    replyOwner=next;replySettings=settings;mentionSettings=mentions;
+    if(changedOwner||previousEnabled!==(!!next&&(inboxEnabled(settings)||inboxEnabled(mentions)))){stopInbox();resolver.reset(changedOwner);startInbox();}
     refreshFilter();
   };
   subscriptions.add(repository.subscribe(store.revalidateReactions));

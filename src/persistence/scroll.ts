@@ -2,7 +2,7 @@ import type {ScrollPosition} from './data';
 /** Read only at the throttled save boundary, never measure on every scroll event. */
 export function captureTimelinePosition(previous?:ScrollPosition):ScrollPosition|undefined{
  let y=scrollY;if(document.body.style.position==='fixed'){const top=parseFloat(document.body.style.top);if(!Number.isFinite(top)||top>0)return previous;y=-top;}
- const timeline=document.querySelector('[aria-label="タイムライン"]');if(!timeline||timeline.closest('[hidden]'))return previous;
+ const timeline=document.querySelector('[aria-label="タイムライン"]');if(!timeline||timeline.closest('[hidden]')||(timeline as HTMLElement).dataset?.feed==='inbox')return previous;
  const edge=document.querySelector('.topbar')?.getBoundingClientRect().bottom??0;
  for(const card of timeline.querySelectorAll<HTMLElement>('.post-card[data-event-id]')){const rect=card.getBoundingClientRect();if(rect.bottom>edge&&rect.top<innerHeight)return {id:card.dataset.eventId!,top:rect.top,y};}
  return previous;

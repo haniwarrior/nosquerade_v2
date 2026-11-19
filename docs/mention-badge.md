@@ -40,3 +40,8 @@
 ## Reference対応時の更新（2026-11-13）
 
 現在のバッジ文字列は`@ Mention`。既存の色・対象抽出・ユーザー情報モーダルを維持し、本文内Mentionも操作可能とした。表示名の統一とReferenceとの併存については [references.md](references.md) を参照。
+
+
+## 2026-11-19：独立フィルタと自分宛てタブ
+
+本文の明示的Mention対象を返す既存mentionTargetsをホームの独立メンションフィルタと自分宛てタブでも共用する。バッジ・本文の対象形式や取得方式は変更しない。pタグ単独は対象外。 詳細は [inbox-tabs.md](inbox-tabs.md)。

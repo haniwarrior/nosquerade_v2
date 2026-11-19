@@ -2,7 +2,7 @@ import {createRxForwardReq,Nip11Registry,isExpired,type RxNostr} from 'rx-nostr'
 import {Subscription} from 'rxjs';
 import {planTimeline} from './timelinePlan';
 import {ownReactionBudget} from './ownReactions';
-import {replyRelation,INBOX_HISTORY} from '../replyFilter/data';
+import {INBOX_HISTORY} from '../replyFilter/data';
 import {recordEventSource} from './eventSource';
 import type {Note} from '../timeline/store';
 import type {Diagnostic} from '../diagnostics';
@@ -22,7 +22,7 @@ export function subscribeReplyInbox(rx:RxNostr,owner:string,authors:readonly str
   const group=new Subscription();all.add(group);let live=false;
   const timeout=setTimeout(()=>{if(!live){report?.(owner,'fetch-timeout',url,'timeline');group.unsubscribe();}},timeoutMs);group.add(()=>clearTimeout(timeout));
   group.add(rx.createAllMessageObservable().subscribe(p=>{if(new URL(p.from).href!==new URL(url).href||!('subId'in p)||p.subId!==subId)return;if(p.type==='EOSE'){live=true;clearTimeout(timeout);}if(p.type==='CLOSED'){report?.(owner,'req-rejected',url,'timeline');group.unsubscribe();}}));
-  const req=createRxForwardReq(id);group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{if(ended||isExpired(event)||![1,1111].includes(event.kind)||!event.tags.some(t=>t[0]==='p'&&t[1]===owner)||!replyRelation(event,()=>undefined).reply)return;recordEventSource(event,url);receive(event);}));
+  const req=createRxForwardReq(id);group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{if(ended||isExpired(event)||![1,1111].includes(event.kind)||!event.tags.some(t=>t[0]==='p'&&t[1]===owner))return;recordEventSource(event,url);receive(event);}));
   req.emit(filter);diagnostic?.('reply-inbox.start',{relay:url,limit});
  })().catch(()=>{if(!ended)report?.(owner,'fetch-network',url,'timeline');});}
  return ()=>{ended=true;all.unsubscribe();};

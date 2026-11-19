@@ -2,7 +2,7 @@ import {validReaction} from '../post/reactionEvent';
 import {validArticle} from '../article/data';
 import {resolveGenericRepost} from '../nostr/genericReposts';
 import {repostEvidence} from '../post/repostEvidence';
-import {directOwn,replyRelation,limitForeign,PARENT_COUNT,PARENT_BYTES,type Known} from '../replyFilter/data';
+import {ownMention,directOwn,replyRelation,limitForeign,PARENT_COUNT,PARENT_BYTES,type Known} from '../replyFilter/data';
 import {supportedPost,actionableComment} from '../post/comment';
 import {eventSource,recordEventSource} from '../nostr/eventSource';
 import {safeRelayHint} from '../nostr/relayHint';
@@ -34,7 +34,7 @@ export async function validateCache(value:unknown,owner:string,signal:AbortSigna
  if(c.repostTargets!==undefined){if(!Array.isArray(c.repostTargets)||c.repostTargets.length>CACHE_COUNT)return;for(const target of c.repostTargets){signal.throwIfAborted();if((target?.kind===7&&validReaction(target)||target?.kind===1111&&actionableComment(target)||target?.kind===30023&&validArticle(target))&&!isExpired(target)&&await verifiedEvent(target))targets.push(target);}}
  const known=new Map([...targets,...parents,...verified].map(n=>[n.id,n]));
  for(const event of verified)if(event.kind===16)await resolveGenericRepost(event,undefined,signal,id=>known.get(id));
- const notes=limitForeign(verified.filter(n=>n.kind===7?!!reactionTarget(n,owner,id=>known.get(id)):supportedPost(n,id=>known.get(id))&&(allowed.has(n.pubkey)||n.pubkey===owner&&replyRelation(n,id=>known.get(id)).reply||directOwn(n,owner,id=>known.get(id)))),n=>n.kind!==7&&!allowed.has(n.pubkey)&&n.pubkey!==owner).sort(order);
+ const notes=limitForeign(verified.filter(n=>n.kind===7?!!reactionTarget(n,owner,id=>known.get(id)):supportedPost(n,id=>known.get(id))&&(allowed.has(n.pubkey)||n.pubkey===owner&&replyRelation(n,id=>known.get(id)).reply||directOwn(n,owner,id=>known.get(id))||ownMention(n,owner))),n=>n.kind!==7&&!allowed.has(n.pubkey)&&n.pubkey!==owner).sort(order);
  for(const note of notes){const hint=safeRelayHint(c.sources?.[note.id]);if(hint)recordEventSource(note,hint);}
  const packed=packCache(owner,c.follow,c.followVerifiedAt,notes,scrollPosition(c.position),id=>known.get(id));return packed?{...packed,savedAt:c.savedAt}:undefined;
  }catch{return;}
@@ -42,7 +42,7 @@ export async function validateCache(value:unknown,owner:string,signal:AbortSigna
 /** Caller supplies only events accepted by the current account's TimelineStore. */
 export function packCache(owner:string,follow:Note,followVerifiedAt:number,notes:readonly Note[],position?:ScrollPosition,known:Known=id=>notes.find(n=>n.id===id)):TimelineCache|undefined{
  if(!validKey(owner)||follow.kind!==3||follow.pubkey!==owner||!Number.isFinite(followVerifiedAt)||followVerifiedAt<0||followVerifiedAt>Date.now()+600000||Date.now()-followVerifiedAt>FOLLOW_MAX_AGE)return;
- const keys=followKeys(follow),allowed=new Set(keys),selected=limitForeign([...new Map(notes.filter(n=>n.kind===7||(supportedPost(n,known)&&(allowed.has(n.pubkey)||n.pubkey===owner&&replyRelation(n,known).reply||directOwn(n,owner,known)))).map(n=>[n.id,n])).values()].sort(order),n=>n.kind!==7&&!allowed.has(n.pubkey)&&n.pubkey!==owner).slice(0,CACHE_COUNT);
+ const keys=followKeys(follow),allowed=new Set(keys),selected=limitForeign([...new Map(notes.filter(n=>n.kind===7||(supportedPost(n,known)&&(allowed.has(n.pubkey)||n.pubkey===owner&&replyRelation(n,known).reply||directOwn(n,owner,known)||ownMention(n,owner)))).map(n=>[n.id,n])).values()].sort(order),n=>n.kind!==7&&!allowed.has(n.pubkey)&&n.pubkey!==owner).slice(0,CACHE_COUNT);
  const c:TimelineCache={version:1,owner,savedAt:Date.now(),followVerifiedAt,follow,keys,notes:[],sources:{},position:scrollPosition(position)};
  const proofs=new Map<string,Note>();let parentBytes=2;
  for(const n of selected){const relation=replyRelation(n,known);if(relation.reference&&relation.status==='verified'){const parent=known(relation.reference.id)!;const size=new TextEncoder().encode(JSON.stringify(parent)).length+1;if(proofs.has(parent.id)||proofs.size>=PARENT_COUNT||parentBytes+size>PARENT_BYTES)continue;proofs.set(parent.id,parent);parentBytes+=size;}}
