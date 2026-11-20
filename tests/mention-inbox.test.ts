@@ -21,3 +21,20 @@ test('existing reply preferences remain byte-compatible; mention settings persis
 test('verified explicit foreign mention survives existing bounded IndexedDB cache format; p-only event does not',async()=>{
  const follow=await make(0,'',[['p',a]],3),mention=await make(3,npub(owner),[['p',owner]]),noise=await make(3,'plain',[['p',owner]]),packed=packCache(owner,follow,Date.now(),[mention,noise])!;assert.deepEqual(packed.notes.map(n=>n.id),[mention.id]);const restored=await validateCache(packed,owner,new AbortController().signal);assert.equal(restored?.notes[0].id,mention.id);const store=new TimelineStore(100,[]);store.reset(false,owner);store.setReplyFilter(owner,[a],settings('none'),known,settings('none'));store.restore(restored!.notes);store.setFeedTab('inbox');assert.equal(store.getSnapshot().inboxNotes?.[0].id,mention.id);assert.equal(store.getSnapshot().visibleNotes?.length,0);
 });
+
+test('inbox banner counts only deduplicated visible replies/mentions, and applying it leaves home pending untouched even when home was at top',async()=>{
+ const store=new TimelineStore(0,[]);store.reset(false,owner);store.setReplyFilter(owner,[a],settings('all'),known,settings('all'));store.setReactionOwner(owner,known);
+ store.setAtTop(true);store.setFeedTab('inbox');store.setAtTop(false);
+ const ordinary=await make(1,'home only',[],1,300),both=await make(1,npub(owner),replyTags(roots[0],1),1,301),reaction=await make(3,'+',[['e',roots[0].id],['p',owner],['k','1']],7,302),comment=await make(1,'reply',replyTags(roots[0],1111),1111,303);
+ for(const n of [ordinary,both,reaction,comment,both])store.receive(n);
+ assert.equal(store.getSnapshot().visiblePendingCount,4);assert.equal(store.getSnapshot().inboxPendingCount,2);assert.equal(store.getSnapshot().notes.length,0);
+ store.revealPending();assert.deepEqual(new Set(store.getSnapshot().inboxNotes?.map(n=>n.id)),new Set([both.id,comment.id]));assert.equal(store.getSnapshot().inboxPendingCount,0);assert.equal(store.getSnapshot().visiblePendingCount,4);assert.equal(store.getSnapshot().notes.length,0);
+ store.setFeedTab('home');store.revealPending();assert.equal(store.getSnapshot().visiblePendingCount,0);assert.equal(store.getSnapshot().notes.length,4);assert.equal(store.getSnapshot().inboxNotes?.length,2);
+});
+test('home banner uses visible filtered pending and cannot consume the inbox buffer',async()=>{
+ const store=new TimelineStore(0,[]);store.reset(false,owner);store.setReplyFilter(owner,[a],settings('none'),known,settings('none'));store.setFeedTab('inbox');store.setFeedTab('home');store.setAtTop(false);
+ const ordinary=await make(1,'ordinary',[],1,400),both=await make(1,npub(owner),replyTags(roots[0],1),1,401);store.receive(ordinary);store.receive(both);store.receive(both);
+ assert.equal(store.getSnapshot().pendingCount,2);assert.equal(store.getSnapshot().visiblePendingCount,1);assert.equal(store.getSnapshot().inboxPendingCount,1);
+ store.revealPending();assert.equal(store.getSnapshot().visiblePendingCount,0);assert.equal(store.getSnapshot().visibleNotes?.length,1);assert.equal(store.getSnapshot().inboxPendingCount,1);assert.equal(store.getSnapshot().inboxNotes?.length,0);
+ store.setFeedTab('inbox');assert.equal(store.getSnapshot().inboxPendingCount,1);store.revealPending();assert.equal(store.getSnapshot().inboxPendingCount,0);assert.equal(store.getSnapshot().inboxNotes?.[0].id,both.id);
+});

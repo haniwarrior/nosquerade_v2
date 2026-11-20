@@ -141,7 +141,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
   }
   const replyAnchor=useRef<ReplyAnchor[]>([]),lastProjection=useRef(store.getSnapshot().visibleNotes);
   const subscribeHome=useCallback((notify:()=>void)=>store.subscribe(()=>{const snapshot=store.getSnapshot(),next=homeTabRef.current==='inbox'?snapshot.inboxNotes:snapshot.visibleNotes;if(!switchingTab.current&&next!==lastProjection.current){const anchor=captureReplyAnchor();if(anchor.length)replyAnchor.current=anchor;lastProjection.current=next;}notify();}),[store]);
-  const {notes, inboxNotes, inboxPendingCount, visibleNotes, visiblePendingCount, pendingCount, pendingOverflow, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
+  const {notes, inboxNotes, inboxPendingCount, visibleNotes, visiblePendingCount, pendingCount, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
   const homeNotes=homeTab==='inbox'?inboxNotes??[]:visibleNotes??notes,homePending=homeTab==='inbox'?inboxPendingCount??0:visiblePendingCount??pendingCount;
   const active=(!feed||!!accountState?.pubkey)&&(timelineOwner===undefined||timelineOwner===accountState?.pubkey);
   useReactionVisibility(composer,useMemo(()=>({notes:homeNotes,detail:detailState.note?.id,referenceItems:detailState.list?.items,open:detailState.open,panel,owner:accountState?.pubkey}),[homeNotes,detailState.note?.id,detailState.list?.items,detailState.open,panel,accountState?.pubkey]),accountState?.relaysReady!==false);
@@ -186,7 +186,7 @@ export function App({ store, getEvent=unavailable, getQuote, getProfile, getProf
 
 
       <div className="new-posts" aria-live="polite">{active && homePending > 0 &&
-        <button className="new-posts__button" onClick={reveal}>新着 {homePending}件{homeTab==='home'&&pendingOverflow ? '以上' : ''}を表示</button>}</div>
+        <button className="new-posts__button" onClick={reveal}>新着 {homePending}件を表示</button>}</div>
       {homeTab==='home'&&feed&&feed.status!=='guest'&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
       {account&&!panel&&!viewingUser&&<><AccountHomeLogin controller={account}/>{!accountState?.pubkey&&<HomeAbout lookup={getProfileInfo}/>}</>}
       {active&&(homeTab==='inbox'||notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{homeTab==='inbox'?'自分宛ての投稿はありません。':notes.length>0?'現在の表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}

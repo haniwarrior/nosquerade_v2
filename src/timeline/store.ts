@@ -149,7 +149,7 @@ export class TimelineStore {
     this.seen.add(event.id);
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
-    if (!this.atTop || this.paused) {
+    if (this.feedTab!=='home' || !this.atTop || this.paused) {
       const history=new Set(limitForeign([...this.snapshot.notes,...this.pending,event].sort(compare),this.foreign).filter(n=>n.created_at<=this.startedAt).slice(0,HISTORY_LIMIT).map(n=>n.id));
       const combined = limitForeign([...this.pending, event].sort(compare),this.foreign).filter(n=>n.created_at>this.startedAt||history.has(n.id));
       this.pending = bounded(combined, PENDING_LIMIT);
