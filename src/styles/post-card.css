@@ -14,7 +14,7 @@
 .quote-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #dc2626; background: #fef2f2; box-shadow: 2px 2px 4px -1px #0003; }
 .quote-badge:hover { background: #fee2e2; }
 .quote-badge:active { box-shadow: none; }
-.quote-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 90%; min-width: 0; margin: 12px auto 4px; padding: 12px; border: 1px solid var(--color-control-border, #e6e6e9); border-radius: 10px; background: var(--color-preview, #f8fafc); box-shadow: 1px 1px 4px inset #8882; overflow-wrap: anywhere; }
+.quote-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 90%; min-width: 0; margin: 12px auto 4px; padding: 12px; border: 1px solid var(--color-control-border, #e6e6e9); border-radius: 10px; background: var(--color-preview, #f8fafc); box-shadow: var(--shadow-preview); overflow-wrap: anywhere; }
 .quote-card__time { display: block; margin-bottom: 4px; padding: 2px 4px; border-radius: var(--radius-strip); color: var(--color-muted); background: var(--color-preview-strip, #eceff3); font-size: 12px; }
 .quote-card .post-body { display: block; }
 .quote-card__status { font-size: 12px; color: var(--color-muted); }

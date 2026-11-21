@@ -18,6 +18,8 @@
   --color-button-primary-text: #fff;
   --color-button-secondary: color-mix(in srgb, var(--color-card) 80%, #9ca3af);
   --color-button-secondary-hover: color-mix(in srgb, var(--color-card) 70%, #9ca3af);
+  --shadow-input: 1px 1px 6px inset #0002;
+  --shadow-preview: 1px 1px 4px inset #8882;
   --shadow-card: 1px 1px 4px -1px #0003;
   --width-main: 820px;
 }
