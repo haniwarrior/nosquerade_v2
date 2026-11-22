@@ -1,3 +1,4 @@
+import {imetaEntries,IMAGE_MIMES,VIDEO_MIMES,mediaPostKind} from './imeta';
 import {decodeQuoteLink} from './quote';
 import type {EventReference} from './reply';
 import {bech32} from '@scure/base';
@@ -29,7 +30,7 @@ export function shortenedUrl(raw:string):{url:string;text:string;category:'web'|
     if(raw.length>8192||/[\\\u0000-\u0020\u007f]/.test(raw))return;
     const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||!u.hostname||u.username||u.password)return;
     const ext=/\.([a-z0-9]+)$/i.exec(u.pathname)?.[1].toLowerCase();
-    const image=!!ext&&['jpg','jpeg','png','gif','webp','avif','bmp','svg'].includes(ext);
+    const image=!!ext&&['jpg','jpeg','png','apng','gif','webp','avif','bmp','svg'].includes(ext);
     const video=!!ext&&['mp4','webm','mov','m4v','ogv'].includes(ext);
     let tail=u.pathname.split('/').filter(Boolean).at(-1)??'';
     try{tail=decodeURIComponent(tail);}catch{/* Keep malformed percent sequences readable. */}
@@ -60,14 +61,11 @@ export function emojiTags(tags:unknown):Map<string,string>{
 /** Only exact URL/MIME pairs declared by the event; never infer from a host or hash alone. */
 function mediaMetadata(tags:unknown):Map<string,'image'|'video'>{
  const candidates=new Map<string,Set<string>>();if(!Array.isArray(tags))return new Map();
- for(const tag of tags){if(!Array.isArray(tag)||tag[0]!=='imeta'||!tag.every(v=>typeof v==='string'))continue;
-  const urls=tag.slice(1).filter((s:string)=>s.startsWith('url ')).map((s:string)=>s.slice(4));const types=tag.slice(1).filter((s:string)=>s.startsWith('m ')).map((s:string)=>s.slice(2));if(urls.length!==1||types.length!==1||!shortenedUrl(urls[0]))continue;
-  const known=candidates.get(urls[0])??new Set<string>();known.add(types[0]);candidates.set(urls[0],known);
- }
+ for(const entry of imetaEntries(tags)){if(!entry.mime||!shortenedUrl(entry.url))continue;const known=candidates.get(entry.url)??new Set<string>();known.add(entry.mime);candidates.set(entry.url,known);}
  const result=new Map<string,'image'|'video'>();
  for(const [url,types]of candidates){if(types.size!==1)continue;const mime=[...types][0];
-  if(['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(mime))result.set(url,'image');
-  if(['video/mp4','video/webm','video/quicktime'].includes(mime))result.set(url,'video');
+  if(IMAGE_MIMES.includes(mime))result.set(url,'image');
+  if(VIDEO_MIMES.includes(mime))result.set(url,'video');
  }
  return result;
 }
@@ -121,7 +119,7 @@ export function profileReferenceKeys(event:{content:string}):ReadonlySet<string>
 export const hasProfileReference=(event:{content:string})=>profileReferenceKeys(event).size>0;
 const parsed=new WeakMap<object,Map<string,readonly BodyToken[]>>();
 /** Token boundaries protect URLs from shortcode parsing. Never mutates the source. */
-export function bodyTokens(event:{content:string;tags:unknown},text=event.content):readonly BodyToken[]{
+export function bodyTokens(event:{kind?:number;content:string;tags:unknown},text=event.content):readonly BodyToken[]{
   const cached=parsed.get(event)?.get(text);if(cached)return cached;
   const tokens:BodyToken[]=[],emojis=emojiTags(event.tags),mediaUrls=mediaMetadata(event.tags);let end=0,emojiCount=0,profileCount=0;
   const add=(value:string)=>{if(!value)return;const last=tokens.at(-1);if(last?.type==='text')last.text+=value;else tokens.push({type:'text',text:value});};
@@ -134,7 +132,7 @@ export function bodyTokens(event:{content:string;tags:unknown},text=event.conten
       if(eventReference)tokens.push({type:'event',reference:eventReference,raw});else if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
     }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
       const clean=trimUrlEnd(raw),url=shortenedUrl(clean);
-      if(url){const media=mediaUrls.get(url.url);if(url.category==='web'&&media){url.category=media;url.text=url.text.replace(/^🔗/,media==='image'?'🖼️':'🎥');}tokens.push({type:'url',...url});add(raw.slice(clean.length));}else add(raw);
+      if(url){const media=mediaUrls.get(url.url);if(media&&(url.category==='web'||mediaPostKind(event.kind))){url.category=media;url.text=url.text.replace(/^(?:🔗|🖼️|🎥)/u,media==='image'?'🖼️':'🎥');}tokens.push({type:'url',...url});add(raw.slice(clean.length));}else add(raw);
     }else{
       const code=raw.slice(1,-1),url=emojis.get(code);
       if(url&&emojiCount<MAX_BODY_EMOJI){tokens.push({type:'emoji',shortcode:code,url});emojiCount++;}else add(raw);

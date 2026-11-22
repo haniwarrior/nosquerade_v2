@@ -1,3 +1,4 @@
+import {mediaPostKind,mediaPostContent} from '../post/mediaPost';
 import {verifiedEvent} from '../nostr/validation';
 import {articleReferences} from '../article/references';
 import {lazy,Suspense,Component,type ReactNode} from 'react';
@@ -34,7 +35,7 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
   useEffect(()=>{if(prefetchAuthor&&!detail&&profileLookup&&authorElement.current)return watchAuthor(authorElement.current,note.pubkey,profileLookup);},[prefetchAuthor,detail,profileLookup,note.pubkey]);
   const openUsers=useContext(UserInfoContext),referenceUI=useContext(ReferenceContext);
   const article=note.kind===30023?articleReferences(note):undefined;
-  const references=article?.references??(note.kind===1||note.kind===1111?referencePresentation(note).references:[]);
+  const references=article?.references??(note.kind===1||note.kind===1111||mediaPostKind(note.kind)?referencePresentation(note).references:[]);
   const mentions=article?.mentions??mentionReferences(note);
   const date = new Date(note.created_at * 1000);
   const [reference,setReference]=useState<Note|undefined>(()=>repostEvidence(note));
@@ -46,7 +47,7 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
   const state=displayState ?? presentation.state;
   const articleFallback=<div className="post-body">{note.kind===30023?articleMarkdown(note).plain:note.content}</div>;
   const body=<>
-    {note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:note.content} enabled={quoteEnabled}/>}
+    {note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:mediaPostContent(note)} enabled={quoteEnabled}/>}
     {(note.kind===6||note.kind===16)&&(repost?<QuotePreview displayReference={false} known={note.kind===16?repostEvidence(note):undefined} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }

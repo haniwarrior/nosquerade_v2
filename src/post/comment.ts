@@ -1,3 +1,4 @@
+import {mediaPostKind,validMediaPost} from './imeta';
 import {validReaction} from './reactionEvent';
 import {validArticle,matchesAddress} from '../article/data';
 import {repostEvidence} from './repostEvidence';
@@ -31,6 +32,7 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
 export function referenceMatches(ref:EventReference,event:Note):boolean{
  if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
  if(event.kind===7)return validReaction(event)&&(!ref.threadRoot||ref.threadRoot.kind===7&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
+ if(mediaPostKind(event.kind))return ref.purpose==='media'&&!ref.threadRoot&&validMediaPost(event);
  if(event.kind===30023)return ref.purpose==='article'&&!ref.threadRoot&&validArticle(event)&&(!ref.address||matchesAddress(event,ref.address));
  if(event.kind===1111&&ref.purpose==='display'&&!ref.threadRoot)return displayableComment(event);
  if(event.kind===1111){const thread=commentThread(event);if(!thread)return false;if(ref.threadRoot&&(thread.root.id!==ref.threadRoot.id||thread.root.author!==ref.threadRoot.author||thread.root.kind!==ref.threadRoot.kind))return false;}
@@ -55,7 +57,7 @@ export const supportedComment=replyableComment;
 /** Existing Repost/Zap scope is deliberately narrower than feed display. */
 export const kind1RootComment=(event:Note,known?:(id:string)=>Note|undefined)=>commentThread(event)?.root.kind===1&&replyableComment(event,known);
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validMediaPost(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>replyableComment(event)||validCommentScope(event,true);
