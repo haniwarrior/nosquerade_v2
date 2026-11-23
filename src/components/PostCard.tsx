@@ -1,3 +1,4 @@
+import {PollCardBody} from './PollCardBody';
 import {mediaPostKind,mediaPostContent} from '../post/mediaPost';
 import {verifiedEvent} from '../nostr/validation';
 import {articleReferences} from '../article/references';
@@ -48,11 +49,12 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
   const articleFallback=<div className="post-body">{note.kind===30023?articleMarkdown(note).plain:note.content}</div>;
   const body=<>
     {note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:mediaPostContent(note)} enabled={quoteEnabled}/>}
+    {note.kind===1068&&<PollCardBody note={note} viewer={viewer} enabled={quoteEnabled}/>}
     {(note.kind===6||note.kind===16)&&(repost?<QuotePreview displayReference={false} known={note.kind===16?repostEvidence(note):undefined} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }
   </>;
-  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={[1,7,1111].includes(note.kind)?note.id:note.kind===16?([7,1111].includes(repostEvidence(note)?.kind??0)?repostEvidence(note)!.id:undefined):repost?.id}>
+  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={[1,7,1068,1111].includes(note.kind)?note.id:note.kind===16?([7,1068,1111].includes(repostEvidence(note)?.kind??0)?repostEvidence(note)!.id:undefined):repost?.id}>
     <div className="post-top" data-state={state.header}>
       <time dateTime={date.toISOString()} title={date.toISOString()}>{localTime(note.created_at)}</time>
       <span className="post-badges">{note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>♡ Reaction</button>}{(note.kind===6||note.kind===16)&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"

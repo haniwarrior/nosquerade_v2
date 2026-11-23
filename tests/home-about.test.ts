@@ -11,6 +11,6 @@ test('shared profile metadata selects display_name/displayName before legacy fal
  const lookup=Object.assign(async()=>undefined,{peek:()=>({label:'名前'})}) as ProfileInfoLookup;assert.ok(renderToStaticMarkup(createElement(HomeAbout,{lookup})).includes('>名前</a>'));assert.equal(AUTHOR_REFERENCE.pubkey.length,64);
 });
 test('only unauthenticated home mounts the card; auth handlers unchanged and theme geometry uses shared card class',()=>{
- const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');assert.match(app,/account&&!panel&&!viewingUser/);assert.match(app,/!accountState\?\.pubkey&&<HomeAbout lookup=\{getProfileInfo\}/);
+ const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8');assert.match(app,/account&&!panel&&!viewingPage/);assert.match(app,/!accountState\?\.pubkey&&<HomeAbout lookup=\{getProfileInfo\}/);
  const css=readFileSync(new URL('../src/styles/home-about.css',import.meta.url),'utf8');assert.doesNotMatch(css,/#|background:|border:|border-radius:/);assert.match(css,/overflow-wrap: anywhere/);
 });

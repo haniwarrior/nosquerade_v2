@@ -44,7 +44,7 @@ export class DetailController {
   const job=new AbortController();this.abort=job;const revision=++this.revision;
   let pending:Promise<Note>;try{pending=(page.referenceType==='quote'||page.referenceType==='reference'?referenceLookup(this.lookup):this.lookup)(page,job.signal);}catch(error){pending=Promise.reject(error);}
   this.publish({open:true,referenceType:page.referenceType,status:'loading',canBack:this.trail.length>1});
-  pending.then(note=>{if(![1,7,20,21,22,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page.referenceType==='quote'||page.referenceType==='reference'?{...page,purpose:'display',expectedKind:page.expectedKind??note.kind as 1|7|1111}:page,note)||page.referenceType==='reaction'&&(![1,7,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');return note;}).then(note=>{
+  pending.then(note=>{if(![1,7,20,21,22,1068,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page.referenceType==='quote'||page.referenceType==='reference'?{...page,purpose:'display',expectedKind:page.expectedKind??note.kind as 1|7|1068|1111}:page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');return note;}).then(note=>{
    if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,articleMode:page.articleMode,canBack:this.trail.length>1});
   },error=>{if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});
  }
@@ -54,7 +54,7 @@ export class DetailController {
   void (async()=>{for(let i=0;i<page.items.length;i++){
    const row=page.items[i];if(!live())return;if(row.status==='ready'||row.status==='error')continue;
    row.status='loading';let pending:Promise<Note>;try{pending=this.previews(row.reference,job.signal);}catch(error){pending=Promise.reject(error);}this.showList(page);
-   try{const note=await pending;if(!live())return;if(![1,7,1111].includes(note.kind)||!referenceMatches({...row.reference,purpose:'display',expectedKind:row.reference.expectedKind??note.kind as 1|7|1111},note))throw new LookupError('invalid');row.note=note;row.status='ready';}
+   try{const note=await pending;if(!live())return;if(![1,7,1068,1111].includes(note.kind)||!referenceMatches({...row.reference,purpose:'display',expectedKind:row.reference.expectedKind??note.kind as 1|7|1068|1111},note))throw new LookupError('invalid');row.note=note;row.status='ready';}
    catch(error){if(!live())return;row.status='error';row.message=this.failure(error,'reference');}
    this.trimLists(page);this.showList(page);
   }if(live())this.showList(page);})().finally(()=>{if(this.listRunning===page&&revision===this.revision)this.listRunning=undefined;});

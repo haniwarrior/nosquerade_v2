@@ -56,7 +56,7 @@ test('real REQs are author-limited and bounded; changes CLOSE old feed, reject l
     await settle();assert.equal(first.wss.clients.size,0);assert.equal(first.requests.length,0);
     client.setTimeline(a,[]);await settle();assert.equal(first.requests.length,0);
     client.setTimeline(a,[key]);await wait(()=>first.requests.length===1);
-    let request=first.requests[0];assert.deepEqual(request.message.slice(2),[{kinds:[1,6,1111],authors:[key],limit:90},{kinds:[16],authors:[key],limit:10}]);
+    let request=first.requests[0];assert.deepEqual(request.message.slice(2),[{kinds:[1,6,1111,1068],authors:[key],limit:90},{kinds:[16],authors:[key],limit:10}]);
     send(request,two);send(request,one);send(request,one);await wait(()=>store.getSnapshot().notes.length===1);assert.equal(store.getSnapshot().notes[0].id,one.id);
     client.setTimeline(a,[key,key]);await settle();assert.equal(first.requests.length,1);
     store.setAtTop(false);const live=await signer.signEvent({kind:1,created_at:one.created_at+2,content:'new',tags:[]});send(request,live);

@@ -38,7 +38,7 @@ test('recipient REQ shares socket with author feed, verified outsiders merge/ded
     await settle();assert.equal(r.requests.length,0);
     client.setTimeline(self,[author]);client.setReactionAccount(self);await wait(()=>r.requests.length===2);
     const feed=r.requests.find(q=>q.filter.kinds[0]===1)!,reaction=r.requests.find(q=>q.filter.kinds[0]===7)!;
-    assert.deepEqual(feed.filter,{kinds:[1,6,1111],authors:[author],limit:90});assert.deepEqual(reaction.filter,{kinds:[7],'#p':[self],limit:100});assert.equal(r.stats().connections,1);assert.equal(r.stats().infoRequests,1);assert.equal(r.stats().peak,2);
+    assert.deepEqual(feed.filter,{kinds:[1,6,1111,1068],authors:[author],limit:90});assert.deepEqual(reaction.filter,{kinds:[7],'#p':[self],limit:100});assert.equal(r.stats().connections,1);assert.equal(r.stats().infoRequests,1);assert.equal(r.stats().peak,2);
     send(feed,post);send(reaction,react);send(reaction,react);await wait(()=>store.getSnapshot().notes.length===2);assert.deepEqual(store.getSnapshot().notes.map(n=>n.kind),[7,1]);assert.notEqual(react.pubkey,author);
     const badTags=[['e',target.id],['p',self],['p',other]];
     for(const tags of [badTags,[['e',target.id],['p',self],['k','6']],[['e','bad'],['p',self]]])send(reaction,await outsider.signEvent({kind:7,created_at:now()+2,content:'+',tags}));

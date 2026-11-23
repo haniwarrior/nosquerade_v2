@@ -51,7 +51,7 @@ interface FoldLayout {head:BodyCut;tail:BodyCut;max:number;headHeight:number;tai
 export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true,references=true,singleLine=false,inline=false}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean;references?:boolean;singleLine?:boolean;inline?:boolean}){
   const openMedia=useContext(MediaContext),referenceUI=useContext(ReferenceContext);
   const {names,request}=useProfileNames(enabled);
-  const kotatsu=useContext(KotatsuContext)&&([1,20,21,22,1111].includes(note.kind));
+  const kotatsu=useContext(KotatsuContext)&&([1,20,21,22,1068,1111].includes(note.kind));
   const sourceTokens=references?referenceTokens(note,content):bodyTokens(note,content);
   const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
   const tokens=lines?.tokens??sourceTokens,root=useRef<HTMLDivElement & HTMLSpanElement>(null),measure=useRef<HTMLDivElement>(null);

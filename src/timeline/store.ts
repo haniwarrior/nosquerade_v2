@@ -155,11 +155,11 @@ export class TimelineStore {
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,
         pendingOverflow: this.snapshot.pendingOverflow || this.pending.length < combined.length });
-      if(event.kind===1||event.kind===1111)this.revalidateReactions();
+      if(event.kind===1||event.kind===1068||event.kind===1111)this.revalidateReactions();
       return;
     }
     this.publish({notes:this.select([...this.snapshot.notes,event],VISIBLE_LIMIT)});
-    if(event.kind===1||event.kind===1111)this.revalidateReactions();
+    if(event.kind===1||event.kind===1068||event.kind===1111)this.revalidateReactions();
   };
   revealPending = () => {
     if(this.feedTab==='inbox'){this.inboxAtTop=true;this.inboxShown=bounded([...this.inboxShown,...this.inboxPending],100,2*1024*1024);this.inboxPending=[];this.publish({});return;}

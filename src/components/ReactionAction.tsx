@@ -10,9 +10,9 @@ import {repostTarget} from '../post/repost';
 import type {Note} from '../timeline/store';
 const noSubscribe=()=>()=>{},noValue=()=>undefined;
 /** Display uses the same original kind/id as reaction submission, never the wrapper kind. */
-export function reactionDisplayTarget(note:Note):{id:string;kind:1|7|1111}|undefined{
+export function reactionDisplayTarget(note:Note):{id:string;kind:1|7|1068|1111}|undefined{
  const reference=repostTarget(note),kind=reference?(reference.expectedKind??1):note.kind,id=reference?.id??note.id;
- return [1,7,1111].includes(kind)?{id,kind:kind as 1|7|1111}:undefined;
+ return [1,7,1068,1111].includes(kind)?{id,kind:kind as 1|7|1068|1111}:undefined;
 }
 export function ReactionAction({note}:{note:Note}){
  const action=useContext(RepostContext),picker=useContext(EmojiPickerContext),button=useRef<HTMLButtonElement>(null);

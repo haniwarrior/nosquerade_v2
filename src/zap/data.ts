@@ -1,3 +1,4 @@
+import {validPoll} from '../poll/data';
 import {validReaction} from '../post/reactionEvent';
 import {validArticle,articleAddress,addressKey} from '../article/data';
 import {repostEvidence} from '../post/repostEvidence';
@@ -29,7 +30,7 @@ export function zapPublicKey(value:unknown):value is string{
 }
 /** Structural target eligibility; cryptographic verification remains at repository/controller boundaries. */
 export const zapCoordinate=(note:Note)=>{const address=articleAddress(note);return address?addressKey(address):undefined;};
-export function zapEvent(note:Note):boolean{return !isExpired(note)&&(note.kind===1||note.kind===7&&validReaction(note)||note.kind===1111&&actionableComment(note)||note.kind===30023&&validArticle(note));}
+export function zapEvent(note:Note):boolean{return !isExpired(note)&&(note.kind===1||validPoll(note)||note.kind===7&&validReaction(note)||note.kind===1111&&actionableComment(note)||note.kind===30023&&validArticle(note));}
 export function zapTarget(note:Note,resolved?:Note):Note|undefined{
  if(isExpired(note))return;
  if(note.kind===6||note.kind===16){const ref=repostTarget(note),target=note.kind===16?repostEvidence(note):resolved;return ref&&target?.id===ref.id&&(ref.expectedKind===undefined?target.kind===1:target.kind===ref.expectedKind)&&zapEvent(target)?target:undefined;}

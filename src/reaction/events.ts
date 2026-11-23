@@ -1,3 +1,4 @@
+import {validPoll} from '../poll/data';
 import {customEmoji,emojiTag,mergeEmojis,type CustomEmoji} from '../emoji/data';
 import {actionableComment} from '../post/comment';
 import {safeEmojiUrl,emojiTags} from '../post/body';
@@ -18,7 +19,7 @@ export function ownReactionTarget(event:Note,owner:string):string|undefined{
  if(!e||!isEventId(e[1])||p&&!validKey(p[1])||e[3]!==undefined&&(!validKey(e[3])||p&&e[3]!==p[1])||event.tags.some(t=>t[0]==='a'))return;
  return e[1];
 }
-export function ownReactionKind(event:Note):1|7|1111|undefined{const ks=event.tags.filter(t=>t[0]==='k');return ks.length===0?1:ks.length===1&&ks[0].length===2&&['1','7','1111'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|1111:undefined;}
+export function ownReactionKind(event:Note):1|7|1068|1111|undefined{const ks=event.tags.filter(t=>t[0]==='k');return ks.length===0?1:ks.length===1&&ks[0].length===2&&['1','7','1068','1111'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|1068|1111:undefined;}
 export type CustomReaction=CustomEmoji;
 export type ReactionSelection=string|CustomReaction;
 /** Settings accept legacy Unicode strings or a complete, independently usable custom definition. */
@@ -34,7 +35,7 @@ export function reactionChoice(value:ReactionSelection):{content:string;tags:str
 export function reactionCustomChoices(...events:(Note|undefined)[]):CustomReaction[]{return mergeEmojis(...events.filter((e):e is Note=>!!e).map(e=>e.tags.filter(t=>t[0]==='emoji'&&t.length>=3&&t.length<=4).map(t=>({shortcode:t[1],url:t[2],coordinate:t[3]})))).slice(0,16);}
 
 export function reactionPayload(target:Note,emoji:ReactionSelection,hint?:string,after=0){
- const selection=reactionChoice(emoji);if(!([1,7].includes(target.kind)||target.kind===1111&&actionableComment(target))||!selection)throw Error('有効な絵文字を選択してください。');
+ const selection=reactionChoice(emoji);if(!(([1,7].includes(target.kind)||validPoll(target))||target.kind===1111&&actionableComment(target))||!selection)throw Error('有効な絵文字を選択してください。');
  const relay=safeRelayHint(hint)??'';
  return {kind:7 as const,created_at:Math.max(Math.floor(Date.now()/1000),after+1),content:selection.content,tags:[['e',target.id,relay,target.pubkey],['p',target.pubkey,relay],['k',String(target.kind)],...selection.tags]};
 }

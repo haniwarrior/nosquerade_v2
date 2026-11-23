@@ -1,0 +1,3 @@
+/** Local fixture server only: real deep URLs/reloads load the offline test app. */
+import {createServer} from 'vite';import {readFile} from 'node:fs/promises';
+const server=await createServer({server:{host:'127.0.0.1',port:5198,strictPort:true},plugins:[{name:'offline-event-page-fixture',configureServer(server){server.middlewares.use(async(req,res,next)=>{const path=req.url?.split('?')[0]??'';if(path!=='/'&&!/^\/(?:note|nevent)/i.test(path))return next();try{const html=await readFile(new URL('./event-pages.html',import.meta.url),'utf8');res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml(req.url!,html));}catch(error){next(error);}});}}]});await server.listen();server.printUrls();

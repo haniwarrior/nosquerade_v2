@@ -1,0 +1,33 @@
+.poll { --poll-accent: var(--color-button-primary); --poll-accent-hover: var(--color-button-primary-hover); position: relative; min-width: 0; margin-top: 12px; overflow-wrap: anywhere; }
+.poll__visibility { position: absolute; inset: 0; pointer-events: none; }
+.poll .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.poll fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.poll__option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; }
+.poll__option input { flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--poll-accent); }
+.poll__option span { min-width: 0; overflow-wrap: anywhere; }
+.poll__actions { display: flex; gap: 16px; width: 66.666%; margin: 12px auto; }
+.poll__actions button { flex: 1; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--poll-accent); border-radius: var(--radius-strip); font: inherit; }
+.poll__vote { background: var(--poll-accent); color: var(--color-button-primary-text); }
+.poll__vote:not(:disabled):hover { background: var(--poll-accent-hover); }
+.poll__results { background: var(--color-card); color: var(--poll-accent); }
+.poll__results:not(:disabled):hover { background: var(--poll-result-hover, var(--color-button-secondary-hover)); }
+.poll__actions button:disabled { opacity: .5; }
+.poll p { margin: 6px 0; font-size: 13px; }
+.poll-modal__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 16px; overflow-wrap: anywhere; }
+.poll__tally { list-style: none; padding: 0; }
+.poll__tally li { margin: 16px 0; }
+.poll__count { display: flex; justify-content: space-between; gap: 12px; }
+.poll__count span:first-child { min-width: 0; }
+.poll__count span:last-child { flex-shrink: 0; }
+.poll__tally meter { display: block; width: 100%; height: 16px; accent-color: var(--color-button-primary); }
+
+/* Five Japanese characters fit in each half of the 2/3-width group at 320px. */
+@media (max-width: 480px) {
+ .poll__actions { gap: 12px; }
+ .poll__actions button { padding-inline: 4px; font-size: 14px; }
+}
+/* Embedded cards have narrower bodies; keep both labels inside the shared 2/3 group. */
+@media (max-width: 480px) {
+ .quote-card .poll__actions { gap: 8px; }
+ .quote-card .poll__actions button { padding-inline: 1px; font-size: 12px; }
+}

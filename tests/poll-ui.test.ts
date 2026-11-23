@@ -1,0 +1,20 @@
+import {bech32} from '@scure/base';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {PostCard} from '../src/components/PostCard';
+import {npub} from '../src/account/nip07';
+import type {Note} from '../src/timeline/store';
+const id='1'.repeat(64),pubkey='2'.repeat(64),target='3'.repeat(64),noop=()=>{};
+const note=(kind:number,content='',tags:string[][]=[]):Note=>({id,pubkey,kind,content,tags,created_at:1,sig:'0'.repeat(128)});
+const render=(event:Note)=>renderToStaticMarkup(createElement(PostCard,{note:event,onReply:noop,onQuote:noop,onRepost:noop}));
+test('poll header keeps date and removes only Poll badge; ordinary event badges stay intact',()=>{
+ const html=render(note(1068,'Question',[['option','a','A'],['option','b','B'],['relay','wss://poll.example']]));assert.match(html,/<time /);assert.doesNotMatch(html,/poll-badge|>Poll</);assert.match(html,/type="radio"/);assert.match(html,/結果を表示/);
+ assert.match(render(note(1,'reply',[['e',target,'','reply']])),/reply-badge/);
+ assert.match(render(note(1,'quote',[['q',target]])),/quote-badge/);
+ assert.match(render(note(1,'nostr:'+npub(pubkey))),/mention-badge/);
+ assert.match(render(note(1,'nostr:'+npub(pubkey))),/post-top/);
+ assert.match(render(note(6,'',[['e',target]])),/repost-badge/);
+ assert.match(render(note(1,'nostr:'+bech32.encode('note',bech32.toWords(new Uint8Array(32).fill(3))))),/reference-badge/);
+});

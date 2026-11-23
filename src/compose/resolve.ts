@@ -1,3 +1,4 @@
+import {validPoll} from '../poll/data';
 import {validReaction} from '../post/reactionEvent';
 import {validArticle,type ArticleMode} from '../article/data';
 import {repostEvidence} from '../post/repostEvidence';
@@ -12,9 +13,9 @@ import {verifiedEvent} from '../nostr/validation';
 /** Reuses the bounded repository; never targets the wrapper or starts subscriptions itself. */
 export async function resolveComposeTarget(event:Note,lookup:Lookup,signal:AbortSignal,allowComment:boolean|'self'=false){
  signal.throwIfAborted();const reference=repostTarget(event);
- const target=(event.kind===1||event.kind===7&&validReaction(event)||allowComment&&event.kind===1111&&(allowComment==='self'?actionableComment(event):replyableComment(event)))?event:reference?repostEvidence(event)??await lookup(reference.expectedKind===1111&&allowComment==='self'?{...reference,purpose:'display'}:reference,signal):undefined;
+ const target=(event.kind===1||validPoll(event)||event.kind===7&&validReaction(event)||allowComment&&event.kind===1111&&(allowComment==='self'?actionableComment(event):replyableComment(event)))?event:reference?repostEvidence(event)??await lookup(reference.expectedKind===1111&&allowComment==='self'?{...reference,purpose:'display'}:reference,signal):undefined;
  signal.throwIfAborted();
- if(!target||(target.kind!==1&&!(target.kind===7&&validReaction(target))&&!(allowComment&&target.kind===1111&&(allowComment==='self'?actionableComment(target):replyableComment(target))))||reference&&target.id!==reference.id||isExpired(target)||!await verifiedEvent(target))throw Error('対象の元投稿を確認できませんでした。');
+ if(!target||(target.kind!==1&&!validPoll(target)&&!(target.kind===7&&validReaction(target))&&!(allowComment&&target.kind===1111&&(allowComment==='self'?actionableComment(target):replyableComment(target))))||reference&&target.id!==reference.id||isExpired(target)||!await verifiedEvent(target))throw Error('対象の元投稿を確認できませんでした。');
  signal.throwIfAborted();return {event:target,relayHint:eventSource(target)??reference?.relayHint};
 }
 

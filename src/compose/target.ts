@@ -1,3 +1,4 @@
+import {validPoll} from '../poll/data';
 import {actionableComment} from '../post/comment';
 import {bech32} from '@scure/base';
 import type {Note} from '../timeline/store';
@@ -12,7 +13,7 @@ export function composePayload(draft:string,owner:string,target?:ComposeTarget):
  if(!target)return {content:draft,tags:[]};
  const e=target.event,hint=safeRelayHint(target.relayHint)??'',tags:string[][]=[];
  if(target.mode==='quote'){
-  if(!([1,7].includes(e.kind)||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
+  if(!(([1,7].includes(e.kind)||validPoll(e))||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
   tags.push(['q',e.id,hint,e.pubkey]);
   if(e.pubkey!==owner)tags.push(['p',e.pubkey]);
   const bytes=Uint8Array.from(e.id.match(/../g)!,h=>parseInt(h,16));

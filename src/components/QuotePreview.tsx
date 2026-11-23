@@ -1,3 +1,5 @@
+import {PollCardBody} from './PollCardBody';
+import {validPoll} from '../poll/data';
 import {mediaPostContent} from '../post/mediaPost';
 import {ReactionBody} from './ReactionBody';
 import {articleMarkdown} from '../article/markdown';
@@ -34,6 +36,6 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
   useEffect(()=>{if(note)onResolved?.(note);},[note,onResolved]);
   const Root=inline?'span':'div';
   return <Root ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>
-    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time>{note.kind===30023&&articleMarkdown(note).title&&<h3 className="article-title">{articleMarkdown(note).title}</h3>}{note.kind===7?<ReactionBody inline={inline} note={note} enabled={enabled}/>:<PostBody inline={inline} key={note.id} note={note} references={false} singleLine={compact} truncate={compact?false:truncate} content={note.kind===30023?articleMarkdown(note).plain:compact?firstReferenceLine(mediaPostContent({...note,content:quoteDisplayContent(note)})):mediaPostContent({...note,content:quoteDisplayContent(note)})} enabled={enabled}/>}</>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+    {note?<><time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time>{note.kind===30023&&articleMarkdown(note).title&&<h3 className="article-title">{articleMarkdown(note).title}</h3>}{note.kind===7?<ReactionBody inline={inline} note={note} enabled={enabled}/>:<PostBody inline={inline} key={note.id} note={note} references={false} singleLine={compact&&note.kind!==1068} truncate={note.kind===1068?truncate:compact?false:truncate} content={note.kind===30023?articleMarkdown(note).plain:compact&&note.kind!==1068?firstReferenceLine(mediaPostContent({...note,content:quoteDisplayContent(note)})):mediaPostContent({...note,content:quoteDisplayContent(note)})} enabled={enabled}/>}{validPoll(note)&&<PollCardBody note={note} enabled={enabled}/>}</>:<span className="quote-card__status" role="status">{state.id===reference.id&&state.status==='error'?`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
   </Root>;
 }

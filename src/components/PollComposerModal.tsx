@@ -1,0 +1,32 @@
+import {useEffect,useId,useLayoutEffect,useRef,useSyncExternalStore} from 'react';
+import type {PollComposerController} from '../poll/composer';
+import {FilePickerGuard} from '../compose/filePicker';
+import {MEDIA_ACCEPT} from '../upload/media';
+import {useSwipeDismiss} from '../modal/useSwipeDismiss';
+import {focusForInput,modalFocusInput} from '../detail/focus';
+import {watchComposeViewport} from '../compose/viewport';
+import {usePollClock} from './PollCardBody';
+import '../styles/poll-compose.css';
+export function PollComposerModal({controller,opener,keyboard,onClose,onAcquire,onRelease}:{controller:PollComposerController;opener:HTMLElement|null;keyboard:boolean;onClose:()=>void;onAcquire:()=>void;onRelease:()=>void}){
+ const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot),dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null),file=useRef<HTMLInputElement>(null),picker=useRef(new FilePickerGuard()).current,owner=useRef<string|undefined>(undefined),id=useId(),initialKeyboard=useRef(keyboard).current;
+ usePollClock(controller.endsAt());const validation=controller.validation(),locked=state.busy||!state.ready;
+ const dismiss=()=>{if(!picker.active)onClose();};
+ useSwipeDismiss(dialog,{handle:'.poll-compose__header',onDismiss:dismiss,keyboardSensitive:true,canStart:()=>!picker.active&&!controller.getSnapshot().busy&&!controller.getSnapshot().uploading});
+ useEffect(()=>{const input=file.current!,cancel=()=>picker.finish();input.addEventListener('cancel',cancel);return ()=>{input.removeEventListener('cancel',cancel);picker.dispose();};},[picker]);
+ useLayoutEffect(()=>{const element=dialog.current!,input=modalFocusInput(element,initialKeyboard),y=scrollY,owns=document.body.style.position!=='fixed',original={position:document.body.style.position,top:document.body.style.top,width:document.body.style.width,overflow:document.body.style.overflow};
+  onAcquire();if(owns){document.body.style.position='fixed';document.body.style.top=`-${y}px`;document.body.style.width='100%';document.body.style.overflow='hidden';}
+  const stopViewport=watchComposeViewport(element);element.showModal();if(close.current)focusForInput(close.current,initialKeyboard);
+  return ()=>{stopViewport();const keyboard=input.keyboard();input.dispose();element.close();if(owns){Object.assign(document.body.style,original);window.scrollTo({top:y,behavior:'instant'});}if(opener?.isConnected)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(opener.isConnected&&!document.querySelector('.compose-modal[open]'))focusForInput(opener,keyboard);}));onRelease();};
+ },[opener,initialKeyboard,onAcquire,onRelease]);
+ return <dialog className="compose-modal poll-compose" ref={dialog} aria-labelledby={id} onCancel={e=>{e.preventDefault();e.stopPropagation();dismiss();}} onClick={e=>{if(e.target!==e.currentTarget||picker.active)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss();}}>
+ <header className="user-info__header poll-compose__header"><h2 id={id}>アンケート作成</h2><button className="user-info__close close-control" ref={close} aria-label="アンケート作成を閉じる" onClick={dismiss}>×</button></header>
+ <form className="poll poll-compose__body" aria-label="アンケート作成フォーム" onSubmit={e=>{e.preventDefault();void controller.send();}}>
+ <div className="composer poll-compose__question"><textarea className="composer__input" aria-label="アンケートの質問文" placeholder="質問文を入力" disabled={locked} value={state.draft.content} onChange={e=>controller.setContent(e.currentTarget.value)}/><button type="button" className="composer__btn poll-compose__media" aria-label="質問に画像・動画を添付" disabled={locked||!!state.uploading} onClick={()=>{owner.current=state.owner;try{picker.start();file.current?.click();}catch{picker.finish();controller.imageSelectionError();}}}>🖼️</button><input ref={file} type="file" multiple accept={MEDIA_ACCEPT} hidden onChange={e=>{picker.finish();const files=Array.from(e.currentTarget.files??[]);e.currentTarget.value='';if(owner.current===controller.getSnapshot().owner)void controller.uploadFiles(files);}}/></div>
+ {state.uploading&&<p role="status">{state.uploading.current} / {state.uploading.total} 件目をアップロード中…</p>}{!!state.uploadErrors?.length&&<ul className="composer__error" role="alert">{state.uploadErrors.map((error,i)=><li key={i}>{error}</li>)}</ul>}
+ <fieldset disabled={locked}><legend>選択肢</legend><div className="poll-compose__options">{state.draft.options.map((option,i)=><div className="poll-compose__option" key={option.id}><input type="text" aria-label={`選択肢${i+1}`} value={option.label} onChange={e=>controller.setOption(option.id,e.currentTarget.value)}/>{state.draft.options.length>2?<button type="button" className="close-control" aria-label={`選択肢${i+1}を削除`} onClick={()=>controller.removeOption(option.id)}>×</button>:<span aria-hidden="true"/>}</div>)}</div><button className="poll-compose__add" type="button" disabled={locked||state.draft.options.length>=64} onClick={controller.addOption}>＋ 選択肢を追加</button></fieldset>
+ <fieldset disabled={locked}><legend>投票方式</legend><label className="poll__option"><input type="radio" name={id+'type'} checked={!state.draft.multiple} onChange={()=>controller.setMultiple(false)}/>単一選択</label><label className="poll__option"><input type="radio" name={id+'type'} checked={state.draft.multiple} onChange={()=>controller.setMultiple(true)}/>複数選択</label></fieldset>
+ <label className="poll-compose__field">締切日<input type="date" required value={state.draft.date} disabled={locked} onChange={e=>controller.setDeadline({date:e.currentTarget.value})}/></label>
+ <fieldset className="poll-compose__time" disabled={locked}><legend>締切時刻</legend><div><select aria-label="締切の時" value={state.draft.hour} onChange={e=>controller.setDeadline({hour:e.currentTarget.value})}>{Array.from({length:24},(_,i)=>String(i).padStart(2,'0')).map(h=><option key={h} value={h}>{h} 時</option>)}</select><select aria-label="締切の分" value={state.draft.minute} onChange={e=>controller.setDeadline({minute:e.currentTarget.value})}>{Array.from({length:12},(_,i)=>String(i*5).padStart(2,'0')).map(m=><option key={m} value={m}>{m} 分</option>)}</select></div></fieldset>
+ <button className="poll__vote poll-compose__submit" type="submit" disabled={locked||!!state.uploading||!!validation}>アンケートを投稿</button>{validation&&!state.error&&<p role="status">{validation}</p>}{state.error&&<p className="composer__error" role="alert">{state.error}</p>}
+ </form></dialog>;
+}

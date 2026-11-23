@@ -1,0 +1,18 @@
+.poll-compose[open] { display: flex; flex-direction: column; overflow: hidden; }
+.poll-compose__header { flex: 0 0 auto; padding-inline: 0; }
+.poll-compose__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; margin-top: 0; }
+.poll-compose__question { margin-bottom: 16px; }
+.poll-compose__media.composer__btn { height: 70px; color: var(--color-text); -webkit-text-fill-color: currentColor; }
+.poll-compose__body fieldset, .poll-compose__field { display: block; margin: 16px 0; }
+.poll-compose__body legend { margin-bottom: 8px; }
+.poll-compose__options { display: grid; gap: 8px; }
+.poll-compose__option { display: grid; grid-template-columns: minmax(0,1fr) 28px; gap: 8px; align-items: center; }
+.poll-compose__body :is(input[type="text"],input[type="date"],select) { min-width: 0; max-width: 100%; min-height: 44px; font: inherit; font-size: max(16px,1em); padding: 8px; color: var(--color-text); background: var(--color-input,var(--color-card)); border: 1px solid var(--color-control-border,var(--color-ring)); border-radius: var(--radius-strip); }
+.poll-compose__option input { width: 100%; }
+.poll-compose__option button { width: 28px; height: 28px; border: 1px solid var(--color-control-border,var(--color-ring)); border-radius: 50%; color: var(--color-text); background: var(--color-button,var(--color-card)); }
+.poll-compose__add { display: block; width: fit-content; max-width: 100%; margin: 12px 0 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--color-control-border,var(--color-ring)); border-radius: var(--radius-strip); color: var(--color-text); background: var(--color-button,var(--color-card)); }
+.poll-compose__field input { display: block; width: 100%; margin-top: 8px; }
+.poll-compose__time > div { display: flex; gap: 12px; }
+.poll-compose__time select { flex: 1; }
+.poll-compose__submit { display: block; width: 66.666%; min-height: 44px; margin: 16px auto 8px; padding: 8px; border: 1px solid var(--poll-accent); border-radius: var(--radius-strip); font: inherit; }
+.poll-compose__body button:disabled { opacity: .5; cursor: default; }

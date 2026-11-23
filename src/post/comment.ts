@@ -1,3 +1,4 @@
+import {validPoll} from '../poll/data';
 import {mediaPostKind,validMediaPost} from './imeta';
 import {validReaction} from './reactionEvent';
 import {validArticle,matchesAddress} from '../article/data';
@@ -7,9 +8,9 @@ import type {Note} from '../timeline/store';
 import {isEventId,nip10ReplyTarget,nip10Root,nip10IsRoot} from './nip10';
 import {safeRelayHint} from '../nostr/relayHint';
 import type {EventReference} from './reply';
-export interface CommentScope {id:string;kind:1|7;author:string;relayHint?:string}
-export interface CommentThread {root:CommentScope;parent:EventReference & {expectedKind:1|7|1111;expectedAuthor:string}}
-/** This client supports only unambiguous event scopes rooted in kind 1 or kind 7.
+export interface CommentScope {id:string;kind:1|7|1068;author:string;relayHint?:string}
+export interface CommentThread {root:CommentScope;parent:EventReference & {expectedKind:1|7|1068|1111;expectedAuthor:string}}
+/** This client supports only unambiguous event scopes rooted in kind 1, kind 7 or kind 1068.
  * Extra p tags are mentions; e[3] disambiguates the parent author from them. */
 export function commentThread(event:{kind:number;tags:unknown;id?:string}):CommentThread|undefined{
  if(event.kind!==1111||!Array.isArray(event.tags)||event.tags.some(t=>!Array.isArray(t)||!t.every((v:unknown)=>typeof v==='string')))return;
@@ -17,20 +18,22 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
  if(tags.some(t=>['A','I','a','i'].includes(t[0])))return;
  const one=(name:string)=>{const rows=tags.filter(t=>t[0]===name);return rows.length===1?rows[0]:undefined;};
  const E=one('E'),K=one('K'),P=one('P'),e=one('e'),k=one('k'),ps=tags.filter(t=>t[0]==='p');
- if(!E||!K||!P||!e||!k||!['1','7'].includes(K[1])||![K[1],'1111'].includes(k[1])||!isEventId(E[1])||!isEventId(e[1])||!isEventId(P[1])||E[1]===event.id||e[1]===event.id)return;
+ if(!E||!K||!P||!e||!k||!['1','7','1068'].includes(K[1])||![K[1],'1111'].includes(k[1])||!isEventId(E[1])||!isEventId(e[1])||!isEventId(P[1])||E[1]===event.id||e[1]===event.id)return;
  if(E[3]!==undefined&&(!isEventId(E[3])||E[3]!==P[1]))return;
  if(!ps.length||ps.some(t=>!isEventId(t[1])))return;
  const keys=new Set(ps.map(t=>t[1]));if(keys.size!==ps.length)return;
  const author=e[3]??(keys.size===1?[...keys][0]:undefined);
  if(!isEventId(author)||!keys.has(author))return;
- if(K[1]==='7'&&k[1]==='7'&&e[1]!==E[1])return;
+ if(K[1]!=='1'&&k[1]===K[1]&&e[1]!==E[1])return;
  if(k[1]==='1111'&&e[1]===E[1]||e[1]===E[1]&&author!==P[1])return;
- const root:CommentScope={id:E[1],kind:Number(K[1]) as 1|7,author:P[1],...(safeRelayHint(E[2])?{relayHint:safeRelayHint(E[2])}:{})};
- return {root,parent:{id:e[1],expectedKind:Number(k[1]) as 1|7|1111,expectedAuthor:author,threadRoot:root,...(safeRelayHint(e[2])?{relayHint:safeRelayHint(e[2])}:{})}};
+ const root:CommentScope={id:E[1],kind:Number(K[1]) as 1|7|1068,author:P[1],...(safeRelayHint(E[2])?{relayHint:safeRelayHint(E[2])}:{})};
+ return {root,parent:{id:e[1],expectedKind:Number(k[1]) as 1|7|1068|1111,expectedAuthor:author,threadRoot:root,...(safeRelayHint(e[2])?{relayHint:safeRelayHint(e[2])}:{})}};
 }
 /** No network work: compare only available, previously validated parent/root data. */
 export function referenceMatches(ref:EventReference,event:Note):boolean{
+ if(ref.purpose==='page')return event.id===ref.id&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
+ if(event.kind===1068)return validPoll(event)&&(!ref.threadRoot||ref.threadRoot.kind===1068&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(event.kind===7)return validReaction(event)&&(!ref.threadRoot||ref.threadRoot.kind===7&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(mediaPostKind(event.kind))return ref.purpose==='media'&&!ref.threadRoot&&validMediaPost(event);
  if(event.kind===30023)return ref.purpose==='article'&&!ref.threadRoot&&validArticle(event)&&(!ref.address||matchesAddress(event,ref.address));
@@ -50,14 +53,14 @@ export function referenceMatches(ref:EventReference,event:Note):boolean{
 export function replyableComment(event:Note,known?:(id:string)=>Note|undefined):boolean{
  const t=commentThread(event);if(!t)return false;
  const root=known?.(t.root.id),parent=known?.(t.parent.id);
- return (!root||root.kind===t.root.kind&&root.pubkey===t.root.author&&(root.kind===7?validReaction(root):nip10IsRoot(root)))&&(!parent||referenceMatches(t.parent,parent));
+ return (!root||root.kind===t.root.kind&&root.pubkey===t.root.author&&(root.kind===7?validReaction(root):root.kind===1068?validPoll(root):nip10IsRoot(root)))&&(!parent||referenceMatches(t.parent,parent));
 }
-/** Feed/detail admission: only validated event threads rooted in kind 1 or 7. */
+/** Feed/detail admission: only validated event threads rooted in kind 1, 7 or 1068. */
 export const supportedComment=replyableComment;
 /** Existing Repost/Zap scope is deliberately narrower than feed display. */
 export const kind1RootComment=(event:Note,known?:(id:string)=>Note|undefined)=>commentThread(event)?.root.kind===1&&replyableComment(event,known);
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validMediaPost(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>replyableComment(event)||validCommentScope(event,true);

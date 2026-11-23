@@ -50,3 +50,14 @@
  :root { --kotatsu-color-duration: 0s; }
 
 }
+
+/* Poll accents reuse the warm canvas and control surfaces without recoloring
+   primary actions elsewhere in the app. Dark blends retain white-text contrast. */
+:root[data-kotatsu="on"] .poll {
+ --poll-accent: color-mix(in srgb, var(--kotatsu-canvas-color) 75%, var(--color-button-active));
+ --poll-accent-hover: color-mix(in srgb, var(--kotatsu-canvas-color) 85%, var(--color-button-active));
+ --poll-result-hover: var(--color-button-hover);
+}
+:root[data-kotatsu="on"] .poll__vote:not(:disabled):active { background: color-mix(in srgb, var(--kotatsu-canvas-color) 90%, var(--color-button-active)); }
+:root[data-kotatsu="on"] .poll__results:not(:disabled):active { background: var(--color-button-active); }
+:root[data-kotatsu="on"] .poll :is(.poll__actions button, .poll__option input):focus-visible { outline-color: var(--poll-accent); }

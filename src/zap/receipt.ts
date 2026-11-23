@@ -22,7 +22,7 @@ function parsedRequest(raw:string):Note {if(typeof raw!=='string'||new TextEncod
 export interface CheckedZap {record:ZapRecord;invoice?:Invoice}
 /** Revalidate local evidence. Historical expiration never authorizes paying an old invoice. */
 export async function verifySavedZap(record:ZapRecord,owner:string,now=Date.now()):Promise<CheckedZap>{
- if(record.owner!==owner||!validKey(owner)||!validKey(record.target)||!validKey(record.recipient)||![1,7,1111,30023].includes(record.kind)||!zapPublicKey(record.nostrPubkey)||!safeZapUrl(record.endpoint))throw Error('record identity');
+ if(record.owner!==owner||!validKey(owner)||!validKey(record.target)||!validKey(record.recipient)||![1,7,1068,1111,30023].includes(record.kind)||!zapPublicKey(record.nostrPubkey)||!safeZapUrl(record.endpoint))throw Error('record identity');
  if(!Number.isSafeInteger(record.createdAt)||record.createdAt>now||record.createdAt<=now-ZAP_HISTORY.ttl)throw Error('record retention');
  if(!['request-signed','invoice-issued','wallet-requested','copied'].includes(record.state))throw Error('record state');
  const request=record.request;if(!request||request.kind!==9734||request.pubkey!==owner||request.content!==''||!await verifiedEvent(request)||isExpired(request)||Math.abs(record.createdAt-request.created_at*1000)>600000)throw Error('request signature');

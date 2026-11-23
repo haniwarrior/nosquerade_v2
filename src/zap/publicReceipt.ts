@@ -15,7 +15,7 @@ import {verifyDescriptionInvoice} from './payment';
 import {zapJsonHash} from './diagnostics';
 export interface PublicZapProof {version:1;source:'current-public';owner:string;receipt:Note;target:Note;profile:Note;endpoint:string;nostrPubkey:string;observedAt:number}
 export interface PublicZapPorts {target:Lookup;recipient:(ref:ProfileReference,signal:AbortSignal)=>Promise<{profile:Note;info:ZapInfo}|undefined>}
-export interface PublicZapClaim {request:Note;target:string;recipient:string;kind?:1|7|1111|30023;coordinate?:string;endpoint:string;amount:number;requestId:string}
+export interface PublicZapClaim {request:Note;target:string;recipient:string;kind?:1|7|1068|1111|30023;coordinate?:string;endpoint:string;amount:number;requestId:string}
 function tag(e:Note,name:string,required=true){const ts=e.tags.filter(t=>t[0]===name);if(!ts.length&&!required)return;if(ts.length!==1||ts[0].length<2)throw Error('ambiguous '+name);return ts[0];}
 function scalar(e:Note,name:string,required=true){const t=tag(e,name,required);if(t&&t.length!==2)throw Error('invalid '+name);return t?.[1];}
 function expiry(e:Note){const t=scalar(e,'expiration',false);if(t!==undefined&&(!/^\d+$/.test(t)||!Number.isSafeInteger(Number(t))))throw Error('expiration');if(isExpired(e))throw Error('expired');}
@@ -31,7 +31,7 @@ export async function publicZapClaim(receipt:Note,owner:string):Promise<PublicZa
  const sender=scalar(receipt,'P',false);if(sender!==undefined&&sender!==owner)throw Error('sender');
  // Private/person zaps remain outside this restoration path.
  if(tag(request,'P',false))throw Error('unsupported sender tag');
- const k=scalar(request,'k',false),rk=scalar(receipt,'k',false);if(k!==undefined&&!['1','7','1111','30023'].includes(k)||rk!==undefined&&!['1','7','1111','30023'].includes(rk)||k!==undefined&&rk!==undefined&&k!==rk)throw Error('kind');
+ const k=scalar(request,'k',false),rk=scalar(receipt,'k',false);if(k!==undefined&&!['1','7','1068','1111','30023'].includes(k)||rk!==undefined&&!['1','7','1068','1111','30023'].includes(rk)||k!==undefined&&rk!==undefined&&k!==rk)throw Error('kind');
  const coordinate=scalar(request,'a',false),receiptCoordinate=scalar(receipt,'a',false);if(coordinate!==receiptCoordinate||coordinate!==undefined&&(!parseArticleAddress(coordinate)||k!==undefined&&k!=='30023'||rk!==undefined&&rk!=='30023')||coordinate===undefined&&(k==='30023'||rk==='30023'))throw Error('coordinate');
  const lnurl=scalar(request,'lnurl')!,decoded=bech32.decode(lnurl as `lnurl1${string}`,8192);if(decoded.prefix!=='lnurl')throw Error('lnurl');const endpoint=safeZapUrl(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bech32.fromWords(decoded.words))));if(!endpoint)throw Error('endpoint');
  const rl=scalar(receipt,'lnurl',false);if(rl!==undefined&&rl!==lnurl)throw Error('receipt lnurl');
@@ -41,7 +41,7 @@ export async function publicZapClaim(receipt:Note,owner:string):Promise<PublicZa
  if(!Number.isSafeInteger(amount)||amount<1||amount>100_000_000_000||amountTag!==undefined&&(!/^[1-9]\d*$/.test(amountTag)||String(amount)!==amountTag)||receiptAmount!==undefined&&String(amount)!==receiptAmount)throw Error('amount');
  const invoice=await verifyDescriptionInvoice(pr,amount,undefined,true);if(invoice.descriptionHash!==zapJsonHash(raw))throw Error('description hash');
  const preimage=scalar(receipt,'preimage',false);if(preimage!==undefined&&(!/^[0-9a-f]{64}$/.test(preimage)||bytesToHex(sha256(hexToBytes(preimage)))!==invoice.paymentHash))throw Error('preimage');
- return {request,target:e[1],recipient:p[1],coordinate,kind:(coordinate?30023:k===undefined?(rk===undefined?undefined:Number(rk)):Number(k)) as 1|7|1111|30023|undefined,endpoint,amount,requestId:request.id};
+ return {request,target:e[1],recipient:p[1],coordinate,kind:(coordinate?30023:k===undefined?(rk===undefined?undefined:Number(rk)):Number(k)) as 1|7|1068|1111|30023|undefined,endpoint,amount,requestId:request.id};
 }
 /** Recheck persisted material, never a stored verified flag. HTTPS identity is an observation, not historical proof. */
 export async function checkPublicProof(proof:PublicZapProof,owner:string):Promise<PublicZapClaim>{
@@ -50,7 +50,7 @@ export async function checkPublicProof(proof:PublicZapProof,owner:string):Promis
  if(target?.id!==claim.target||zapCoordinate(target)!==claim.coordinate||!await verifiedEvent(target)||!zapTarget(target)||claim.kind!==undefined&&claim.kind!==target.kind||zapRecipient(target)?.pubkey!==claim.recipient)throw Error('target proof');
  if(profile?.kind!==0||profile.pubkey!==claim.recipient||!await verifiedEvent(profile)||isExpired(profile))throw Error('profile proof');
  const info=profileInfo(profile);if(!info||zapEndpoint(info)!==claim.endpoint||proof.endpoint!==claim.endpoint||proof.nostrPubkey!==proof.receipt.pubkey)throw Error('provider proof');
- return {...claim,kind:target.kind as 1|7|1111|30023};
+ return {...claim,kind:target.kind as 1|7|1068|1111|30023};
 }
 export async function inspectPublicReceipt(receipt:Note,owner:string,ports:PublicZapPorts,signal:AbortSignal):Promise<PublicZapProof>{
  const claim=await publicZapClaim(receipt,owner);signal.throwIfAborted();

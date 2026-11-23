@@ -1,3 +1,4 @@
+import {pollQuery} from './polls';
 import {zapReceiptQuery} from './zapReceipts';
 import {ZapRepository} from '../zap/repository';
 import {subscribeReplyInbox} from './replyInbox';
@@ -112,7 +113,7 @@ export function createTimelineClient(store: TimelineStore, options: {
     const reference={...ref,...(ref.expectedKind===30023?{purpose:'article' as const}:{purpose:'display' as const})};
     const held=repository.peek(ref.id,true);if(held&&(!ref.expectedKind||held.kind===ref.expectedKind))return held;
     if(ref.expectedKind)return repository.getBackground(reference,signal);
-    try{return await repository.getBackground({...reference,expectedKind:1},signal);}catch(error){if(signal.aborted)throw error;try{return await repository.getBackground({...reference,expectedKind:1111},signal);}catch(error){if(signal.aborted)throw error;return repository.getBackground({...reference,expectedKind:7},signal);}}
+    try{return await repository.getBackground({...reference,expectedKind:1},signal);}catch(error){if(signal.aborted)throw error;try{return await repository.getBackground({...reference,expectedKind:1111},signal);}catch(error){if(signal.aborted)throw error;try{return await repository.getBackground({...reference,expectedKind:7},signal);}catch(error){if(signal.aborted)throw error;return repository.getBackground({...reference,expectedKind:1068},signal);}}}
   };
   const publicZapRecipient:import('../zap/publicReceipt').PublicZapPorts['recipient']=async(ref,signal)=>{
     const combined=AbortSignal.any([signal,receiptNetwork.signal]);
@@ -121,8 +122,11 @@ export function createTimelineClient(store: TimelineStore, options: {
     const result=await zaps.lookup(ref,combined);combined.throwIfAborted();
     if(result.state==='supported')return {profile,info:result.info};
   };
+  const pollNetwork=new AbortController();
+  const polls=pollQuery(rx,()=>authors,hintBudget);
+  const queryPoll:typeof polls=(poll,key,signal)=>polls(poll,key,AbortSignal.any([signal,pollNetwork.signal]));
   const stop=()=>{
-    if(stopped)return;stopped=true;receiptNetwork.abort();endTimeline();stopReactions();stopInbox();resolver.dispose();store.setReactionOwner(owner,store.findEvent);
+    if(stopped)return;stopped=true;pollNetwork.abort();receiptNetwork.abort();endTimeline();stopReactions();stopInbox();resolver.dispose();store.setReactionOwner(owner,store.findEvent);
     zaps.dispose();clients.dispose();profiles.dispose();repository.dispose();subscriptions.unsubscribe();rx.dispose();
   };
   let fingerprint=JSON.stringify((options.relays ?? DEFAULT_RELAYS).map(url=>({url,read:true,write:true})));
@@ -137,5 +141,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead){profiles.resetNetwork();startTimeline();if(reactionOwner)startReactions();if(replyOwner)startInbox();resolver.schedule();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  return Object.assign(stop, {queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }
