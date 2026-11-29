@@ -24,7 +24,7 @@ test('q-tag IDs and corresponding note/nevent links; safe hints, unrelated links
   const result=quotePresentation(original);assert.deepEqual(result.target,{id:id(2),relayHint:'wss://safe.example',expectedKind:1});assert.equal(result.content,'前 \n後  <img src=x>');assert.ok(original.content.includes(noteUri));
   const otherUri=encode('note',bytes(id(3)));assert.equal(quotePresentation(note(1,[['q',id(2)]],otherUri)).content,otherUri);
   assert.equal(quotePresentation(note(1,[],noteUri)).target,undefined);
-  const unsupported=nevent(6);assert.equal(quotePresentation(note(1,[['q',id(2)]],unsupported)).content,unsupported);
+  const supportedLink=nevent(6);assert.equal(quotePresentation(note(1,[['q',id(2)]],supportedLink)).content,'');assert.equal(quotePresentation(note(1,[['q',id(2)]],supportedLink)).target?.expectedKind,6);
   assert.equal(quotePresentation(note(1,[['q',id(2)]],`x${noteUri}`)).content,`x${noteUri}`);
   assert.equal(quotePresentation(note(1,[['q',id(2),'ws://127.0.0.1']],nevent())).target?.relayHint,'wss://quote.example');
 });
@@ -43,18 +43,18 @@ test('PostCard renders red Quote and independent Reply, safe text, single non-re
   assert.match(html,/quote-badge/);assert.match(html,/↩\uFE0E Reply/);assert.match(html,/“ ” Quote/);assert.doesNotMatch(html,/↩\uFE0F/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/nostr:note1/);assert.equal((html.match(/class="quote-card"/g)??[]).length,1);assert.equal(calls,0);
   const ordinary=renderToStaticMarkup(createElement(PostCard,{note:note(4),onQuote:()=>{}}));assert.doesNotMatch(ordinary,/quote-card|quote-badge/);
 });
-test('automatic previews serialize, detail bypasses the queue, same-ID joins and cancelled preview does not cancel modal',async()=>{
+test('automatic reference previews serialize, detail bypasses the queue, same-ID joins and cancellation keeps modal alive',async()=>{
+  const {seckeySigner}=await import('@rx-nostr/crypto');const signer=seckeySigner('b'.repeat(64));const [one,two,three]=await Promise.all([1,2,3].map(created_at=>signer.signEvent({kind:1,created_at,content:'signed',tags:[]})));
   let calls=0;const pending=new Map<string,{resolve:(n:Note)=>void;signal:AbortSignal}>();
   const repo=new EventRepository(()=>undefined,(r,s)=>{calls++;return new Promise(resolve=>pending.set(r.id,{resolve,signal:s}));});
-  const firstAbort=new AbortController(),first=repo.getPreview({id:id(1)},firstAbort.signal),second=repo.getPreview({id:id(2)},signal());
-  await tick();assert.equal(calls,1);
-  const detail=new DetailController(repo.get);detail.open({id:id(1)},id(9),'quote');firstAbort.abort();await assert.rejects(first,{name:'AbortError'});assert.equal(pending.get(id(1))!.signal.aborted,false);assert.equal(calls,1);
-  pending.get(id(1))!.resolve(note(1));await tick();assert.equal(detail.getSnapshot().note?.id,id(1));assert.equal(detail.getSnapshot().referenceType,'quote');
-  await tick();assert.equal(calls,2);
-  detail.follow({id:id(3)});await tick();assert.equal(calls,3);assert.equal(pending.get(id(2))!.signal.aborted,false);
-  pending.get(id(3))!.resolve(note(3));await tick();assert.equal(detail.getSnapshot().referenceType,'reply');detail.back();await tick();assert.equal(detail.getSnapshot().note?.id,id(1));
-  pending.get(id(2))!.resolve(note(2));await second;assert.equal((await repo.getPreview({id:id(1)},signal())).id,id(1));assert.equal(calls,3);
-  detail.close();repo.dispose();
+  const {referenceLookup}=await import('../src/reference/lookup');const previews=referenceLookup(repo.getPreview),firstAbort=new AbortController(),first=previews({id:one.id},firstAbort.signal),second=previews({id:two.id},signal());
+  const detail=new DetailController(repo.get);
+  try{await tick();assert.equal(calls,1);detail.open({id:one.id},id(9),'quote');firstAbort.abort();await assert.rejects(first,{name:'AbortError'});assert.equal(pending.get(one.id)!.signal.aborted,false);assert.equal(calls,1);
+  pending.get(one.id)!.resolve(one);for(let i=0;i<10&&!detail.getSnapshot().note;i++)await tick();assert.equal(detail.getSnapshot().note?.id,one.id);assert.equal(detail.getSnapshot().referenceType,'quote');
+  await tick();assert.equal(calls,2);detail.follow({id:three.id});await tick();assert.equal(calls,3);assert.equal(pending.get(two.id)!.signal.aborted,false);
+  pending.get(three.id)!.resolve(three);await tick();assert.equal(detail.getSnapshot().referenceType,'reply');detail.back();for(let i=0;i<10&&detail.getSnapshot().note?.id!==one.id;i++)await tick();assert.equal(detail.getSnapshot().note?.id,one.id);
+  pending.get(two.id)!.resolve(two);await second;assert.equal((await previews({id:one.id},signal())).id,one.id);assert.equal(calls,3);
+  }finally{detail.close();repo.dispose();}
 });
 test('bounded preview queue rejects overload and aborts queued/active work; late results cannot cache after clear',async()=>{
   let started=0;const queue=new PreviewQueue((_r,s)=>new Promise((_resolve,reject)=>{started++;s.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));}),2);
@@ -93,7 +93,7 @@ test('q precedence and ambiguous compatibility references do not invent targets 
   assert.equal(quotePresentation(malformed).target,undefined);assert.equal(quoteDisplayContent(malformed),noteUri);
   for(const tags of [[['q',id(2)],['q',id(3)]],[['e',id(2),'','mention'],['e',id(3),'','mention']]]){
     const event=note(1,tags,`本文\n${both}\n残る本文`);
-    assert.equal(quotePresentation(event).target,undefined);assert.equal(quoteDisplayContent(event),'本文\n残る本文');
+    assert.equal(quotePresentation(event).target,undefined);assert.equal(quoteDisplayContent(event),event.content,'ambiguous quote links retain an access path');
   }
 });
 test('shared inner/outer formatting strips matched links without recursive rendering or changing ordinary whitespace',()=>{

@@ -16,7 +16,8 @@ test('display validates URL, hashtag and parent-comment scopes without broadenin
 });
 test('q/nevent author and kind constraints reject conflicts without hiding or reclassifying their links',()=>{
  const make=(content:string,tags:string[][])=>({...outer,content,tags});
- for(const [kind,author]of [[6,external.pubkey],[1111,'a'.repeat(64)]] as const){const link=uri(external.id,kind,author),e=make(link,[['q',external.id,'',external.pubkey]]);assert.equal(quotePresentation(e).target,undefined);assert.equal(quotePresentation(e).content,link);assert.equal(referencePresentation(e).references.length,0);}
+ for(const [kind,author]of [[1111,'a'.repeat(64)]] as const){const link=uri(external.id,kind,author),e=make(link,[['q',external.id,'',external.pubkey]]);assert.equal(quotePresentation(e).target,undefined);assert.equal(quotePresentation(e).content,link);assert.equal(referencePresentation(e).references.length,0);}
+ const otherKind=make(uri(external.id,6,external.pubkey),[['q',external.id,'',external.pubkey]]);assert.equal(quotePresentation(otherKind).target?.expectedKind,6,'kind hint is decoded; actual event mismatch is rejected during retrieval');
  const conflicting=make(uri(external.id,1)+' '+uri(external.id,1111),[['q',external.id]]);assert.equal(quotePresentation(conflicting).target,undefined);assert.equal(quoteDisplayContent(conflicting),conflicting.content);
  const multi=make(uri(external.id,1111,'a'.repeat(64)),[['q',external.id,'',external.pubkey],['q','b'.repeat(64)]]);assert.equal(quotePresentation(multi).target,undefined);assert.equal(quotePresentation(multi).content,multi.content);
  const duplicate=make(uri(external.id,1111,external.pubkey)+' '+uri(external.id,1111,'a'.repeat(64)),[]);assert.equal(referencePresentation(duplicate).references.length,0);
@@ -27,7 +28,7 @@ test('display repository shares verified cache but strict callers cannot adopt e
  for(const bad of [{...external,sig:'0'.repeat(128)},{...external,id:'0'.repeat(64)},{...external,created_at:Math.floor(Date.now()/1000)+10000},{...external,tags:[['expiration','1'],...external.tags]}]){const r=new EventRepository(()=>undefined,async()=>bad);try{await assert.rejects(referenceLookup(r.getPreview)({id:external.id,expectedKind:1111},signal()),/invalid/);}finally{r.dispose();}}
 });
 test('Quote detail and Reference lists use display policy; reply lookup/compose/operations remain restricted',async()=>{
- const repo=new EventRepository(()=>undefined,async ref=>{if(ref.expectedKind!==1111)throw Error('not-found');return external;}),controller=new DetailController(repo.get,referenceLookup(repo.getPreview));
+ const repo=new EventRepository(()=>undefined,async ref=>{if(ref.id!==external.id)throw Error('not-found');return external;}),controller=new DetailController(repo.get,referenceLookup(repo.getPreview));
  try{controller.open(quotePresentation(outer).target!,outer.id,'quote');await wait(()=>controller.getSnapshot().status==='ready');assert.equal(controller.getSnapshot().note?.id,external.id);controller.close();controller.openReferences([{id:external.id,expectedKind:1111}],outer.id);await wait(()=>controller.getSnapshot().list?.items[0].status==='ready');assert.equal(controller.getSnapshot().list?.items[0].note?.id,external.id);await assert.rejects(resolveComposeTarget(external,repo.get,signal(),true));assert.equal(zapTarget(external)?.id,external.id);
  const html=renderToStaticMarkup(createElement(ComposeContext.Provider,{value:()=>{}},createElement(PostCard,{note:external,truncate:false})));assert.match(html,/disabled="" aria-label="返信する"/);assert.doesNotMatch(html,/disabled="" aria-label="引用する"/);assert.doesNotMatch(html,/reply-badge/);
  }finally{controller.close();repo.dispose();}
@@ -36,9 +37,9 @@ test('supported kind1-rooted Comment keeps strict thread validation and display 
  const key=await signer.getPublicKey(),id='a'.repeat(64),e=await signer.signEvent({kind:1111,created_at:1,content:'reply',tags:[['E',id,'',key],['K','1'],['P',key],['e',id,'',key],['k','1'],['p',key]]});assert.equal(supportedComment(e),true);assert.equal(displayableComment(e),true);assert.equal(referenceMatches({id:e.id,expectedKind:1111},e),true);
 });
 
-test('simultaneous unspecified-kind Reference and explicit1111 Quote cannot poison each other through a kind1 job',async()=>{
- const calls:(number|undefined)[]=[],repo=new EventRepository(()=>undefined,async ref=>{calls.push(ref.expectedKind);await new Promise(r=>setTimeout(r,2));if(ref.expectedKind!==1111)throw Error('not-found');return external;}),lookup=referenceLookup(repo.getPreview);
- try{const [reference,quote]=await Promise.all([lookup({id:external.id},signal()),lookup(quotePresentation(outer).target!,signal())]);assert.equal(reference.id,external.id);assert.equal(quote.id,external.id);assert.deepEqual(calls,[undefined,1111]);assert.equal((await lookup(quotePresentation(outer).target!,signal())).id,external.id);assert.equal(calls.length,2);}finally{repo.dispose();}
+test('unspecified-kind Reference and explicit1111 Quote share one generic read without weakening strict callers',async()=>{
+ const calls:(number|undefined)[]=[],repo=new EventRepository(()=>undefined,async ref=>{calls.push(ref.expectedKind);await new Promise(r=>setTimeout(r,2));if(ref.id!==external.id)throw Error('not-found');return external;}),lookup=referenceLookup(repo.getPreview);
+ try{const [reference,quote]=await Promise.all([lookup({id:external.id},signal()),lookup(quotePresentation(outer).target!,signal())]);assert.equal(reference.id,external.id);assert.equal(quote.id,external.id);assert.deepEqual(calls,[undefined]);assert.equal((await lookup(quotePresentation(outer).target!,signal())).id,external.id);assert.equal(calls.length,1);}finally{repo.dispose();}
 });
 
 

@@ -31,7 +31,7 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
 }
 /** No network work: compare only available, previously validated parent/root data. */
 export function referenceMatches(ref:EventReference,event:Note):boolean{
- if(ref.purpose==='page')return event.id===ref.id&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
+ if(ref.purpose==='page'||ref.purpose==='reference')return event.id===ref.id&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
  if(event.kind===1068)return validPoll(event)&&(!ref.threadRoot||ref.threadRoot.kind===1068&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(event.kind===7)return validReaction(event)&&(!ref.threadRoot||ref.threadRoot.kind===7&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);

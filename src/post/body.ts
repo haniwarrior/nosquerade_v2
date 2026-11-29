@@ -1,5 +1,5 @@
 import {imetaEntries,IMAGE_MIMES,VIDEO_MIMES,mediaPostKind} from './imeta';
-import {decodeQuoteLink} from './quote';
+import {decodeEventReference} from './eventLink';
 import type {EventReference} from './reply';
 import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
@@ -128,7 +128,7 @@ export function bodyTokens(event:{kind?:number;content:string;tags:unknown},text
     add(text.slice(end,match.index));const raw=match[0];end=match.index+raw.length;
     if(/^(?:nostr:|npub1)/i.test(raw)){
       const reference=profileCount<MAX_BODY_PROFILES?eventProfile(event,raw):undefined;
-      const eventReference=!reference&&/^nostr:/i.test(raw)?decodeQuoteLink(raw,true):undefined;
+      const eventReference=!reference&&/^nostr:/i.test(raw)?decodeEventReference(raw):undefined;
       if(eventReference)tokens.push({type:'event',reference:eventReference,raw});else if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
     }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
       const clean=trimUrlEnd(raw),url=shortenedUrl(clean);

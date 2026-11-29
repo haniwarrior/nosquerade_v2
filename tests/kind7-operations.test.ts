@@ -17,9 +17,9 @@ test('NIP22 direct and nested replies keep root7 and actual parent; normal feed 
  await assert.rejects(commentPayload('again',{mode:'reply',event:direct},async()=>original,signal()));
  const sent:Note[]=[],f=await fixture(async e=>{sent.push(e);return {accepted:true,relays:[]};});try{f.controller.setDraft('reply');f.controller.setTarget({mode:'reply',event:reaction});await f.controller.send();assert.equal(sent[0].kind,1111);assert.deepEqual(sent[0].tags.find(t=>t[0]==='K'),['K','7']);assert.equal(f.controller.getSnapshot().error,undefined);}finally{f.controller.dispose();}
 });
-test('Quote kind1 uses q of the reaction itself and explicit nevent7, while legacy unknown-kind lookup remains finite',async()=>{
+test('Quote kind1 uses q of the reaction itself and explicit nevent7, while unknown-kind lookup uses one generic request',async()=>{
  const payload=composePayload('quote',owner,{mode:'quote',event:reaction,relayHint:'wss://received.example'});assert.deepEqual(payload.tags[0],['q',reaction.id,'wss://received.example',key]);const uri=payload.content.split('\n').at(-1)!;assert.equal(decodeQuoteLink(uri)?.expectedKind,7);const quote=await signer.signEvent({kind:1,created_at:3,...payload});assert.equal(quotePresentation(quote).target?.id,reaction.id);assert.equal(quotePresentation(quote).target?.expectedKind,7);assert.equal(quotePresentation(quote).content,'quote');
- const kinds:any[]=[];assert.equal((await referenceLookup(async ref=>{kinds.push(ref.expectedKind??1);if(ref.expectedKind===7)return reaction;throw Error('not found');})({id:reaction.id},signal())).id,reaction.id);assert.deepEqual(kinds,[1,1111,7]);
+ const kinds:any[]=[];assert.equal((await referenceLookup(async ref=>{kinds.push(ref.expectedKind);return reaction;})({id:reaction.id},signal())).id,reaction.id);assert.deepEqual(kinds,[undefined]);
  const sent:Note[]=[],f=await fixture(async e=>{sent.push(e);return {accepted:true,relays:[]};});try{f.controller.setDraft('quote');f.controller.setTarget({mode:'quote',event:reaction});await f.controller.send();assert.equal(sent[0].kind,1);assert.equal(sent[0].tags.find(t=>t[0]==='q')?.[1],reaction.id);}finally{f.controller.dispose();}
 });
 test('Generic Repost7 validates original JSON/ID/kind/author and preserves cache restoration and inner UI',async()=>{

@@ -1,3 +1,4 @@
+import type {EventReference} from './reply';
 import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 export interface EventLink {id:string;relayHints:string[];expectedAuthor?:string;kindHint?:number}
@@ -11,4 +12,10 @@ export function decodeEventLink(token:string):EventLink|undefined{
   const relayHints=[...new Set((fields.get(1)??[]).map(v=>{try{return safeRelayHint(new TextDecoder('utf-8',{fatal:true}).decode(v));}catch{return undefined;}}).filter((v):v is string=>!!v))];
   return {id:hex(ids[0]),relayHints,...(authors?{expectedAuthor:hex(authors[0])}:{}),...(kinds?{kindHint:new DataView(kinds[0].buffer,kinds[0].byteOffset,4).getUint32(0)}:{})};
  }catch{return;}
+}
+
+/** Decode identity and untrusted hints without deciding rendering or publishing capability. */
+export function decodeEventReference(token:string):EventReference|undefined{
+ const link=decodeEventLink(token);if(!link)return;
+ return {id:link.id,...(link.relayHints[0]?{relayHint:link.relayHints[0]}:{}),...(link.relayHints.length>1?{relayHints:link.relayHints.slice(0,3)}:{}),...(link.expectedAuthor?{expectedAuthor:link.expectedAuthor}:{}),...(link.kindHint!==undefined?{expectedKind:link.kindHint}:{})};
 }

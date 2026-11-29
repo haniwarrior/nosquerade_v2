@@ -1,17 +1,16 @@
-import {decodeEventLink} from './eventLink';
+import {decodeEventReference} from './eventLink';
 import {isEventId,type EventReference} from './reply';
 import {safeRelayHint} from '../nostr/relayHint';
-/** Quote keeps its established kind allowlist; NIP-19 decoding is shared with pages. */
-function decodeLink(token:string,strict=true):EventReference|undefined{const link=decodeEventLink(token);if(!link||strict&&link.kindHint!==undefined&&![1,7,1068,1111].includes(link.kindHint))return;return {id:link.id,...(link.relayHints[0]?{relayHint:link.relayHints[0]}:{}),...(link.expectedAuthor?{expectedAuthor:link.expectedAuthor}:{}),...(link.kindHint!==undefined?{expectedKind:link.kindHint as EventReference['expectedKind']}:{})};}
-export function decodeQuoteLink(token:string,_reference=false){return decodeLink(token);}
+/** Quote classification is independent of display support and send capabilities. */
+export const decodeQuoteLink=decodeEventReference;
 type QuoteEvent={id?:string;kind:number;tags:unknown;content:string};
 const linkPattern=()=>/(?<![\w/:])nostr:(?:note1|nevent1)[a-zA-Z0-9]+(?![\w])/gi;
 /** Match references without guessing a single target. Presence of any q tag blocks fallback. */
 function quoteReferences(event:QuoteEvent):EventReference[]{
   if(event.kind!==1||!Array.isArray(event.tags))return [];
   const hasQ=event.tags.some(t=>Array.isArray(t)&&t[0]==='q');
-  const links=Array.from(event.content.matchAll(linkPattern()),m=>decodeLink(m[0],false)).filter((r):r is EventReference=>!!r);
-  const linkedIds=new Set(links.filter(r=>r.expectedKind===undefined||[1,7,1068,1111].includes(r.expectedKind)).map(r=>r.id));
+  const links=Array.from(event.content.matchAll(linkPattern()),m=>decodeEventReference(m[0])).filter((r):r is EventReference=>!!r);
+  const linkedIds=new Set(links.map(r=>r.id));
   const candidates:EventReference[]=[];
   for(const t of event.tags){
     if(!Array.isArray(t)||!isEventId(t[1])||t[1]===event.id)continue;
@@ -25,7 +24,7 @@ function quoteReferences(event:QuoteEvent):EventReference[]{
   for(const id of new Set(candidates.map(r=>r.id))){
     const tags=candidates.filter(r=>r.id===id),matched=links.filter(r=>r.id===id),all=[...tags,...matched];
     const authors=new Set(all.map(r=>r.expectedAuthor).filter(Boolean)),kinds=new Set(all.map(r=>r.expectedKind).filter(k=>k!==undefined));
-    if(authors.size>1||kinds.size>1||[...kinds].some(k=>![1,7,1068,1111].includes(k))){if(hasQ)return [];continue;}
+    if(authors.size>1||kinds.size>1){if(hasQ)return [];continue;}
     const relayHint=all.find(r=>r.relayHint)?.relayHint,expectedAuthor=[...authors][0],expectedKind=[...kinds][0];
     references.push({id,...(relayHint?{relayHint}:{}),...(expectedAuthor?{expectedAuthor}:{}),...(expectedKind!==undefined?{expectedKind}:{})});
   }
@@ -57,13 +56,14 @@ function withoutQuoteLinks(content:string,ids:Set<string>,cleanTrailingLines=fal
 }
 /** Shared by the outer post and non-recursive inner preview. Never fetches events. */
 export function quoteDisplayContent(event:QuoteEvent):string{
-  return withoutQuoteLinks(event.content,new Set(quoteReferences(event).map(r=>r.id)),true);
+  const references=quoteReferences(event);return references.length===1&&!hasAddressQuote(event)?withoutQuoteLinks(event.content,new Set(references.map(r=>r.id)),true):event.content;
 }
+const hasAddressQuote=(event:QuoteEvent)=>Array.isArray(event.tags)&&event.tags.some(t=>Array.isArray(t)&&t[0]==='q'&&typeof t[1]==='string'&&t[1].includes(':'));
 export function quotePresentation(event:QuoteEvent):{target?:EventReference;content:string}{
   const references=quoteReferences(event),ids=new Set(references.map(r=>r.id));
   const content=withoutQuoteLinks(event.content,ids);
   // Unsupported address quotes and multiple event IDs never select an arbitrary card.
-  if(ids.size!==1||Array.isArray(event.tags)&&event.tags.some(t=>Array.isArray(t)&&t[0]==='q'&&typeof t[1]==='string'&&t[1].includes(':')))return {content};
+  if(ids.size!==1||hasAddressQuote(event))return {content:event.content};
   const id=references[0].id;
   const relayHint=references.map(r=>r.relayHint).find(Boolean)??Array.from(event.content.matchAll(linkPattern()),m=>decodeQuoteLink(m[0])).find(r=>r?.id===id&&r.relayHint)?.relayHint;
   return {target:{...references[0],...(relayHint?{relayHint}:{})},content};

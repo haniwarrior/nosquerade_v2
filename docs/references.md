@@ -19,7 +19,7 @@
 
 最初の5件だけを順次取得し、さらに読み込むごとに5件追加。未追加行の一括取得はしない。失敗は該当位置に残す。戻ると追加件数・取得済み行・一覧スクロール位置を復元する。履歴32ページ、非表示の一覧データを含め50イベント／2MiBを目安に古い非表示ページの本文を解放する（戻った際は必要なら再取得）。閉じる・アカウント切替・画面移動で中止する。
 
-既存getQuoteのpreview待ち行列、共有LRU、重複要求共有、NIP-11・接続・タイムアウト・ヒント制限を利用。kindがない参照はkind:1、見つからなければkind:1111の有限2経路まで。明示kindはその制約を維持。内側プレビューはIntersectionObserverで画面内だけ取得し、画面外への移動で中止・ローカル表示データを解放する。本文高さの再計測では同一イベントを保持し、再マウントによる取得ループを防ぐ。長文計測は内側PostBodyのトークンを外側の添字として数えない。
+既存getQuoteのpreview待ち行列、共有LRU、重複要求共有、NIP-11・接続・タイムアウト・ヒント制限を利用。2026-11-29以降のQuote／Referenceは、kindの有無によらずID指定の有限汎用取得1回へ変更した（末尾参照）。kind・authorヒントは実イベントとの照合制約として維持する。内側プレビューはIntersectionObserverで画面内だけ取得し、画面外への移動で中止・ローカル表示データを解放する。本文高さの再計測では同一イベントを保持し、再マウントによる取得ループを防ぐ。長文計測は内側PostBodyのトークンを外側の添字として数えない。
 
 ## 検証
 
@@ -40,7 +40,7 @@ nostr:なしの有効なnpubも共通プロフィールトークンへ変換す�
 
 ## 外部スコープCommentの引用・参照（2026-11-14）
 
-QuoteもReferenceと同じ有限取得ラッパーを使用する。明示kindは尊重し、未指定の場合だけkind:1→1111の最大2経路。通常QuoteプレビューとQuoteバッジの詳細取得に適用し、kind:6の元投稿取得やReplyの詳細取得には適用しない。共有preview待ち行列・LRU・8秒タイムアウト・ヒント予算を維持する。
+QuoteもReferenceと同じ有限取得ラッパーを使用する。明示kindは尊重し、当時は未指定の場合だけkind:1→1111の最大2経路だったが、現在は末尾の汎用取得へ移行した。通常QuoteプレビューとQuoteバッジの詳細取得に適用し、kind:6の元投稿取得やReplyの詳細取得には適用しない。共有preview待ち行列・LRU・8秒タイムアウト・ヒント予算を維持する。
 
 Quoteのqタグの著者、同一IDのneventの著者・kindを統合して取得後に照合する。明示kind:1111も復号・本文除去に対応。著者・kindが矛盾するq/neventや非対応kindは採用せず、リンクを本文に残す。矛盾したq参照を新たなReferenceへ付け替えない。Referenceの重複リンクも著者・kindの矛盾を検出し、同一IDの後続リンクにある制約を落とさない。
 
@@ -60,3 +60,38 @@ Safariの`tests/external-comments.html`（1025px）と`external-comments-mobile.
 - 共通UI：src/components/QuotePreview.tsx、PostCard.tsx、PostFooter.tsx。
 - テスト：tests/quote.test.ts、external-comment.test.ts、external-comment-network.test.ts、external-comments.tsx、external-comments.html、external-comments-mobile.html、fixtures/quote-external-comments.json。
 - ドキュメント：README.md、docs/nip22-replies.md、docs/references.md。
+
+
+## 2026-11-29：note／nevent汎用取得の第1段階
+
+### 認識と取得
+
+調査時のmain `84b1cab`を基礎に実装。`decodeEventReference`をNIP-19のID・ヒント復号だけに限定し、Quoteのkind allowlistから分離した。bodyTokens・Quote互換解析はこれを共有する。有効なnostr:note／nostr:neventはkindにかかわらず認識する。q優先、一意なQuote、Primal互換eとの一致、著者/kind矛盾の拒否は維持。複数Quote・座標qではリンクを除去せず、内側整形でも唯一の参照情報が消えることを防ぐ。
+
+`referenceLookup`はpurpose:referenceを設定するだけの冪等なアダプターになり、二重に適用しても同じ関数を返す。4kind fallbackとApp/QuotePreview間の最大7回の再検索はなくなる。`EventRepository`はこの用途だけをID汎用取得へ振り分ける。REQは `{ids:[id], limit:1, until:now+600}` でkind/authorによる事前絞り込みはしない。ヒントが矛盾した実イベントは各consumerで拒否する。IDを共有する別のconsumerへ、その失敗を流用しない。
+
+共有rx-nostrプール・8秒・preview同時1/待機32・foregroundの迂回・LRU50件/2MiBを利用する。同じIDの汎用取得は実行中の原本要求を共有し、preview待機キーはauthor/kind制約も区別する。単独ページと同じ安全な複数ヒント利用、最大8取得先・起動中の新規ヒント宛先8の制限を使う。既存NIP-11購読キュー、CLOSE、最後のconsumerの中断、TLへの非挿入も維持する。kind16の元イベント取得等、既存の構造検証に必要な有限取得は別に生じ得る。
+
+### 検証と表示
+
+ID・署名・日時・サイズ・期限を検証後、描画能力を判定する。`event/display.ts`の共通構造チェックをRepositoryとDetailControllerで利用する。kind16は既存のGeneric Repost証拠検証も通す。Reply親・Repost送信・Reaction等の厳密な用途とは別で、汎用参照で発見した未知kindをそれらの既知イベントAPIへ公開しない。
+
+- 対応kind: **1 / 6 / 7 / 16 / 20 / 21 / 22 / 1068 / 1111 / 30023**。各kindは従来の構造条件を満たすものに限る。1111は既存の外部スコープ参照表示を維持。
+- Reference一覧・Quote/Reference詳細は同じ集合を利用する。記事はID固定版のMarkdown詳細、一覧も既存PostCardを使用。Repostバッジから元イベントへ移動できる。
+- 自動プレビューは既存QuotePreview・Poll・Reaction・メディア・記事plain表示を再利用。6/16のJSON原文は表示せず、既存の元イベントプレビューへ接続する。Referenceそのものの再帰展開はしない。
+- 表示未対応kind: 署名済み原本を取得した場合、`LookupError('unsupported')`にkindと検証済みeventを保持し、既存LRUで有界に再利用する。通常のPostCardへは渡さない。プレビュー・一覧・詳細には「未対応のイベントです。」という状態案内だけを出す。未知kindの本文・通常操作・kindバッジ・copyは表示しない。
+- 未発見、timeout、network/CLOSED、invalid、busyは取得エラーとして区別する。詳細・一覧の既存案内を使用し、プレビューは既存の取得不可案内へまとめる（未対応だけは別案内）。未署名のkindヒントだけで検証済み未対応を偽装しない。
+
+Reference32件・一覧5件ずつ・履歴32ページ、本文128トークン、ID重複除外、自己参照除外、既存のスクロール/フォーカス/新着保留を維持。認識したものは既存カードまたは状態案内へ置換し、Reference/Quoteバッジで開ける。上限超過・不正参照・制約衝突・内側の再帰抑止では原文を保持する。CW配下の本文・プレビューは解除前にマウントしない。取得した参照は通常TLや自分宛てタブへ追加しない。
+
+### 今回の範囲外
+
+naddr、aタグ座標参照、裸note/nevent、短い本文リンク、未対応共通カード・kindバッジ・コピーは第2段階以降。nevent30023の固定IDを最新版へ置換せず、既存kind16の記事aタグによる最新版取得も変更しない。通常TL90＋10、自分宛て100候補、Reactionの独立100、送信可能kindも変更しない。
+
+### 検証
+
+`reference-generic.test.ts`は模擬鍵の署名済み1/6/7/16/20/21/22/1068/1111/30023と未対応42をローカルWSで取得する。認識・単一REQ・冪等ラッパー・キャッシュ・ヒント矛盾のconsumer分離・一覧/詳細・不正署名/ID/時刻/期限・CW非マウント・非再帰・LRU・timeout/CLOSE/中断を確認する。認識・汎用REQ・一覧の3回帰テストは修正前に失敗し、修正後に成功した。
+
+既存Quote/Reference・外部Comment・Poll/Reactionの旧fallback前提を更新し、送信形式と厳密な操作対象判定のテストも維持する。公開リレーへテスト投稿せず、実アカウント署名も行わない。実機Safari・公開イベントでの新しい実通信は未確認。
+
+第1段階の最終検証: `npm test` **698件成功・失敗0**、`npm run build`成功（既存の動的import混在・チャンクサイズ警告あり）、`git diff --check`成功。全体実行中に既存Zap公開証拠テストが一度timeoutとなったが、当該14件の単体再実行と、その後の全698件再実行は成功した。Zap本体・そのテストには変更していない。ブラウザーUIとiPhone実機の新たな確認は未実施。

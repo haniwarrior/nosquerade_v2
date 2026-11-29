@@ -16,7 +16,7 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
     if(signal.aborted) {reject(aborted());return;}
     const defaults=Object.keys(rx.getDefaultRelays({filter:'read-all'}));
     let candidates=budget.candidates(defaults,reference.relayHint).slice(0,reference.address?8:undefined);
-    if(reference.purpose==='page'){const hints:string[]=[];for(const hint of [reference.relayHint,...(reference.relayHints??[])].slice(0,4)){const allowed=budget.candidates(defaults,hint);candidates=[...new Set([...candidates,...allowed])];const safe=safeRelayHint(hint);if(safe){const url=new URL(safe).href;if(allowed.includes(url))hints.push(url);}}candidates=[...new Set([...hints,...candidates])].slice(0,8);}
+    if(reference.purpose==='page'||reference.purpose==='reference'){const hints:string[]=[];for(const hint of [reference.relayHint,...(reference.relayHints??[])].slice(0,4)){const allowed=budget.candidates(defaults,hint);candidates=[...new Set([...candidates,...allowed])];const safe=safeRelayHint(hint);if(safe){const url=new URL(safe).href;if(allowed.includes(url))hints.push(url);}}candidates=[...new Set([...hints,...candidates])].slice(0,8);}
     if(!candidates.length) {reject(new LookupError('network'));return;}
     const req=createRxBackwardReq();
     const subscriptions=new Subscription();
@@ -40,13 +40,13 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
       }
     }));
     subscriptions.add(rx.use(req,{on:{relays:candidates}}).subscribe({
-      next:({event,from})=>{if(referenceMatches(reference,event) && !isExpired(event)){recordEventSource(event,from);if(reference.address)latest=latestArticle(latest,event);else complete(undefined,event);}},
+      next:({event,from})=>{if(referenceMatches(reference.purpose==='reference'?{...reference,expectedKind:undefined,expectedAuthor:undefined}:reference,event) && !isExpired(event)){recordEventSource(event,from);if(reference.address)latest=latestArticle(latest,event);else complete(undefined,event);}},
       // rx-nostr can finish a backward stream before the raw EOSE observer
       // runs. Classify the result after that same message dispatch completes.
       complete:()=>queueMicrotask(()=>{const completeAll=candidates.every(url=>eose.has(url));if(reference.address&&completeAll&&latest)complete(undefined,latest);else complete(new LookupError(completeAll?'not-found':'network',undefined,closed?'closed':undefined));}),
       error:()=>complete(new LookupError('network')),
     }));
-    req.emit(reference.address?{authors:[reference.address.pubkey],kinds:[30023],'#d':[reference.address.identifier],limit:3,until:Math.floor(Date.now()/1000)+600}:{ids:[reference.id],...(reference.purpose==='page'&&reference.expectedKind===undefined?{}:{kinds:[reference.expectedKind??1]}),...(reference.purpose==='page'&&reference.expectedAuthor?{authors:[reference.expectedAuthor]}:{}),limit:1,until:Math.floor(Date.now()/1000)+600});
+    req.emit(reference.address?{authors:[reference.address.pubkey],kinds:[30023],'#d':[reference.address.identifier],limit:3,until:Math.floor(Date.now()/1000)+600}:{ids:[reference.id],...(reference.purpose==='reference'||reference.purpose==='page'&&reference.expectedKind===undefined?{}:{kinds:[reference.expectedKind??1]}),...(reference.purpose==='page'&&reference.expectedAuthor?{authors:[reference.expectedAuthor]}:{}),limit:1,until:Math.floor(Date.now()/1000)+600});
     req.over();
   });
 }

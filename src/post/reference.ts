@@ -13,7 +13,7 @@ export function referencePresentation(event:Event){
  for(const token of parsed){
   if(token.type!=='event'){tokens.push(token);continue;}
   if(conflicts.has(token.reference.id)||excluded.has(token.reference.id)||token.reference.id===event.id){tokens.push({type:'text',text:token.raw});continue;}
-  if(ids.has(token.reference.id)){const previous=references.find(r=>r.id===token.reference.id)!;if(!previous.relayHint&&token.reference.relayHint)previous.relayHint=token.reference.relayHint;if(!previous.expectedAuthor&&token.reference.expectedAuthor)previous.expectedAuthor=token.reference.expectedAuthor;if(!previous.expectedKind&&token.reference.expectedKind)previous.expectedKind=token.reference.expectedKind;continue;}
+  if(ids.has(token.reference.id)){const previous=references.find(r=>r.id===token.reference.id)!;if(!previous.relayHint&&token.reference.relayHint)previous.relayHint=token.reference.relayHint;if(!previous.expectedAuthor&&token.reference.expectedAuthor)previous.expectedAuthor=token.reference.expectedAuthor;if(previous.expectedKind===undefined&&token.reference.expectedKind!==undefined)previous.expectedKind=token.reference.expectedKind;continue;}
   if(references.length>=MAX_REFERENCES){tokens.push({type:'text',text:token.raw});continue;}
   const reference={...token.reference};ids.add(reference.id);references.push(reference);tokens.push({...token,reference});
  }

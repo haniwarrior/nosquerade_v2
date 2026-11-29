@@ -34,7 +34,7 @@ test('Reference list only requests five initially, then five more; failures keep
 test('Reference close and navigation cancel pending work; late responses cannot restore closed state',async()=>{
  let resolve!:(n:Note)=>void,signal!:AbortSignal;const c=new DetailController(async()=>note(),(_ref,s)=>{signal=s;return new Promise(r=>{resolve=r;});});c.openReferences([{id:id(1)},{id:id(2)}],id(999));await wait(()=>!!resolve);c.close();assert.ok(signal.aborted);resolve(note('',[],1));await new Promise(r=>setTimeout(r,5));assert.equal(c.getSnapshot().open,false);
 });
-test('Reference nested lists share a single bounded history; unspecified kind fallback is finite and cancellable',async()=>{
- const calls:number[]=[];const lookup=referenceLookup(async ref=>{calls.push(ref.expectedKind??1);if(!ref.expectedKind)throw new LookupError('not-found');return {...note('',[],1),kind:1111};});assert.equal((await lookup({id:id(1)},new AbortController().signal)).kind,1111);assert.deepEqual(calls,[1,1111]);
+test('Reference nested lists share a single bounded history; generic ID adapter calls the lookup only once',async()=>{
+ const calls:(number|undefined)[]=[];const lookup=referenceLookup(async ref=>{calls.push(ref.expectedKind);assert.equal(ref.purpose,'reference');return {...note('',[],1),kind:1111};});assert.equal((await lookup({id:id(1)},new AbortController().signal)).kind,1111);assert.deepEqual(calls,[undefined]);
  const c=new DetailController(async()=>note('',[],1));try{c.openReferences([{id:id(1)}],id(999));await wait(()=>c.getSnapshot().list?.items[0].status==='ready');c.openReferences([{id:id(2)}],id(1));assert.equal(c.getSnapshot().canBack,true);c.back();assert.equal(c.getSnapshot().list?.items[0].reference.id,id(1));c.openReferences([{id:id(1)}],id(999));assert.match(c.getSnapshot().message!,/循環/);}finally{c.close();}
 });
