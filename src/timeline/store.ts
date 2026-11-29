@@ -1,5 +1,5 @@
 import {retainedBytes} from '../post/repostEvidence';
-import {showHome,showInbox,ownMention,replyFilterSettings,directOwn,replyRelation,limitForeign,PARENT_BYTES,PARENT_COUNT,type ReplyFilterSettings,type Known} from '../replyFilter/data';
+import {showHome,showInbox,ownMention,replyFilterSettings,directOwn,replyRelation,limitForeign,PARENT_BYTES,PARENT_COUNT,INBOX_PARENT_BYTES,INBOX_PARENT_COUNT,type ReplyFilterSettings,type Known} from '../replyFilter/data';
 import {supportedPost,supportedComment} from '../post/comment';
 import type {ScrollPosition} from '../persistence/data';
 import {reactionTarget,type KnownEvent} from '../post/reaction';
@@ -44,9 +44,16 @@ export class TimelineStore {
   private parents=new Map<string,Note>();
   knownEvent=(id:string):Note|undefined=>this.findEvent(id)??this.parents.get(id)??this.filter?.known?.(id);
   replyParents=()=>[...this.parents.values()];
+  inboxEvents=()=>[...new Map([...this.inboxShown,...this.inboxPending].map(n=>[n.id,n])).values()];
+  restoreInbox=(owner:string,notes:readonly Note[],parents:readonly Note[]=[])=>{
+    if(this.snapshot.owner!==owner)return;
+    for(const parent of parents)this.rememberReplyParent(parent);
+    const valid=notes.filter(n=>[1,1111].includes(n.kind)&&!isExpired(n)&&supportedPost(n,this.knownEvent)&&(directOwn(n,owner,this.knownEvent)||ownMention(n,owner)));
+    this.inboxPending=bounded([...new Map([...valid,...this.inboxPending].map(n=>[n.id,n])).values()].filter(n=>!this.inboxShown.some(e=>e.id===n.id)),100,2*1024*1024);this.publish({});
+  };
   retainedEvents=()=>[...new Map([...this.snapshot.notes,...this.pending,...this.inboxShown,...this.inboxPending].map(n=>[n.id,n])).values()];
   setReplyFilter=(owner:string|undefined,authors:readonly string[],settings:ReplyFilterSettings,known?:Known,mentions:ReplyFilterSettings=replyFilterSettings(null))=>{this.filter={owner,authors:new Set(authors),settings,mentions,known};this.refreshReplyView();};
-  rememberReplyParent=(event:Note)=>{this.parents.delete(event.id);this.parents.set(event.id,event);let size=[...this.parents.values()].reduce((n,e)=>n+bytes(e),0);while(this.parents.size>PARENT_COUNT||size>PARENT_BYTES){const id=this.parents.keys().next().value!;size-=bytes(this.parents.get(id)!);this.parents.delete(id);}this.refreshReplyView();};
+  rememberReplyParent=(event:Note)=>{this.parents.delete(event.id);this.parents.set(event.id,event);let size=[...this.parents.values()].reduce((n,e)=>n+bytes(e),0);while(this.parents.size>PARENT_COUNT+INBOX_PARENT_COUNT||size>PARENT_BYTES+INBOX_PARENT_BYTES){const id=this.parents.keys().next().value!;size-=bytes(this.parents.get(id)!);this.parents.delete(id);}this.refreshReplyView();};
   private visible=(notes:readonly Note[])=>this.filter?notes.filter(n=>showHome(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.filter!.mentions,this.knownEvent)):notes;
   refreshReplyView=()=>{
     for(const n of [...this.snapshot.notes,...this.pending])this.addInbox(n);

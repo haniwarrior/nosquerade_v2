@@ -19,7 +19,7 @@ import { isEventId, type EventReference } from '../post/reply';
 export type Lookup = (reference: EventReference, signal: AbortSignal) => Promise<Note>;
 export const lookupKey=(reference:EventReference)=>reference.purpose==='page'?`page:${reference.id}:${reference.expectedKind??'any'}`:reference.address?'a:'+addressKey(reference.address):`${reference.id}:${reference.expectedKind??1}:${reference.expectedKind===1111&&reference.purpose==='display'?'display':'thread'}`;
 export class LookupError extends Error {
-  constructor(public code: 'not-found' | 'network' | 'timeout' | 'invalid' | 'busy' | 'unsupported',public kind?:number) { super(code); }
+  constructor(public code: 'not-found' | 'network' | 'timeout' | 'invalid' | 'busy' | 'unsupported',public kind?:number,public reason?:'closed') { super(code); }
 }
 export const aborted = () => new DOMException('Aborted', 'AbortError');
 export class EventRepository {

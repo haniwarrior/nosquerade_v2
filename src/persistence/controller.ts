@@ -11,9 +11,9 @@ export class TimelinePersistence{
   try{return await Promise.race([(async()=>{const raw=await this.storage.read(owner,combined);if(combined.aborted)return;const cache=await validateCache(raw,owner,combined);if(raw!==undefined&&!cache&&!combined.aborted)void this.storage.remove(owner).catch(()=>{});return cache;})(),new Promise<undefined>(resolve=>{timer=setTimeout(()=>{abort.abort();resolve(undefined);},1000);})]);}catch{return;}finally{clearTimeout(timer);}
  };
  bind(account:AccountController,store:TimelineStore,position:()=>ScrollPosition|undefined=()=>undefined){
-  let notes=store.getSnapshot().notes,owner=account.getSnapshot().pubkey,event=account.getSnapshot().follow.event,verifiedAt=account.getSnapshot().follow.verifiedAt;
-  const check=()=>{const a=account.getSnapshot(),s=store.getSnapshot();if(notes!==s.notes||owner!==a.pubkey||event!==a.follow.event||verifiedAt!==a.follow.verifiedAt){notes=s.notes;owner=a.pubkey;event=a.follow.event;verifiedAt=a.follow.verifiedAt;this.schedule();}};
-  this.capture=()=>{const a=account.getSnapshot(),s=store.getSnapshot();if(!a.pubkey||s.owner!==a.pubkey||!a.follow.event||!a.follow.verifiedAt||store.isRestoring())return;return packCache(a.pubkey,a.follow.event,a.follow.verifiedAt,s.notes,position(),store.knownEvent);};
+  let inbox=store.inboxEvents().map(n=>n.id).join(','),notes=store.getSnapshot().notes,owner=account.getSnapshot().pubkey,event=account.getSnapshot().follow.event,verifiedAt=account.getSnapshot().follow.verifiedAt;
+  const check=()=>{const a=account.getSnapshot(),s=store.getSnapshot(),nextInbox=store.inboxEvents().map(n=>n.id).join(',');if(inbox!==nextInbox||notes!==s.notes||owner!==a.pubkey||event!==a.follow.event||verifiedAt!==a.follow.verifiedAt){inbox=nextInbox;notes=s.notes;owner=a.pubkey;event=a.follow.event;verifiedAt=a.follow.verifiedAt;this.schedule();}};
+  this.capture=()=>{const a=account.getSnapshot(),s=store.getSnapshot();if(!a.pubkey||s.owner!==a.pubkey||!a.follow.event||!a.follow.verifiedAt||store.isRestoring())return;return packCache(a.pubkey,a.follow.event,a.follow.verifiedAt,s.notes,position(),store.knownEvent,store.inboxEvents());};
   const a=account.subscribe(check),b=store.subscribe(check);this.release=()=>{a();b();};
  }
  private capture:()=>TimelineCache|undefined=()=>undefined;

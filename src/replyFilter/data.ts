@@ -33,7 +33,7 @@ export function showReply(note:Note,owner:string|undefined,authors:ReadonlySet<s
  if(r.status!=='verified')return false;
  return settings.scope==='own'?r.author===owner:authors.has(r.author!)||r.author===owner;
 }
-export const INBOX_HISTORY=20,INBOX_RETAINED=20,INBOX_BYTES=512*1024,PARENT_COUNT=50,PARENT_BYTES=512*1024;
+export const INBOX_HISTORY=100,INBOX_RETAINED=20,INBOX_BYTES=512*1024,PARENT_COUNT=50,PARENT_BYTES=512*1024;
 /** Foreign replies never replace more than 20 of the common count/byte budget. */
 export function limitForeign(notes:readonly Note[],foreign:(n:Note)=>boolean){let count=0,bytes=0;return notes.filter(n=>{if(!foreign(n))return true;const size=new TextEncoder().encode(JSON.stringify(n)).length;if(count>=INBOX_RETAINED||bytes+size>INBOX_BYTES)return false;count++;bytes+=size;return true;});}
 
@@ -54,3 +54,6 @@ export function showInbox(note:Note,owner:string|undefined,authors:ReadonlySet<s
  const followed=note.pubkey===owner||authors.has(note.pubkey);
  return directOwn(note,owner,known)&&(reply.includeOwn||followed)||ownMention(note,owner)&&(mention.includeOwn||followed);
 }
+
+/** Inbox evidence is independent of the home cache proof budget. */
+export const INBOX_COUNT=100,INBOX_CACHE_BYTES=2*1024*1024,INBOX_PARENT_COUNT=100,INBOX_PARENT_BYTES=2*1024*1024;

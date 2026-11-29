@@ -61,7 +61,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
   const known=(id:string)=>store.findEvent(id)??store.replyParents().find(n=>n.id===id)??repository.peek(id);
   let mentionSettings=replyFilterSettings(null),replySettings=replyFilterSettings(null),replyOwner:string|undefined,endInbox:(()=>void)|undefined;
-  const resolver=new ReplyResolver(store,repository.getPreview,known,()=>({owner:replyOwner,authors,settings:replySettings,mentions:mentionSettings}));
+  const resolver=new ReplyResolver(store,repository.getPreview,known,()=>({owner:replyOwner,authors,settings:replySettings,mentions:mentionSettings}),options.diagnostic);
   const refreshFilter=()=>{store.setReplyFilter(owner,authors,replySettings,known,mentionSettings);resolver.schedule();};
   subscriptions.add(store.subscribe(resolver.schedule));
   subscriptions.add(repository.subscribe(()=>{store.refreshReplyView();resolver.schedule();}));

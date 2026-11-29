@@ -38,7 +38,7 @@ let stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,sour
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
-const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position,cache.replyParents);},
+const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position,cache.replyParents);if(cache.inbox)store.restoreInbox(cache.owner,cache.inbox.notes,cache.inbox.parents);},
   nosskey:getNosskeyClient,
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences,
