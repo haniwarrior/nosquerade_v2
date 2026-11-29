@@ -39,3 +39,20 @@ test('write switch aborts in-flight publisher; old completion cannot clear newer
 test('floating progress depends on hidden fraction, not scroll direction or below-viewport form',()=>{
  assert.equal(hiddenRatio(100,80,60),0);assert.equal(hiddenRatio(20,80,60),.5);assert.equal(hiddenRatio(-20,80,60),1);assert.equal(hiddenRatio(900,80,60),0);assert.equal(hiddenRatio(0,0),0);
 });
+test('CW is independent from reply/quote, signed before publish, retained on failure and reset only on success/account change',async()=>{
+ const sent:any[]=[];let accept=false;const f=await fixture(async e=>{sent.push(e);return {accepted:accept,relays:[]};});
+ const target=await f.signer.signEvent({kind:1,created_at:1,content:'target',tags:[['content-warning','do not inherit']]});
+ f.composer.setDraft('cw draft');f.composer.setTarget({mode:'quote',event:target});assert.equal(f.composer.getSnapshot().contentWarning,undefined);
+ f.composer.setContentWarning('');f.composer.clearTarget();assert.equal(f.composer.getSnapshot().contentWarning,'');f.composer.setTarget({mode:'quote',event:target});
+ await f.composer.send();assert.deepEqual(sent[0].tags.find((t:string[])=>t[0]==='content-warning'),['content-warning','']);assert.ok(sent[0].tags.some((t:string[])=>t[0]==='q'));assert.equal(f.composer.getSnapshot().contentWarning,'');assert.equal(f.composer.getSnapshot().draft,'cw draft');
+ accept=true;await f.composer.send();assert.equal(sent[1].id,sent[0].id);assert.equal(sent[1].sig,sent[0].sig);assert.equal(f.signs(),1);assert.equal(f.composer.getSnapshot().contentWarning,undefined);
+ f.composer.setTarget({mode:'reply',event:target});f.composer.setContentWarning('reason');f.composer.setContentWarning(undefined);assert.equal(f.composer.getSnapshot().target?.mode,'reply');f.composer.setContentWarning('reason');f.composer.setDraft('reply');await f.composer.send();assert.ok(sent[2].tags.some((t:string[])=>t[0]==='e'));assert.deepEqual(sent[2].tags.find((t:string[])=>t[0]==='content-warning'),['content-warning','reason']);
+ f.composer.setContentWarning('account private draft');f.change({pubkey:'3'.repeat(64)});assert.equal(f.composer.getSnapshot().contentWarning,undefined);f.composer.dispose();
+});
+test('CW edit invalidates signed retry; refusal preserves warning and reply mode',async()=>{
+ const f=await fixture(async()=>({accepted:false,relays:[]}));f.composer.setDraft('draft');f.composer.setContentWarning('one');await f.composer.send();f.composer.setContentWarning('two');await f.composer.send();assert.equal(f.signs(),2);f.extension.signEvent=async()=>{throw Error('denied');};f.composer.setContentWarning('three');await f.composer.send();assert.equal(f.composer.getSnapshot().contentWarning,'three');assert.equal(f.composer.getSnapshot().draft,'draft');f.composer.dispose();
+});
+test('CW on kind1111 is signed with NIP22 tags and is not changed by in-flight edits',async()=>{
+ let signedTags:string[][]|undefined;const f=await fixture(async e=>{assert.equal(e.kind,1111);assert.deepEqual(e.tags.find(t=>t[0]==='content-warning'),['content-warning','cw']);return {accepted:true,relays:[]};});
+ const target=await f.signer.signEvent({kind:1,created_at:1,content:'root',tags:[]});f.composer.setReplyWithComment(true);f.composer.setTarget({mode:'reply',event:target});f.composer.setDraft('comment');f.composer.setContentWarning('cw');const sign=f.extension.signEvent!;f.extension.signEvent=async e=>{signedTags=structuredClone(e.tags);f.composer.setContentWarning('in flight');return sign(e);};await f.composer.send();assert.deepEqual(signedTags?.find(t=>t[0]==='content-warning'),['content-warning','cw']);assert.ok(signedTags?.some(t=>t[0]==='E'));f.composer.dispose();
+});

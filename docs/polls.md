@@ -187,3 +187,22 @@ UIは通常／こたつ×320px／1280pxでPASS。通常・Repost・Quote・Refer
 実機iPhone Safari/PWA、公開リレー上の実イベント、実アカウントの署名承認、実LNURL請求書発行・送金は未確認。模擬Signer／ローカルWS／ブラウザーの合成操作を実サービス・実指検証とは区別する。
 
 最終検証：`npm test`は665件成功（失敗0）、`npm run build`成功、`git diff --check`成功。通常の既存アンケートUI（投票・再投票・ゲスト・締切・結果・下スワイプ・新着保留）とアンケート作成UI（下書き・添付・切り替え・再送）も1280px通常テーマで再検証してPASS。ビルドには既存のchunkサイズ／静的・動的import混在の警告があるが、型チェック・生成は成功した。
+
+## 2026-11 CW併存と狭い幅の作成フォーム
+
+通常投稿側のCW設定はアンケート作成に引き継がない。受信済みCWアンケートは共通の本文ゲートを解除した後にだけ選択肢・結果表示をマウントする。
+
+追加されたiPhone画面収録（約2.75秒）では、外枠と固定ヘッダーは動かず、本文フォームだけ横に移動している。通常位置では締切日入力の右枠が本文右端で切れ、右へスクロールすると右枠が現れる。他の質問・選択肢・時刻選択欄は本文幅内に収まっている。キーボード非表示時にも発生しており、外枠のviewport監視が原因ではない。
+
+日付欄には既存の `width:100%; padding:8px; border:1px` がある。WebKitのiOS native dateテーマは、百分率幅に対して最小幅と `box-sizing:content-box` を強制する経路を持つ。この場合、本文幅305pxに対して入力外寸が323pxになり、左右paddingとborderの合計18pxが横スクロールを発生させる。動画とこの幅計算が一致する。
+
+根拠：
+- [WebKit 301648](https://bugs.webkit.org/show_bug.cgi?id=301648)：iOSでdate/time入力の100%幅とpaddingが幅超過を起こす報告。macOSでは再現しないことも記録されている。
+- [RenderThemeIOS::adjustInputElementButtonStyle](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/rendering/ios/RenderThemeIOS.mm)：固定値でない日付入力の最小幅とcontent-boxを設定する。
+- [RenderTheme::adjustStyle](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/rendering/RenderTheme.cpp)：appearance:noneの場合、nativeテーマ調整へ進まない。
+
+修正は600px以下の作成モーダルの日付入力だけに `appearance:none`（WebKit接頭辞併記）と `box-sizing:border-box` を適用する。既存のpadding・枠線・高さ・幅100%は維持し、input type=dateとnative picker、縦スクロール、スワイプ終了、署名・送信処理は変更しない。横方向のoverflow隠蔽や固定幅への変更は行わない。広いPC画面には適用しない。
+
+`/tests/poll-compose.html?ios-date` は、native外観が残る日付入力にcontent-box調整を模擬するテストモード。修正前は375px画面で本文幅305px、内部scrollWidth323px、日付の右端が本文より18px外となって失敗する。これはWebKitテーマの幅調整のモデルであり、実iOSエンジンやタッチ操作を再現したとは扱わない。修正後のiPhone実機での最終確認は引き続き必要。
+
+`/tests/poll-compose.html?width=320`（375、1280も可）は指定幅のiframeで既存UIテストを実行する。各コントロールの実描画矩形と内部scrollWidthを検証し、`&kotatsu` でこたつモードも確認できる。

@@ -1,1 +1,7 @@
-<!doctype html><html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>アンケート作成ローカル検証</title><div id="root"></div><script type="module" src="/tests/poll-compose-ui.tsx"></script></html>
+<!doctype html><html lang="ja"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>アンケート作成ローカル検証</title><div id="root"></div><script type="module">
+const query=new URLSearchParams(location.search),width=Number(query.get('width'));
+if([320,375,1280].includes(width)){
+ const frame=document.createElement('iframe'),url=new URL(location.href);url.searchParams.delete('width');
+ frame.title='指定幅のアンケート検証';frame.style.cssText=`width:${width}px;height:700px;border:0`;frame.src=url.href;document.getElementById('root').append(frame);
+}else await import('/tests/poll-compose-ui.tsx');
+</script></html>

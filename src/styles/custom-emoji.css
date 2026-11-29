@@ -18,7 +18,7 @@
 .composer-tools>.composer__btn {width:60px;height:32px;flex:1 1 0;color:var(--color-text);-webkit-text-fill-color:currentColor;}
 .composer-menu {position:fixed;inset:auto;margin:0;padding:8px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;border:1px solid var(--color-ring);border-radius:10px;background:var(--color-card);color:var(--color-text);box-shadow:var(--shadow-button);z-index:10;}
 .composer-menu:popover-open {display:flex;flex-direction:column;gap:8px;}
-.composer-menu button {padding:8px;border:1px solid var(--color-ring);border-radius:8px;background:var(--color-button);color:inherit;white-space:nowrap;}
+.composer-menu button {text-align:left;padding:8px;border:1px solid var(--color-ring);border-radius:8px;background:var(--color-button);color:inherit;white-space:nowrap;}
 
 .emoji-modal {position:fixed;top:var(--emoji-top,16px);bottom:auto;margin:0 auto;max-height:var(--emoji-height,calc(100dvh - 32px));}
 .emoji-modal__picker,.emoji-modal__custom {max-height:calc(var(--emoji-height,100dvh) - 120px);}

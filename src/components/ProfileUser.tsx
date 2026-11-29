@@ -1,4 +1,5 @@
 import {useContext} from 'react';
+import {shortenedUrl} from '../post/body';
 import {UserPageContext,userPath} from '../user/navigation';
 import {useEffect,useState,useSyncExternalStore,useCallback} from 'react';
 import type {ProfileInfo} from '../profile/data';
@@ -7,8 +8,10 @@ import type {ProfileReference} from '../post/body';
 import {ProfileIdentity} from './ProfileIdentity';
 const emptySubscribe=()=>()=>{};
 export function UserAvatar({picture}:{picture?:string}){
- const [failed,setFailed]=useState<string>();
- return <span className="user-info__avatar">{picture&&picture!==failed?<img loading="lazy" decoding="async" src={picture} alt="ユーザーアイコン" referrerPolicy="no-referrer" onError={()=>setFailed(picture)}/>:<svg viewBox="0 0 48 48" role="img" aria-label="デフォルトユーザーアイコン"><circle cx="24" cy="24" r="24" fill="#eef0f3"/><circle cx="24" cy="18" r="8" fill="#9ca3af"/><path d="M9 42c0-15 30-15 30 0" fill="#9ca3af"/></svg>}</span>;
+ const url=picture?shortenedUrl(picture)?.url:undefined;
+ const [failed,setFailed]=useState<string>(),[loaded,setLoaded]=useState<string>();
+ const image=!!url&&url!==failed,ready=image&&loaded===url;
+ return <span className="user-info__avatar">{!ready&&<span className="user-info__avatar-fallback" role="img" aria-label="デフォルトユーザーアイコン">🎭</span>}{image&&<img key={url} style={{visibility:ready?'visible':'hidden'}} loading="lazy" decoding="async" src={url} alt="ユーザーアイコン" referrerPolicy="no-referrer" onLoad={()=>setLoaded(url)} onError={()=>setFailed(url)}/>}</span>;
 }
 /** Metadata subscriptions and image DOM are separate: only a mounted visible row creates img. */
 export function ProfileUser({reference,lookup,enabled=true,priority=1,showNip05=true}:{reference:ProfileReference;lookup?:ProfileInfoLookup;enabled?:boolean;priority?:number;showNip05?:boolean}){

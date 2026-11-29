@@ -1,0 +1,10 @@
+.content-warning { display: block; min-width: 0; margin-block: 12px; }
+.content-warning__reason { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.content-warning .post-body__toggle { margin-block: 8px; }
+.composer-cw__reason { flex: 1; appearance: none; border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; font: inherit; color: inherit; -webkit-text-fill-color: currentColor; text-align: start; }
+.cw-modal__actions button { color: var(--color-text); background: var(--color-button,var(--color-card)); border: 1px solid var(--color-control-border); border-radius: var(--radius-strip); padding: 6px 10px; }
+.cw-modal__body { min-width: 0; padding-bottom: 16px; }
+.cw-modal__body label { display: block; }
+.cw-modal__body input { display: block; width: 100%; min-width: 0; margin-block: 8px 16px; padding: 8px; font: inherit; font-size: max(16px,1em); color: var(--color-text); background: var(--color-input); border: 1px solid var(--color-ring); border-radius: var(--radius-strip); }
+.cw-modal__actions { display: flex; justify-content: flex-end; gap: 12px; }
+.cw-modal__actions .cw-modal__save { color: var(--color-button-primary-text); background: var(--color-button-primary); }
