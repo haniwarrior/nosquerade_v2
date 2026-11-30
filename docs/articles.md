@@ -165,3 +165,34 @@ npm test **563/563成功**、npm run build成功（既存チャンク/動的impo
 ## 2026-11-29：ID指定Quote／Referenceからの表示
 
 有効なnostr:note/neventが記事30023を指す場合も、kind制限で復号・取得を拒否しない。Quote/ReferenceのID汎用取得と共通の表示判定を利用し、一覧・詳細は既存PostCard/ArticleBody、本文プレビューは既存plain表示を使う。ID参照は固定版であり、記事のaタグによる最新版解決と区別する。naddrの認識・取得は今回追加しない。Markdown AST、安全なリンク、CW、記事Repost送信の仕様は変更しない。詳細は [references.md](references.md)。
+
+
+## 2026-11-30：Reference表示第2段階
+
+記事ASTの既存コード・HTML・通常Webリンク除外を維持する。本文中のReferenceは既存の位置に表示し、重複・32件超過・本文トークン上限で自動表示できない有効な参照は「参照イベントを表示」リンクへ置換する。リンクの表示だけで取得は開始しない。未対応kindの検証済み参照先も共通の内側カード／詳細カードで表示する。記事ヘッダーのReference一覧、Mention、固定版／最新版解決、送信形式は変更しない。詳細は [references.md](references.md)。
+
+
+## 2026-12-01：Markdown Referenceのブロックレイアウト
+
+原因は、記事専用のinline-blockラッパーとカードwidth:100%上書き、およびp／見出し／strong等のphrasingコンテナ内にReferenceを置く描画構造だった。ArticleBodyはASTの対象テキストを文章runとReferenceブロックへ分割し、段落・見出し・強調を参照の前後で再構成する。Referenceのdivをp／見出し／strongへ入れず、箇条書き／番号付きリストのli、blockquote、表のセルは保持する。コード・通常Webリンク・HTML除外・元content/tags・Mention解析は従来どおり。
+
+記事専用のwidth:100%／margin:4px上書きを削除し、共通post-reference-blockとquote-cardの幅90%・左右auto・余白・影を使う。リストや表ではそれぞれの内容領域を基準とし、インライン要素の縮小幅には依存しない。参照を挟んだ文章runの余白はまとめて管理し、空の段落は作らない。通常投稿、32件上限、キュー／キャッシュ、CW、ヘッダーバッジや詳細遷移に変更はない。
+
+既存reference-display UI試験に署名済み12参照（文頭／中／末、同段落複数、箇条書き、番号付きリスト、見出し、強調、引用、表、未対応kind）を追加。実DOMで不正なphrasing内カードがないこと、前後テキストの上下関係、各内容領域の90%幅、通常カードとの幅一致、横はみ出しなしを確認。320px／1280px×通常／こたつの4組でPASS、通常／こたつのスクリーンショットでも縦配置を確認した。インライン／ブロックコードの原文、Webリンク、CWと既存履歴・フォーカス試験も維持。
+
+試験iframeは実ブラウザーの高さに合わせ、画面外プレビューを読み込み待ちしないよう可視位置へ移動する。スクロール復元試験は、末尾プレビューの高さ変動による上限クランプと切り離した位置で厳密に比較する（アプリのスクロール処理は変更していない）。iPhone Safari/PWA実機は未確認。
+
+最終検証：`npm test`706件成功・失敗0、`npm run build`成功（既存の動的import・チャンクサイズ警告あり）、`git diff --check`成功。commit・push・デプロイは実施していない。
+
+
+## 2026-12-01：記事本文を基準とするReference配置とヘッダー統一
+
+前段の修正は各Markdownコンテナの内容幅を基準としていたため、ul/olのpaddingやblockquoteの枠・余白によって参照の位置と幅が異なっていた。現在は文章とリストマーカーのDOMを保持するslotと、記事本文全体の矩形を基準に描画するsurfaceを分ける。ArticleBodyのlayout effectで記事幅とslotからの記事左端への座標差を求め、surfaceへ渡す。記事と最大32個のslotを単一ResizeObserverで監視し、サイズ変更時に再計算、離脱時に解除する。固定オフセット・ネットワーク取得・タイマーは追加しない。共通quote-cardの90%幅・中央配置・余白・影は維持する。
+
+表のReferenceは全列をまたぐ専用行へ分け、前後の文章セルを順序どおりに保持する。隣接列の文章へカードが重ならない構造にし、参照を持つ表だけ祖先のoverflowクリッピングを解除する。通常の表は従来の行・セル（空行を含む）を保持する。各surfaceの左右端は記事内に収まり、横スクロールは発生しない。
+
+未対応プレビューは、日時の背景帯を日時＋kindバッジ共通の親に移動した。日時は左、kindは右で折り返せる。コピー成功／失敗表示は同じ親の内部に保持する。通常の既知イベントの日時帯や通常本文Referenceの幅は変更しない。
+
+reference-display.htmlの320px／1280px×通常／こたつでPASS。段落・リスト・番号付きリスト・見出し・引用・強調・複数列表を含む12枚すべてのReferenceの左右端が一致した。320px時はleft=42.10/right=277.90/width=235.80px、1280px時はleft=297.10/right=982.90/width=685.80px（iframe内座標）。DOMと矩形で日時背景帯内のkindボタン包含、未対応表示、コード原文・既存CW・ナビゲーションも確認した。
+
+`npm test`706件成功、`npm run build`成功（既存警告あり）、`git diff --check`成功。iPhone Safari/PWA実機は未確認。既存未コミット変更を維持し、commit・push・デプロイは行わない。

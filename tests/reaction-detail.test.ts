@@ -50,7 +50,7 @@ test('Reaction detail follows Reply and Quote, restores reference type on back a
   }controller.close();
   for(const invalid of [{...note,pubkey:other},{...note,kind:6},{...note,id:'f'.repeat(64)}]){
     const detail=new DetailController(async()=>invalid);detail.open(reactionReference(reaction,self)!,reaction.id,'reaction');await tick();
-    assert.equal(detail.getSnapshot().status,'error');assert.equal(detail.getSnapshot().note,undefined);assert.match(detail.getSnapshot().message!,/リアクション対象の取得に失敗/);detail.close();
+    assert.equal(detail.getSnapshot().status,'error');assert.equal(detail.getSnapshot().note,undefined);assert.match(detail.getSnapshot().message!,/リアクション対象のイベントを検証できません/);detail.close();
   }
 });
 test('Reaction lookup failures keep existing timeout states, cancellation prevents late account results; cache contradictions remove the card',async()=>{

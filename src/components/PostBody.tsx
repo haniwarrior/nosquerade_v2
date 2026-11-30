@@ -1,5 +1,6 @@
+import {ReferenceLink} from './ReferenceLink';
 import {ReferenceContext} from '../reference/context';
-import {referenceTokens,shortEventReference} from '../post/reference';
+import {referenceTokens} from '../post/reference';
 import {QuotePreview} from './QuotePreview';
 import {UserInfoContext} from '../user/context';
 import {profileLabel} from '../profile/data';
@@ -8,7 +9,7 @@ import {useSyncExternalStore} from 'react';
 import {createContext,Fragment,memo,useMemo,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
 import {KotatsuContext,kotatsuLines,kotatsuVariant} from '../post/kotatsu';
 import type {Note} from '../timeline/store';
-import {bodyTokens,type BodyToken,type ProfileReference} from '../post/body';
+import {type BodyToken,type ProfileReference} from '../post/body';
 import {bodyPieces,foldBudget,lineCut,type BodyCut,type BodyPiece} from '../post/fold';
 import type {ProfileLookup} from '../profile/query';
 import {MediaContext} from '../media/context';
@@ -52,7 +53,7 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
   const openMedia=useContext(MediaContext),referenceUI=useContext(ReferenceContext);
   const {names,request}=useProfileNames(enabled);
   const kotatsu=useContext(KotatsuContext)&&([1,20,21,22,1068,1111].includes(note.kind));
-  const sourceTokens=references?referenceTokens(note,content):bodyTokens(note,content);
+  const sourceTokens=useMemo(()=>referenceTokens(note,content),[note,content]);
   const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
   const tokens=lines?.tokens??sourceTokens,root=useRef<HTMLDivElement & HTMLSpanElement>(null),measure=useRef<HTMLDivElement>(null);
   const [referenceNotes,setReferenceNotes]=useState<Record<string,Note>>({});
@@ -82,7 +83,7 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
   });
   const measuringNow=truncate&&!expanded&&measuring,folded=!!layout&&!expanded&&truncate;
   const EventTag=inline?'span':'div';
-  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=><Fragment key={index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<EventTag data-body-token={index}>{references&&referenceUI?<QuotePreview reference={token.reference} lookup={referenceUI.lookup} enabled={enabled&&!measuringNow} compact label="参照先" known={referenceNotes[token.reference.id]} onResolved={resolvedReference} onHidden={hiddenReference}/>:note.kind===30023?shortEventReference(token.reference):token.raw}</EventTag>:<span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>);
+  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=><Fragment key={index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<EventTag className={references&&referenceUI&&!token.linkOnly?'post-reference-block':undefined} data-body-token={index}>{references&&referenceUI&&!token.linkOnly?<QuotePreview reference={token.reference} lookup={referenceUI.lookup} enabled={enabled&&!measuringNow} compact label="参照先" known={referenceNotes[token.reference.id]} onResolved={resolvedReference} onHidden={hiddenReference}/>:<ReferenceLink reference={token.reference} origin={note.id}/>}</EventTag>:<span data-body-token={index} key={index}>{token.type==='text'?text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>);
   const Root=inline?'span':'div';
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
   const style=measuringNow?{height:lastHeight.current,position:'relative'} as CSSProperties:undefined;

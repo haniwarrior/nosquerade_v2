@@ -1,3 +1,4 @@
+import {ReferenceLink} from './ReferenceLink';
 import {ReferenceContext} from '../reference/context';import {referencePresentation} from '../post/reference';import {QuotePreview} from './QuotePreview';import {profileLabel} from '../profile/data';
 import {useContext,useEffect,useMemo,useCallback,useState,useSyncExternalStore} from 'react';import {bodyTokens,shortNpub,type ProfileReference} from '../post/body';import type {Note} from '../timeline/store';import type {ProfileInfoLookup} from '../profile/query';import type {ProfileInfo} from '../profile/data';import {ProfileText} from './ProfileIdentity';import {useVisible} from './visibility';import {UserInfoContext} from '../user/context';
 const nothing=()=>()=>{};
@@ -11,5 +12,5 @@ function AboutReference({reference,lookup}:{reference:ProfileReference;lookup?:P
 }
 export function About({text,lookup,emojis}:{text:string;lookup?:ProfileInfoLookup;emojis?:ProfileInfo['emojis']}){
  const referenceUI=useContext(ReferenceContext);const tokens=useMemo(()=>referencePresentation({kind:0,content:text,tags:(emojis??[]).map(([code,url])=>['emoji',code,url])} as unknown as Note).tokens,[text,emojis]);
- return <div className="user-page__about">{tokens.map((token,index)=>token.type==='event'?<QuotePreview key={index} reference={token.reference} lookup={referenceUI?.lookup} enabled={true} label="参照先"/>:token.type==='url'?<a key={index} href={token.url} target="_blank" rel="noopener noreferrer">{token.url}</a>:token.type==='profile'?<AboutReference key={index} reference={token.reference} lookup={lookup}/>:token.type==='text'?token.text:<ProfileText key={index} text={':'+token.shortcode+':'} emojis={[[token.shortcode,token.url]]}/>)}</div>;
+ return <div className="user-page__about">{tokens.map((token,index)=>token.type==='event'?token.linkOnly?<ReferenceLink key={index} reference={token.reference} origin="about"/>:<QuotePreview key={index} reference={token.reference} lookup={referenceUI?.lookup} enabled={true} label="参照先"/>:token.type==='url'?<a key={index} href={token.url} target="_blank" rel="noopener noreferrer">{token.url}</a>:token.type==='profile'?<AboutReference key={index} reference={token.reference} lookup={lookup}/>:token.type==='text'?token.text:<ProfileText key={index} text={':'+token.shortcode+':'} emojis={[[token.shortcode,token.url]]}/>)}</div>;
 }

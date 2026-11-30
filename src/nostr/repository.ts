@@ -1,4 +1,4 @@
-import {displayableEvent} from '../event/display';
+import {displayableEvent,markUnsupportedEvent} from '../event/display';
 import {repostEvidence,rememberRepost,retainedBytes} from '../post/repostEvidence';
 import {eventPageKind} from '../event/data';
 import {resolveGenericRepost} from './genericReposts';
@@ -49,7 +49,7 @@ export class EventRepository {
   /** Page admission shares transport, cache, in-flight users and crypto boundaries. */
   private async validatePage(event:Note,reference:EventReference,signal:AbortSignal){
     if(!referenceMatches(reference,event)||isExpired(event)||!await verifiedEvent(event))throw new LookupError('invalid');signal.throwIfAborted();
-    if(!eventPageKind(event.kind)){if(reference.purpose==='reference')this.remember(event);throw new LookupError('unsupported',event.kind,undefined,reference.purpose==='reference'?event:undefined);}
+    if(!eventPageKind(event.kind)){markUnsupportedEvent(event);this.remember(event);throw new LookupError('unsupported',event.kind,undefined,event);}
     if(event.kind===16){const checked={...event};if(!await resolveGenericRepost(checked,this.getBackground,signal,id=>this.held(id)??this.cache.get(id)?.event))throw new LookupError('invalid');rememberRepost(event,repostEvidence(checked)!);}
     if(!displayableEvent(event))throw new LookupError('invalid');
     signal.throwIfAborted();return event;
@@ -60,7 +60,6 @@ export class EventRepository {
     const generic=reference.purpose==='reference',page=reference.purpose==='page';
     if(generic&&(reference.address||reference.threadRoot||!isEventId(reference.id)||reference.expectedAuthor!==undefined&&!isEventId(reference.expectedAuthor)||reference.expectedKind!==undefined&&(!Number.isSafeInteger(reference.expectedKind)||reference.expectedKind<0||reference.expectedKind>0xffffffff)))return Promise.reject(new LookupError('invalid'));
     if(page&&(reference.address||reference.threadRoot||!isEventId(reference.id)))return Promise.reject(new LookupError('invalid'));
-    if(page&&reference.expectedKind!==undefined&&!eventPageKind(reference.expectedKind))return Promise.reject(new LookupError('unsupported',reference.expectedKind));
     if(!page&&!generic&&((!reference.address&&!isEventId(reference.id))||(reference.address&&(!parseArticleAddress(addressKey(reference.address))||reference.purpose!=='article'||reference.expectedKind!==30023))||reference.expectedKind!==undefined&&![1,7,20,21,22,1068,1111,30023].includes(reference.expectedKind)||reference.expectedKind===30023&&reference.purpose!=='article'||reference.expectedKind!==undefined&&mediaPostKind(reference.expectedKind)&&reference.purpose!=='media')) return Promise.reject(new LookupError('invalid'));
     const alias=reference.address?this.coordinates.get(addressKey(reference.address)):undefined;
     const candidate=page||generic?(this.held(reference.id)??this.cache.get(reference.id)?.event):reference.address?(alias&&Date.now()-alias.checkedAt<60000?this.cache.get(alias.id)?.event:undefined):(reference.purpose==='article'||reference.purpose==='media')?this.cache.get(reference.id)?.event:this.peek(reference.id,reference.purpose==='display'||reference.threadRoot?.kind===7);

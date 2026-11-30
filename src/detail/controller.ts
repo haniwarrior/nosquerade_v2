@@ -1,6 +1,6 @@
 import {displayableEvent} from '../event/display';
 import {eventPageKind} from '../event/data';
-import {referenceLookup} from '../reference/lookup';
+import {referenceLookup,unsupportedFromError,referenceFailure} from '../reference/lookup';
 import {referenceMatches} from '../post/comment';
 import {MAX_REFERENCES} from '../post/reference';
 import {isEventId,type EventReference} from '../post/reply';
@@ -48,12 +48,12 @@ export class DetailController {
   this.publish({open:true,referenceType:page.referenceType,status:'loading',canBack:this.trail.length>1});
   pending.then(note=>{
    const display=page.referenceType==='quote'||page.referenceType==='reference';
-   if(display){if(!referenceMatches({...page,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind);if(!displayableEvent(note))throw new LookupError('invalid');}
+   if(display){if(!referenceMatches({...page,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');}
    else if(![1,7,20,21,22,1068,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
    return note;
   }).then(note=>{
    if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,articleMode:page.articleMode??(note.kind===30023?'fixed':undefined),canBack:this.trail.length>1});
-  },error=>{if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});
+  },error=>{if(revision!==this.revision||job.signal.aborted)return;void unsupportedFromError(error,page,job.signal).then(note=>{if(revision!==this.revision||job.signal.aborted)return;this.publish(note?{open:true,referenceType:page.referenceType,status:'ready',note,canBack:this.trail.length>1}:{open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});});
  }
  private loadList(page:ListPage){
   const job=new AbortController();this.abort=job;const revision=++this.revision;this.listRunning=page;
@@ -61,13 +61,13 @@ export class DetailController {
   void (async()=>{for(let i=0;i<page.items.length;i++){
    const row=page.items[i];if(!live())return;if(row.status==='ready'||row.status==='error')continue;
    row.status='loading';let pending:Promise<Note>;try{pending=referenceLookup(this.previews)(row.reference,job.signal);}catch(error){pending=Promise.reject(error);}this.showList(page);
-   try{const note=await pending;if(!live())return;if(!referenceMatches({...row.reference,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind);if(!displayableEvent(note))throw new LookupError('invalid');row.note=note;row.status='ready';}
-   catch(error){if(!live())return;row.status='error';row.message=this.failure(error,'reference');}
+   try{const note=await pending;if(!live())return;if(!referenceMatches({...row.reference,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');row.note=note;row.status='ready';}
+   catch(error){if(!live())return;const note=await unsupportedFromError(error,row.reference,job.signal);if(!live())return;if(note){row.note=note;row.status='ready';}else{row.status='error';row.message=this.failure(error,'reference');}}
    this.trimLists(page);this.showList(page);
   }if(live())this.showList(page);})().finally(()=>{if(this.listRunning===page&&revision===this.revision)this.listRunning=undefined;});
  }
  private trimLists(active:ListPage){const pages=this.trail.filter((p):p is ListPage=>p.mode==='list');let bytes=0,count=0;for(const p of pages)for(const row of p.items)if(row.note){bytes+=new TextEncoder().encode(JSON.stringify(row.note)).length;count++;}
   for(const p of pages)if(p!==active)for(const row of p.items){if(bytes<=2*1024*1024&&count<=50)return;if(row.note){bytes-=new TextEncoder().encode(JSON.stringify(row.note)).length;count--;delete row.note;row.status='idle';}}
  }
- private failure(error:unknown,type:DetailReferenceType){const label=type==='reference'?'参照先':type==='reaction'?'リアクション対象':type==='quote'?'引用元':type==='repost'?'元投稿':'返信先';return error instanceof LookupError&&error.code==='unsupported'?'未対応のイベントです。':error instanceof LookupError&&error.code==='not-found'?`${label}の投稿が見つかりませんでした。`:error instanceof LookupError&&error.code==='timeout'?`${label}の取得がタイムアウトしました。`:`${label}の取得に失敗しました。接続先での閲覧制限や通信状態を確認してください。`;}
+ private failure(error:unknown,type:DetailReferenceType){const label=type==='reference'?'参照先':type==='reaction'?'リアクション対象':type==='quote'?'引用元':type==='repost'?'元投稿':'返信先';return referenceFailure(error,label);}
 }

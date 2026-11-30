@@ -5,7 +5,7 @@ import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 import {npub} from '../account/nip07';
 export interface ProfileReference {pubkey:string;relayHint?:string}
-export type BodyToken={type:'event';reference:EventReference;raw:string}|{type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
+export type BodyToken={type:'event';reference:EventReference;raw:string;linkOnly?:boolean}|{type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
 export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
 export function decodeProfile(uri:string):ProfileReference|undefined{
   try{
@@ -141,4 +141,16 @@ export function bodyTokens(event:{kind?:number;content:string;tags:unknown},text
   add(text.slice(end));const variants=parsed.get(event)??new Map();
   if(variants.size>=3)variants.delete(variants.keys().next().value!);variants.set(text,tokens);parsed.set(event,variants);
   return tokens;
+}
+
+/** Display-only recovery after the rich-token budget. No profiles, images or fetches. */
+export function bodyDisplayTokens(event:{kind?:number;content:string;tags:unknown},text=event.content):readonly BodyToken[]{
+ let remaining=1024;return bodyTokens(event,text).flatMap((token):BodyToken[]=>{
+  if(token.type!=='text'||!remaining)return [token];const result:BodyToken[]=[];let end=0;
+  for(const match of token.text.matchAll(bodyPattern)){
+   if(!remaining)break;if(!/^nostr:/i.test(match[0]))continue;const reference=decodeEventReference(match[0]);if(!reference)continue;
+   if(match.index>end)result.push({type:'text',text:token.text.slice(end,match.index)});result.push({type:'event',reference,raw:match[0],linkOnly:true});remaining--;end=match.index+match[0].length;
+  }
+  if(!end)return [token];if(end<token.text.length)result.push({type:'text',text:token.text.slice(end)});return result;
+ });
 }

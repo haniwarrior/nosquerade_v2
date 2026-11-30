@@ -10,5 +10,12 @@
 .article-body table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .article-body :is(th,td) { padding: 5px; border: 1px solid var(--color-ring); overflow-wrap: anywhere; }
 .article-title { margin: 6px 0; font-size: 16px; overflow-wrap: anywhere; }
-.article-reference { display: inline-block; max-width: 100%; min-width: 0; vertical-align: top; font-size: 14px; font-weight: 400; }
-.article-reference .quote-card { width: 100%; margin: 4px 0; font-size: 14px; font-weight: 400; font-style: normal; text-align: start; }
+.article-reference { min-width: 0; font-size: 14px; font-weight: 400; font-style: normal; text-align: start; }
+.article-flow { margin-block: 1em; min-width: 0; }
+.article-flow > .article-flow__text { margin-block: 0; }
+
+/* Reference slots retain Markdown flow; the surface is aligned to article content. */
+.article-reference__surface { position: relative; min-width: 0; }
+.article-table:has(.article-reference) { overflow: visible; }
+
+.article-body .article-table__reference-cell { padding: 0; border: 0; font-weight: 400; }

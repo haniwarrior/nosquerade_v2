@@ -69,10 +69,7 @@ export function quotePresentation(event:QuoteEvent):{target?:EventReference;cont
   return {target:{...references[0],...(relayHint?{relayHint}:{})},content};
 }
 
-/** IDs already classified as quote links, including ambiguous multiple q tags. */
+/** Only the selected unique Quote owns its body reference; ambiguous q targets remain References. */
 export function quoteReferenceIds(event:QuoteEvent){
- const ids=new Set(quoteReferences(event).map(r=>r.id));
- // Conflicting q metadata must remain text, never turn into a new Reference target.
- if(event.kind===1&&Array.isArray(event.tags))for(const t of event.tags)if(Array.isArray(t)&&t[0]==='q'&&isEventId(t[1]))ids.add(t[1]);
- return ids;
+ const target=quotePresentation(event).target;return new Set(target?[target.id]:[]);
 }

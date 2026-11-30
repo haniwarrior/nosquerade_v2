@@ -4,7 +4,7 @@ const id=(n:number)=>n.toString(16).padStart(64,'0'),uri=(n:number)=>'nostr:'+be
 const wait=async(fn:()=>unknown)=>{for(let i=0;i<500;i++){if(fn())return;await new Promise(r=>setTimeout(r,2));}throw Error('timeout');};
 test('Reference tokens preserve text order, deduplicate IDs, exclude standard/Primal Quote matches and safely bound parsing',()=>{
  const e=note(`before ${uri(1)} between ${uri(2)} again ${uri(1)} end ${uri(3)}`,[['q',id(3)]]),before=JSON.stringify(e),p=referencePresentation(e);
- assert.deepEqual(p.references.map(r=>r.id),[id(1),id(2)]);assert.equal(p.tokens.filter(t=>t.type==='event').length,2);assert.equal(JSON.stringify(e),before);assert.equal(referenceTokens(e),referenceTokens(e));
+ assert.deepEqual(p.references.map(r=>r.id),[id(1),id(2)]);assert.equal(p.tokens.filter(t=>t.type==='event'&&!t.linkOnly).length,2);assert.equal(JSON.stringify(e),before);assert.equal(referenceTokens(e),referenceTokens(e));
  assert.equal(quotePresentation(e).target?.id,id(3));assert.deepEqual(referencePresentation(note(uri(1),[['e',id(1),'','mention']])).references,[]);
  assert.deepEqual(referencePresentation(note(uri(1),[['e',id(2),'','reply']])).references.map(r=>r.id),[id(1)]);
  for(const invalid of ['nostr:note1invalid','nostr:nevent1broken','nostr:naddr1invalid'])assert.equal(referencePresentation(note(invalid)).references.length,0);
