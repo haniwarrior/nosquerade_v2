@@ -1,6 +1,7 @@
 import {bech32} from '@scure/base';
 import {validKey} from './preferences';
-export interface Extension { method?:import('./signer').LoginMethod; getPublicKey():Promise<string>; getRelays?():Promise<unknown>; signEvent?(event:{kind:number;content:string;tags:string[][];created_at:number}):Promise<unknown> }
+export interface EncryptionApi {encrypt?(pubkey:string,plaintext:string):Promise<string>;decrypt?(pubkey:string,ciphertext:string):Promise<string>}
+export interface Extension { nip44?:EncryptionApi; nip04?:EncryptionApi; method?:import('./signer').LoginMethod; getPublicKey():Promise<string>; getRelays?():Promise<unknown>; signEvent?(event:{kind:number;content:string;tags:string[][];created_at:number}):Promise<unknown> }
 export function npub(pubkey:string){
   if(!validKey(pubkey))throw Error('公開鍵が不正です。');
   return bech32.encode('npub',bech32.toWords(Uint8Array.from(pubkey.match(/../g)!.map(hex=>parseInt(hex,16)))));

@@ -37,7 +37,8 @@ export function nosskeyHost(factory=(container:HTMLElement)=>new NosskeyIframeCl
    client=factory(overlay);client.iframe.title='NossKeyの承認';
    observer=new MutationObserver(sync);observer.observe(client.iframe,{attributes:true,attributeFilter:['style']});sync();
    await Promise.race([client.ready(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('NossKeyの読み込みがタイムアウトしました。接続を確認して再試行してください。')),readyTimeout);})]);clearTimeout(timer);cleanup=dispose;
-   return {method:'nosskey',getPublicKey:async()=>{try{return await client!.getPublicKey();}catch(e){throw Object.assign(Error(nosskeyError(e).message),{showNosskeyLink:nosskeyError(e).link});}},signEvent:async event=>{try{return await client!.signEvent(event);}catch(e){throw Object.assign(Error(nosskeyError(e).message),{showNosskeyLink:nosskeyError(e).link});}}};
+   const encryption=(scheme:'nip44'|'nip04')=>({encrypt:async(peer:string,input:string)=>{try{return await client![scheme].encrypt(peer,input);}catch(e){throw Object.assign(Error(nosskeyError(e).message),{code:(e as {code?:unknown})?.code});}},decrypt:async(peer:string,input:string)=>{try{return await client![scheme].decrypt(peer,input);}catch(e){throw Object.assign(Error(nosskeyError(e).message),{code:(e as {code?:unknown})?.code});}}});
+   return {nip44:encryption('nip44'),nip04:encryption('nip04'),method:'nosskey',getPublicKey:async()=>{try{return await client!.getPublicKey();}catch(e){throw Object.assign(Error(nosskeyError(e).message),{showNosskeyLink:nosskeyError(e).link});}},signEvent:async event=>{try{return await client!.signEvent(event);}catch(e){throw Object.assign(Error(nosskeyError(e).message),{showNosskeyLink:nosskeyError(e).link});}}};
   }catch(error){dispose();throw error;}
  }
  return {get,dispose:()=>{cleanup?.();cleanup=undefined;promise=undefined;}};
