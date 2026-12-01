@@ -1,3 +1,4 @@
+import {isPickerPresentationVariant} from '../emoji/unicode';
 import {validPoll} from '../poll/data';
 import {customEmoji,emojiTag,mergeEmojis,type CustomEmoji} from '../emoji/data';
 import {actionableComment} from '../post/comment';
@@ -8,10 +9,10 @@ import {validKey} from '../account/preferences';
 import {safeRelayHint} from '../nostr/relayHint';
 import type {Note} from '../timeline/store';
 export const DEFAULT_REACTION='❤️';
-/** Unicode-data-generated sequences; require exactly one complete match. */
+/** One complete emoji-regex match or an exact pinned CLDR presentation form. */
 export function unicodeEmoji(value:unknown):value is string{
  if(typeof value!=='string'||value.length>64)return false;
- const match=emojiRegex().exec(value);return !!match&&match.index===0&&match[0]===value;
+ const match=emojiRegex().exec(value);return (!!match&&match.index===0&&match[0]===value)||isPickerPresentationVariant(value);
 }
 export function ownReactionTarget(event:Note,owner:string):string|undefined{
  if(event.kind!==7||event.pubkey!==owner||ownReactionKind(event)===undefined)return;

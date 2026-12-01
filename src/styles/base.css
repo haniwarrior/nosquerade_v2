@@ -31,3 +31,8 @@ button.close-control {display:inline-flex;align-items:center;justify-content:cen
 
 /* Inline emoji slots align with the text middle; images are centered inside their own slot. */
 .emoji-inline {display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;line-height:1;}
+
+/* Balanced side tracks keep modal titles centred independently of close controls. */
+:is(.compose-modal, .emoji-modal) > .modal-titlebar { display: grid; grid-template-columns: 28px minmax(0,1fr) 28px; align-items: center; gap: 8px; padding: 8px 0; flex: 0 0 auto; }
+.modal-titlebar::before { content: ''; }
+.modal-titlebar > h2 { margin: 0; min-width: 0; text-align: center; font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
