@@ -19,7 +19,7 @@ const profiles=new ProfileRepository(async(ref,signal)=>{
   if(ref.pubkey===key(3))throw Error('offline');
   return ref.pubkey===key(2)?'<img src=x onerror=alert(1)>':'alice';
 });
-const events=new EventRepository(store.findEvent,async(ref)=>{const event=notes.get(ref.id);if(!event)throw new LookupError('not-found');return event;});
+const events=new EventRepository(store.findEvent,async(ref)=>{const event=notes.get(ref.id!);if(!event)throw new LookupError('not-found');return event;});
 const wait=async(fn:()=>unknown)=>{for(let i=0;i<300;i++){if(fn())return;await new Promise(r=>setTimeout(r,20));}throw Error('timeout');};
 async function setup(){
   const icon='https://github.githubassets.com/favicons/favicon.png';

@@ -1,3 +1,4 @@
+import {referenceKey,coordinateOf} from '../post/coordinate';
 import {useSwipeDismiss} from '../modal/useSwipeDismiss';
 import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
@@ -14,7 +15,7 @@ export function PostDetailModal({prefetchEnabled=true,operationError,controller,
   useSwipeDismiss(dialog,{enabled:state.open,handle:'.post-modal__toolbar, .post-card--detail > .post-top',onDismiss:controller.close});
   const positions=useRef(new Map<string,number>());
   const remember=()=>{
-    const key=state.list?.key??state.note?.id;if(state.status!=='ready'||!key||!content.current)return;
+    const key=state.list?.key??state.pageKey??state.note?.id;if(state.status!=='ready'||!key||!content.current)return;
     positions.current.set(key,content.current.scrollTop);
     if(positions.current.size>32)positions.current.delete(positions.current.keys().next().value!);
   };
@@ -39,8 +40,8 @@ export function PostDetailModal({prefetchEnabled=true,operationError,controller,
   },[state.open,store,opener]);
   useLayoutEffect(()=>{
     if(!state.open)positions.current.clear();
-    if(content.current)content.current.scrollTop=state.status==='ready'&&state.note?positions.current.get(state.note.id)??0:state.list?positions.current.get(state.list.key)??0:0;
-  },[state.open,state.note?.id,state.list?.key,state.status]);
+    if(content.current)content.current.scrollTop=state.status==='ready'&&state.note?positions.current.get(state.pageKey??state.note.id)??0:state.list?positions.current.get(state.list.key)??0:0;
+  },[state.open,state.note?.id,state.pageKey,state.list?.key,state.status]);
   return <dialog ref={dialog} className="post-modal" aria-labelledby="post-modal-title"
     onCancel={event=>{event.preventDefault();event.stopPropagation();controller.close();}}
     onClick={event=>{
@@ -55,7 +56,7 @@ export function PostDetailModal({prefetchEnabled=true,operationError,controller,
     </div>
     <div ref={state.list?content:undefined} onScroll={state.list?remember:undefined} className={state.list?"post-modal__content post-modal__content--references":"post-modal__content"} aria-busy={state.status==='loading'}>
       {state.status==='loading' && <p role="status">{state.referenceType==='reaction'?'リアクション対象を読み込んでいます…':state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}
-      {state.list&&<>{state.list.items.map((row,index)=><div key={row.reference.id} data-reference-index={index}>{row.note&&row.status==='ready'?<PostCard reactionDetail quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={row.note} articleMode={row.note.kind===30023?'fixed':undefined} truncate={false} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/>:<div className="quote-card" role="status">{row.status==='error'?row.message:'参照先を読み込んでいます…'}</div>}</div>)}{state.list.items.length<state.list.total&&<div className="user-page__more"><button type="button" onClick={controller.moreReferences}>さらに読み込む</button></div>}</>}
+      {state.list&&<>{state.list.items.map((row,index)=><div key={referenceKey(row.reference)} data-reference-index={index}>{row.note&&row.status==='ready'?<PostCard reactionDetail quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={row.note} articleMode={row.note.kind===30023?(coordinateOf(row.reference)?'latest':'fixed'):undefined} truncate={false} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/>:<div className="quote-card" role="status">{row.status==='error'?row.message:'参照先を読み込んでいます…'}</div>}</div>)}{state.list.items.length<state.list.total&&<div className="user-page__more"><button type="button" onClick={controller.moreReferences}>さらに読み込む</button></div>}</>}
       {state.note && state.status==='ready' && <PostCard quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={state.note} articleMode={state.articleMode} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/>}
       {operationError&&<p role="alert">{operationError}</p>}
       {state.message && <p role="status">{state.message}</p>}

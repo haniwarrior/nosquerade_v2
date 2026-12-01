@@ -6,7 +6,7 @@ import {TimelineStore,type Note} from '../src/timeline/store';
 import {EventRepository,LookupError} from '../src/nostr/repository';
 import '../src/styles/tokens.css';import '../src/styles/base.css';import '../src/styles/layout.css';import '../src/styles/post-card.css';
 const signer=seckeySigner('1'.repeat(64)),store=new TimelineStore(0,[]),targets=new Map<string,Note>();let requests=0;
-const events=new EventRepository(store.findEvent,async ref=>{requests++;const note=targets.get(ref.id);if(!note)throw new LookupError('not-found');return note;});
+const events=new EventRepository(store.findEvent,async ref=>{requests++;const note=targets.get(ref.id!);if(!note)throw new LookupError('not-found');return note;});
 const image=location.origin+'/tests/assets/media-portrait.svg?original=1#portrait',landscape=location.origin+'/tests/assets/media-landscape.svg',video=location.origin+'/tests/assets/media-video.mp4?original=1';
 const portraitVideo=location.origin+'/tests/assets/media-video-portrait.mp4';
 const missingImage=location.origin+'/tests/assets/missing.png',missingVideo=location.origin+'/tests/assets/missing.mp4';

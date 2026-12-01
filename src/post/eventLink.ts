@@ -1,4 +1,4 @@
-import type {EventReference} from './reply';
+import {validCoordinate,type DisplayReference} from './coordinate';
 import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 export interface EventLink {id:string;relayHints:string[];expectedAuthor?:string;kindHint?:number}
@@ -15,7 +15,10 @@ export function decodeEventLink(token:string):EventLink|undefined{
 }
 
 /** Decode identity and untrusted hints without deciding rendering or publishing capability. */
-export function decodeEventReference(token:string):EventReference|undefined{
+export function decodeEventReference(token:string):DisplayReference|undefined{
+ const coordinate=decodeAddressReference(token);if(coordinate)return coordinate;
  const link=decodeEventLink(token);if(!link)return;
  return {id:link.id,...(link.relayHints[0]?{relayHint:link.relayHints[0]}:{}),...(link.relayHints.length>1?{relayHints:link.relayHints.slice(0,3)}:{}),...(link.expectedAuthor?{expectedAuthor:link.expectedAuthor}:{}),...(link.kindHint!==undefined?{expectedKind:link.kindHint}:{})};
 }
+
+export function decodeAddressReference(token:string):DisplayReference|undefined{try{const decoded=bech32.decode(token.replace(/^nostr:/i,'') as `${string}1${string}`,5000);if(decoded.prefix!=='naddr')return;const bytes=bech32.fromWords(decoded.words),fields=new Map<number,Uint8Array[]>();for(let pos=0;pos<bytes.length;){if(pos+2>bytes.length)return;const t=bytes[pos++],n=bytes[pos++];if(pos+n>bytes.length)return;fields.set(t,[...(fields.get(t)??[]),bytes.slice(pos,pos+n)]);pos+=n;}const d=fields.get(0),p=fields.get(2),k=fields.get(3);if(d?.length!==1||p?.length!==1||p[0].length!==32||k?.length!==1||k[0].length!==4)return;const coordinate={kind:new DataView(k[0].buffer,k[0].byteOffset,4).getUint32(0),pubkey:hex(p[0]),identifier:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(d[0])};if(!validCoordinate(coordinate))return;const hints=[...new Set((fields.get(1)??[]).map(v=>{try{return safeRelayHint(new TextDecoder('utf-8',{fatal:true}).decode(v));}catch{return;}}).filter((v):v is string=>!!v))].slice(0,3);return {coordinate,expectedAuthor:coordinate.pubkey,expectedKind:coordinate.kind,articleMode:coordinate.kind===30023?'latest':undefined,...(hints[0]?{relayHint:hints[0],relayHints:hints}:{})};}catch{return;}}

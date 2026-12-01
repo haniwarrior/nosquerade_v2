@@ -46,7 +46,7 @@ test('PostCard renders red Quote and independent Reply, safe text, single non-re
 test('automatic reference previews serialize, detail bypasses the queue, same-ID joins and cancellation keeps modal alive',async()=>{
   const {seckeySigner}=await import('@rx-nostr/crypto');const signer=seckeySigner('b'.repeat(64));const [one,two,three]=await Promise.all([1,2,3].map(created_at=>signer.signEvent({kind:1,created_at,content:'signed',tags:[]})));
   let calls=0;const pending=new Map<string,{resolve:(n:Note)=>void;signal:AbortSignal}>();
-  const repo=new EventRepository(()=>undefined,(r,s)=>{calls++;return new Promise(resolve=>pending.set(r.id,{resolve,signal:s}));});
+  const repo=new EventRepository(()=>undefined,(r,s)=>{calls++;return new Promise(resolve=>pending.set(r.id!,{resolve,signal:s}));});
   const {referenceLookup}=await import('../src/reference/lookup');const previews=referenceLookup(repo.getPreview),firstAbort=new AbortController(),first=previews({id:one.id},firstAbort.signal),second=previews({id:two.id},signal());
   const detail=new DetailController(repo.get);
   try{await tick();assert.equal(calls,1);detail.open({id:one.id},id(9),'quote');firstAbort.abort();await assert.rejects(first,{name:'AbortError'});assert.equal(pending.get(one.id)!.signal.aborted,false);assert.equal(calls,1);

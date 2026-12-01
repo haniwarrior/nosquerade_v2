@@ -9,7 +9,7 @@ import {ProfileRepository} from '../src/profile/repository';
 import '../src/styles/tokens.css';import '../src/styles/base.css';import '../src/styles/layout.css';import '../src/styles/post-card.css';
 const signer=seckeySigner('1'.repeat(64)),store=new TimelineStore(0,[]),targets=new Map<string,Note>();
 let eventRequests=0,profileRequests=0,released=false,releaseProfile:(()=>void)|undefined;
-const events=new EventRepository(store.findEvent,async(ref)=>{eventRequests++;const note=targets.get(ref.id);if(!note)throw new LookupError('not-found');return note;});
+const events=new EventRepository(store.findEvent,async(ref)=>{eventRequests++;const note=targets.get(ref.id!);if(!note)throw new LookupError('not-found');return note;});
 const profiles=new ProfileRepository(async(_ref,signal)=>{profileRequests++;if(!released)await new Promise<void>((resolve,reject)=>{releaseProfile=resolve;signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});});return '表示名の解決後も折り返しを再計算します';});
 const wait=async(fn:()=>unknown,label='wait')=>{for(let n=0;n<300;n++){if(fn())return;await new Promise(r=>setTimeout(r,20));}throw Error(label);};
 const profile='nostr:'+bech32.encode('npub',bech32.toWords(new Uint8Array(32).fill(1)));

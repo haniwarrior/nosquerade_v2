@@ -17,7 +17,7 @@ async function setup(){
  if(location.search.includes('kotatsu'))document.documentElement.dataset.kotatsu='on';
  const targets:Note[]=[];for(let i=0;i<12;i++){const n=await signer.signEvent({kind:1,created_at:10+i,content:i===0?'短い本文':i===1?'先頭行\n次の行':('長い本文'.repeat(100)),tags:[]});targets.push(n);notes.set(n.id,n);}
  const root=await signer.signEvent({kind:1,created_at:99,content:uri(targets[0].pubkey,'npub')+'\n'+targets.map(n=>uri(n.id)).join('\n'),tags:[]});
- const lookup=async(ref:{id:string})=>{const n=notes.get(ref.id);if(!n)throw Error('not found');return n;},controller=new DetailController(lookup);
+ const lookup=async(ref:{id?:string})=>{const n=notes.get(ref.id!);if(!n)throw Error('not found');return n;},controller=new DetailController(lookup);
  let mentioned='';const info={label:'表示名',displayName:'表示名',name:'handle'};const profiles=Object.assign(async()=> '表示名',{peekInfo:()=>info});
  createRoot(document.getElementById('root')!).render(<ProfileContext.Provider value={profiles}><UserInfoContext.Provider value={refs=>{mentioned=refs[0].pubkey;}}><ReferenceContext.Provider value={{lookup,open:(refs,origin)=>controller.openReferences(refs,origin)}}><main><output id="result">RUNNING</output><PostCard note={root} truncate={false}/><PostDetailModal controller={controller} store={store} getQuote={lookup}/></main></ReferenceContext.Provider></UserInfoContext.Provider></ProfileContext.Provider>);
  try{

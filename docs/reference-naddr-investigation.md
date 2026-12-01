@@ -210,3 +210,6 @@ account変更ではrepository.clear、pagehideではdisposeする。read変更�
 今回の既存テストはreference、reference-network、quote、quote-network、articles、article-network、article-references、event-page、event-page-network、content-warningの10ファイル、**47件成功・失敗0**。一時スクリプトの独立した再現も成功。UI変更はなく、実ブラウザー/iPhone実機や公開イベントの実通信を今回新たには検証していない。アプリ無変更のため全テスト・ビルドは再実行していない。
 
 実装前に決める最小事項: 裸note/nevent/naddrの対応範囲、normal replaceableの扱い、複数Quoteの導線、コピーをhex IDとするか参照形式とするか、部分取得/キャッシュ時の最新表示、削除照合の範囲。これ以外は既存の予算・状態・UIを再利用する方針が妥当。
+
+
+2026-12-01追記：第1・第2段階とnaddr対応の第3段階を実装した。本文書は調査時点の記録として保持し、現在の型・通信予算・表示・試験結果は [references.md](references.md) の第3段階を参照する。

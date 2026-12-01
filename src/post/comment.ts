@@ -1,3 +1,4 @@
+import {coordinateOf,coordinateMatches,type DisplayReference} from './coordinate';
 import {validPoll} from '../poll/data';
 import {mediaPostKind,validMediaPost} from './imeta';
 import {validReaction} from './reactionEvent';
@@ -30,7 +31,8 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
  return {root,parent:{id:e[1],expectedKind:Number(k[1]) as 1|7|1068|1111,expectedAuthor:author,threadRoot:root,...(safeRelayHint(e[2])?{relayHint:safeRelayHint(e[2])}:{})}};
 }
 /** No network work: compare only available, previously validated parent/root data. */
-export function referenceMatches(ref:EventReference,event:Note):boolean{
+export function referenceMatches(ref:DisplayReference,event:Note):boolean{
+ const a=coordinateOf(ref);if(a)return coordinateMatches(a,event)&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if(ref.purpose==='page'||ref.purpose==='reference')return event.id===ref.id&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
  if(event.kind===1068)return validPoll(event)&&(!ref.threadRoot||ref.threadRoot.kind===1068&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);

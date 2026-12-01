@@ -1,8 +1,8 @@
 import {referenceMatches} from '../post/comment';
 import {aborted,LookupError,lookupKey,type Lookup} from './repository';
-import type {EventReference} from '../post/reply';
+import type {DisplayReference} from '../post/coordinate';
 import type {Note} from '../timeline/store';
-interface Job {reference:EventReference;controller:AbortController;users:number;promise:Promise<Note>;resolve:(n:Note)=>void;reject:(e:unknown)=>void}
+interface Job {reference:DisplayReference;controller:AbortController;users:number;promise:Promise<Note>;resolve:(n:Note)=>void;reject:(e:unknown)=>void}
 /** One background operation, bounded waiting IDs, shared consumers, no retry loop. */
 export class PreviewQueue {
   private jobs=new Map<string,Job>();private waiting:Job[]=[];private active?:Job;private disposed=false;
@@ -30,6 +30,7 @@ export class PreviewQueue {
     if(this.active||this.disposed)return;this.waiting.sort((a,b)=>Number(!!a.reference.lowPriority)-Number(!!b.reference.lowPriority));const job=this.waiting.shift();if(!job)return;this.active=job;
     Promise.resolve().then(()=>{if(job.controller.signal.aborted)throw aborted();return this.lookup(job.reference,job.controller.signal);}).then(job.resolve,job.reject).finally(()=>{if(this.jobs.get(lookupKey(job.reference))===job)this.jobs.delete(lookupKey(job.reference));if(this.active===job)this.active=undefined;this.drain();});
   }
+  clearCoordinates(){for(const [key,job] of this.jobs)if(key.startsWith('a:')){job.controller.abort();job.reject(aborted());this.jobs.delete(key);this.waiting=this.waiting.filter(j=>j!==job);}}
   clear(){for(const job of this.jobs.values()){job.controller.abort();job.reject(aborted());}this.waiting=[];this.jobs.clear();}
   dispose(){this.disposed=true;this.clear();}
 }

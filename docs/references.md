@@ -131,3 +131,36 @@ reference-display.test.tsに信頼境界・共通カード・失敗状態・本�
 提示イベント755646b1…の構造（2つのq、対応する2つのnevent）を模擬鍵で署名したfixtureで再現し、修正前はReference0件、修正後は2件とバッジ1個になることを確認した。提示された実イベント自体の公開リレー取得は行っていない。
 
 複数q修正の最終検証：`npm test`706件成功・失敗0、`npm run build`成功（既存警告のみ）、`git diff --check`成功。既存UI fixtureに2枚のカード・Referenceバッジ／一覧順序・未対応kind・CWの回帰確認を追加し、320px／1280px×通常／こたつの4組でPASS。iPhone実機は未確認。
+
+
+## 2026-12-01：第3段階・naddr座標参照
+
+### 認識と分類
+
+`post/coordinate.ts`のDisplayReferenceは、従来のID参照EventReferenceと、IDフィールドを持たない座標参照のunionである。返信・Reaction・Repost送信側のID型は変更しない。座標はkind/pubkey/identifierをそのまま保持し、`a:kind:pubkey:identifier`を内部キーに使う。これはイベントIDではなく、解決後の原本IDと別に保持する。
+
+`eventLink.ts`は既存bech32ライブラリでnostr付き／裸naddrを検証する。special/author/kindの必須TLVは各1個、author32バイト、kind4バイト、dはfatal UTF-8（BOMも保持）。NIP-01のkind0/3/10000〜19999は空dのみ、30000〜39999は空d・コロン・日本語・空白を正規化せず許可する。その他kindは拒否。naddrのTLV値長255バイト、文字列全体5000文字制限を維持し、タグ座標は既存記事に合わせ識別子1024バイトまでに制限する。安全なリレーヒント最大3件のみ採用する。
+
+本文の既存トークン解析に裸naddr境界を追加する。日本語／空白／句読点の隣接は許可し、URL／ASCII単語の部分や壊れたチェックサム・TLVは切り出さない。裸note/nevent、Mention、pタグは拡張しない。最大32自動カード・重複／超過／内側の短いリンクという前段仕様を共有する。
+
+座標qタグが一意で本文にも対応する有効naddrがある場合だけ座標Quoteへ接続する。複数qは本文のReferenceへ戻す。q/aタグだけから本文Referenceを生成しない。aは本文の同じ座標に対する安全なヒントを補完し、未対応の別座標へ推測補正しない。ID・kind・著者の矛盾と自己参照は拒否／原文維持する。
+
+### 有限取得・最新版・保存
+
+既存の記事座標取得・eventLookup・EventRepository・PreviewQueueを共有する。addressableはkinds/authors/#d、通常replaceableはkinds/authorsのみ。通常TL等の接続を共有し、最大8リレー・8秒・要求limit3（NIP-11 max_limitで縮小）、返却候補合計24件／2MiB。REQサイズ・subid長・購読禁止制限も確認し、超過時はbusyとして停止する。rx-nostrの購読キューを使用する。
+
+署名・ID・時刻・サイズ・期限・座標を検証した候補をcreated_at降順、同時刻はID辞書順の小さい方で選ぶ。kind30023の構造検証も維持する。全取得先のEOSE確認後のみ結果を確定する。CLOSED・一部未応答・timeoutは、手元に有効候補があっても成功扱いしない。取得先や候補制限の外にある版まで保証するものではなく、削除履歴の追加検索もしない。
+
+座標別in-flight共有と60秒の座標→実ID別名を既存LRU50件／2MiBへ接続する。ID指定取得は座標の新しい版へ置換しない。readリレー変更時は座標キュー・要求・別名だけを破棄し、既存のID指定Reply要求は維持する。アカウント変更／pagehideは従来のclear/dispose。表示済み詳細履歴では解決版を保持し、別の最新取得で無条件差し替えしない。スクロール位置も座標＋解決IDで分離する。永続ストレージ・常時購読・ポーリングは追加しない。
+
+### 表示・検証
+
+取得原本は既存QuotePreview/PostCard/ArticleBodyを使い、記事の座標はlatest、ID参照はfixed。未知kindは前段の検証済み共通カード・🎭のみのフッター・実IDコピーを再利用する。未発見・不正・通信失敗・busyを未対応カードへ偽装しない。MarkdownのAST・記事幅のsurface配置・日時帯内kindバッジ、CW解除前の非マウントを維持する。内側リンクはクリック時だけDetailControllerへ進み、context外はnostr:naddr URIを保持する（単独ページは追加しない）。
+
+新規naddr.test.ts／naddr-network.test.tsで、厳密復号・UTF-8・空d・コロン・kind範囲・境界・q/a分類・32件上限・ID/座標の分離・キャッシュ／中断・履歴版保持・通常本文／CW、および2つのローカルWSリレーで版選択・同日時ID・部分EOSE／CLOSED／timeout・NIP-11制限を確認する。既存のID専用テストモックは、座標unionに合わせてIDが存在するfixtureであることを型に明示しただけで、送信や受信の期待動作は変更しない。
+
+既存reference-display.htmlにnaddr記事と未対応30030を混在させ、320px／1280px×通常／こたつの4条件でPASS。カード左右端、日時帯内バッジ、コード原文、内側リンクから未対応詳細、コピー対象が座標ではなく実hex IDであること、戻る／フォーカスを確認した。通信／clipboardは模擬。公開リレーへのテスト投稿、実Signer署名、実機iPhone Safari/PWA検証は行っていない。
+
+仕様の一次資料：[NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md)、[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)、[NIP-19](https://github.com/nostr-protocol/nips/blob/master/19.md)、[NIP-21](https://github.com/nostr-protocol/nips/blob/master/21.md)、[NIP-23](https://github.com/nostr-protocol/nips/blob/master/23.md)。
+
+第3段階の最終検証：`npm test`712件成功・失敗0、`npm run build`成功（既存の動的import混在／チャンクサイズ警告あり）、`git diff --check`成功。追加のnaddr専用6件も成功。main（開始時168bafc）を維持し、commit・push・デプロイは行っていない。

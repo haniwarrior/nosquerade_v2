@@ -31,7 +31,7 @@ async function run(){let step='setup';try{
  const generic=await signer.signEvent({kind:16,created_at:now,content:JSON.stringify(comment),tags:[['e',comment.id],['p',owner],['k','1111']]});
  check(await verifiedEvent(comment)&&await verifiedEvent(generic),"verified generic fixture");rememberRepost(generic,comment);
  const all=new Map([source,poll,reply,outer,quote,repost,comment,generic].map(n=>[n.id,n]));let fetches=0;const requested:string[]=[];
- const lookup:Lookup=async ref=>{fetches++;requested.push(ref.id);const n=all.get(ref.id);if(!n)throw Error("not found");return n;},detail=new DetailController(lookup),store=new TimelineStore(now,[owner]);
+ const lookup:Lookup=async ref=>{fetches++;requested.push(ref.id!);const n=all.get(ref.id!);if(!n)throw Error("not found");return n;},detail=new DetailController(lookup),store=new TimelineStore(now,[owner]);
  const accountState:AccountState={pubkey:owner,busy:false,source:'manual',relays:[{url:'wss://local.example',read:true,write:true}],follow:{status:'ready',keys:[]},server:{status:'idle'}};
  const controller=new ComposerController({getSnapshot:()=>accountState,subscribe:()=>()=>{}},()=>({getPublicKey:async()=>owner,signEvent:signer.signEvent}),async()=>({accepted:true,relays:[]}));
  const openDetail=()=>detail.open({id:source.id},reply.id,'reply'),hold=()=>{},release=()=>{};

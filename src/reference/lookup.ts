@@ -4,7 +4,7 @@ import {verifiedEvent} from '../nostr/validation';
 import {isUnsupportedEvent,markUnsupportedEvent} from '../event/display';
 import {eventPageKind} from '../event/data';
 import {referenceMatches} from '../post/comment';
-import type {EventReference} from '../post/reply';
+import type {DisplayReference} from '../post/coordinate';
 import type {Note} from '../timeline/store';
 import type {Lookup} from '../nostr/repository';
 const wrappers=new WeakMap<Lookup,Lookup>(),wrapped=new WeakSet<Lookup>();
@@ -16,7 +16,7 @@ export function referenceLookup(lookup:Lookup):Lookup{
 }
 
 /** Never promote a kind hint, invalid original, or an unrelated failure into a card. */
-export async function unsupportedFromError(error:unknown,reference:EventReference,signal:AbortSignal):Promise<Note|undefined>{
+export async function unsupportedFromError(error:unknown,reference:DisplayReference,signal:AbortSignal):Promise<Note|undefined>{
  if(!(error instanceof LookupError)||error.code!=='unsupported'||!error.event)return;
  const event=error.event;if(signal.aborted||error.kind!==event.kind||eventPageKind(event.kind)||isExpired(event)||!referenceMatches({...reference,purpose:'reference'},event))return;
  if(!isUnsupportedEvent(event)&&!await verifiedEvent(event))return;

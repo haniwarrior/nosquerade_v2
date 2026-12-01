@@ -7,7 +7,7 @@ const note=(n:number):Note=>({id:n.toString(16).padStart(64,'0'),kind:1,pubkey:'
 const ref=(n:number)=>({id:note(n).id});
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 test('single target navigation, back, cycles and maximum depth',async()=>{
-  const controller=new DetailController(async r=>note(parseInt(r.id,16)));
+  const controller=new DetailController(async r=>note(parseInt(r.id!,16)));
   controller.open(ref(2),note(1).id);await tick();controller.follow(ref(3));await tick();
   assert.equal(controller.getSnapshot().note?.id,note(3).id);controller.back();await tick();assert.equal(controller.getSnapshot().note?.id,note(2).id);
   controller.follow(ref(1));assert.match(controller.getSnapshot().message!,/循環/);
@@ -16,7 +16,7 @@ test('single target navigation, back, cycles and maximum depth',async()=>{
 });
 test('late responses after target replacement/back/close cannot replace current state',async()=>{
   const pending=new Map<string,{resolve:(note:Note)=>void;signal:AbortSignal}>();
-  const controller=new DetailController((r,s)=>new Promise(resolve=>pending.set(r.id,{resolve,signal:s})));
+  const controller=new DetailController((r,s)=>new Promise(resolve=>pending.set(r.id!,{resolve,signal:s})));
   controller.open(ref(1),note(9).id);await tick();controller.open(ref(2),note(9).id);await tick();
   assert.equal(pending.get(note(1).id)!.signal.aborted,true);
   pending.get(note(1).id)!.resolve(note(1));await tick();assert.equal(controller.getSnapshot().status,'loading');

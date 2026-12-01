@@ -1,11 +1,11 @@
 import {imetaEntries,IMAGE_MIMES,VIDEO_MIMES,mediaPostKind} from './imeta';
 import {decodeEventReference} from './eventLink';
-import type {EventReference} from './reply';
+import type {DisplayReference} from './coordinate';
 import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 import {npub} from '../account/nip07';
 export interface ProfileReference {pubkey:string;relayHint?:string}
-export type BodyToken={type:'event';reference:EventReference;raw:string;linkOnly?:boolean}|{type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
+export type BodyToken={type:'event';reference:DisplayReference;raw:string;linkOnly?:boolean}|{type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
 export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
 export function decodeProfile(uri:string):ProfileReference|undefined{
   try{
@@ -93,7 +93,7 @@ function eventProfile(event:object,raw:string){
   return entries.get(raw);
 }
 // Consume complete ASCII candidates: never salvage a valid npub prefix from a word or URL.
-const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|(?<![\w/:?&=.#%+@-])npub1[a-z0-9]+(?![\w/:?&=#%+@-]|\.[a-z0-9])|:[A-Za-z0-9_-]{1,100}:/gi;
+const bodyPattern=/(?<![\w/:])(?:[a-z][a-z0-9+.-]*:\/\/[^\s<>"'「」『』【】、。！？]+|nostr:[a-z0-9]+)|(?<![\w/:?&=.#%+@-])(?:npub1|naddr1)[a-z0-9]+(?![\w/:?&=#%+@-]|\.[a-z0-9])|:[A-Za-z0-9_-]{1,100}:/gi;
 /** Full original draft URLs; metadata must not match a mere substring of another link. */
 export function bodyUrlOccurrences(content:string):string[]{
  const urls:string[]=[];for(const match of content.matchAll(bodyPattern))if(/^[a-z][a-z0-9+.-]*:\/\//i.test(match[0])){
@@ -106,7 +106,7 @@ const occurrences=new WeakMap<object,readonly {index:number;reference:ProfileRef
 export function profileOccurrences(event:{content:string}){
   const known=occurrences.get(event);if(known)return known;
   const values:{index:number;reference:ProfileReference}[]=[];
-  for(const match of event.content.matchAll(bodyPattern))if(/^(?:nostr:|npub1)/i.test(match[0])){
+  for(const match of event.content.matchAll(bodyPattern))if(/^(?:nostr:|npub1|naddr1)/i.test(match[0])){
     const reference=eventProfile(event,match[0]);if(reference)values.push({index:match.index,reference});
   }
   occurrences.set(event,values);return values;
@@ -126,9 +126,9 @@ export function bodyTokens(event:{kind?:number;content:string;tags:unknown},text
   for(const match of text.matchAll(bodyPattern)){
     if(tokens.length>=MAX_BODY_TOKENS-3)break;
     add(text.slice(end,match.index));const raw=match[0];end=match.index+raw.length;
-    if(/^(?:nostr:|npub1)/i.test(raw)){
+    if(/^(?:nostr:|npub1|naddr1)/i.test(raw)){
       const reference=profileCount<MAX_BODY_PROFILES?eventProfile(event,raw):undefined;
-      const eventReference=!reference&&/^nostr:/i.test(raw)?decodeEventReference(raw):undefined;
+      const eventReference=!reference&&/^(?:nostr:|naddr1)/i.test(raw)?decodeEventReference(raw):undefined;
       if(eventReference)tokens.push({type:'event',reference:eventReference,raw});else if(reference){tokens.push({type:'profile',reference,fallback:shortNpub(reference.pubkey)});profileCount++;}else add(raw);
     }else if(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)){
       const clean=trimUrlEnd(raw),url=shortenedUrl(clean);
@@ -148,7 +148,7 @@ export function bodyDisplayTokens(event:{kind?:number;content:string;tags:unknow
  let remaining=1024;return bodyTokens(event,text).flatMap((token):BodyToken[]=>{
   if(token.type!=='text'||!remaining)return [token];const result:BodyToken[]=[];let end=0;
   for(const match of token.text.matchAll(bodyPattern)){
-   if(!remaining)break;if(!/^nostr:/i.test(match[0]))continue;const reference=decodeEventReference(match[0]);if(!reference)continue;
+   if(!remaining)break;if(!/^(?:nostr:|naddr1)/i.test(match[0]))continue;const reference=decodeEventReference(match[0]);if(!reference)continue;
    if(match.index>end)result.push({type:'text',text:token.text.slice(end,match.index)});result.push({type:'event',reference,raw:match[0],linkOnly:true});remaining--;end=match.index+match[0].length;
   }
   if(!end)return [token];if(end<token.text.length)result.push({type:'text',text:token.text.slice(end)});return result;

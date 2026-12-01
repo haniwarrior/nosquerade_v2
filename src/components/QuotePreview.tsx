@@ -1,3 +1,4 @@
+import {referenceKey,coordinateOf} from '../post/coordinate';
 import {LookupError} from '../nostr/repository';
 import {isUnsupportedEvent} from '../event/display';
 import {EventKindBadge} from './EventKindBadge';
@@ -16,12 +17,12 @@ import {firstReferenceLine} from '../post/reference';
 import {PostBody} from './PostBody';
 import {useEffect,useRef,useState,useMemo} from 'react';
 import type {Lookup} from '../nostr/repository';
-import type {EventReference} from '../post/reply';
+import type {DisplayReference} from '../post/coordinate';
 import type {Note} from '../timeline/store';
 import {localTime} from '../post/time';
-export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden,displayReference=true,inline=false}:{inline?:boolean;displayReference?:boolean;reference:EventReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
+export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden,displayReference=true,inline=false}:{inline?:boolean;displayReference?:boolean;reference:DisplayReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
   const fetch=useMemo(()=>lookup&&(displayReference?referenceLookup(lookup):lookup),[lookup,displayReference]);
-  const identity=JSON.stringify([reference.id,reference.expectedKind,reference.expectedAuthor]);
+  const identity=JSON.stringify([referenceKey(reference),reference.expectedKind,reference.expectedAuthor]);
   const element=useRef<HTMLSpanElement & HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note;message?:string}>({id:identity,status:'idle'});
   useEffect(()=>{
@@ -29,7 +30,7 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
     let alive=true,request:AbortController|undefined;
     const observer=new IntersectionObserver(entries=>{
       if(!alive||!compact&&finished.current===identity)return;
-      if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:identity,status:'idle'});if(compact){finished.current='';onHidden?.(reference.id);}return;}
+      if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:identity,status:'idle'});if(compact){finished.current='';onHidden?.(referenceKey(reference));}return;}
       if(request||known&&(eventPageKind(known.kind)||isUnsupportedEvent(known))&&referenceMatches(reference.address?reference:{...reference,purpose:'reference'},known)||finished.current===identity)return;const controller=new AbortController();request=controller;setState({id:identity,status:'loading'});
       fetch(reference,controller.signal).then(async note=>{
         if(!referenceMatches(reference.address?reference:{...reference,purpose:'reference'},note))throw new LookupError('invalid');

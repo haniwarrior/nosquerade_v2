@@ -60,7 +60,7 @@ test('IndexedDB evidence is bounded, account-separated, age-independent and dura
 
 test('background target lookup does not occupy UI preview queue and shares in-flight event IDs',async()=>{
  const {EventRepository}=await import('../src/nostr/repository'),f=await publicFixture(),jobs=new Map<string,(v:any)=>void>();let calls=0;
- const repo=new EventRepository(()=>undefined,ref=>{calls++;return new Promise(r=>jobs.set(ref.id,r));});const a=new AbortController(),b=new AbortController(),id='c'.repeat(64);
+ const repo=new EventRepository(()=>undefined,ref=>{calls++;return new Promise(r=>jobs.set(ref.id!,r));});const a=new AbortController(),b=new AbortController(),id='c'.repeat(64);
  try{const background=repo.getBackground({id:f.target.id},a.signal),foreground=repo.getPreview({id},b.signal);await wait(()=>jobs.size===2);assert.equal(calls,2);const shared=repo.get({id:f.target.id},new AbortController().signal);await new Promise(r=>setTimeout(r,5));assert.equal(calls,2);jobs.get(f.target.id)!(f.target);jobs.get(id)!({...f.target,id});await Promise.all([background,foreground,shared]);}finally{repo.dispose();}
 });
 test('public failure/missing responses never clear an existing local proof, and multiple public Zaps remain deduplicated',async()=>{

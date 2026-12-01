@@ -1,3 +1,4 @@
+import {coordinateOf,type DisplayReference} from './coordinate';
 import {validPoll} from '../poll/data';
 import {validReaction} from './reactionEvent';
 import {commentThread,referenceMatches,actionableComment} from './comment';
@@ -17,7 +18,7 @@ function directedReply(note:Note,viewer:string,parent:string,known?:KnownEvent){
   return authors.has(viewer)||target?.pubkey===viewer||note.tags.some(t=>Array.isArray(t)&&t[0]==='p'&&t.every(v=>typeof v==='string')&&validKey(t[1])&&t[1]===viewer);
 }
 /** Classification is independent of React and CSS values, and does no fetching. */
-export function postPresentation(note:Note,viewer?:string,reference?:Note,known?:KnownEvent,targets?:{quote?:EventReference;repost?:EventReference}){
+export function postPresentation(note:Note,viewer?:string,reference?:Note,known?:KnownEvent,targets?:{quote?:DisplayReference;repost?:EventReference}){
   const reply=replyTarget(note),mention=hasMention(note);
   let directed=false;
   if(validKey(viewer)){
@@ -28,7 +29,7 @@ export function postPresentation(note:Note,viewer?:string,reference?:Note,known?
     }else if(note.kind===1){
       directed=mentionTargets(note).has(viewer)||!!reply&&directedReply(note,viewer,reply.id,known);
       const quote=targets?targets.quote:quotePresentation(note).target;
-      const source=quote&&(reference?.id===quote.id?reference:known?.(quote.id));
+      const source=quote&&!coordinateOf(quote)&&quote.id&&(reference?.id===quote.id?reference:known?.(quote.id));
       directed ||=!!source&&source.id===quote!.id&&(source.kind===1||validPoll(source)||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
     }else if(note.kind===6||note.kind===16){
       const target=targets?targets.repost:repostTarget(note);const source=target&&(reference?.id===target.id?reference:known?.(target.id));

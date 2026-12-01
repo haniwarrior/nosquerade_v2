@@ -33,19 +33,19 @@ test('Reaction reference reuses recipient validation and only the final e relay 
 });
 test('Reaction detail uses held/pending and LRU before lookup; ID/hint flow through unchanged, targets never inserted',async()=>{
   const store=new TimelineStore(0,[]);store.setReactionOwner(self);store.receive(reaction);store.setAtTop(false);store.receive(note);
-  let requests=0;const repo=new EventRepository(store.findEvent,async ref=>{requests++;assert.equal(ref.id,id);assert.equal(ref.relayHint,'wss://relay.example');return note;});
+  let requests=0;const repo=new EventRepository(store.findEvent,async ref=>{requests++;assert.equal(ref.id!,id);assert.equal(ref.relayHint,'wss://relay.example');return note;});
   let controller=new DetailController(repo.get);controller.open(reactionReference(reaction,self)!,reaction.id,'reaction');await tick();
   assert.equal(controller.getSnapshot().note?.id,id);assert.equal(requests,0);controller.close();repo.dispose();
-  const remote=new EventRepository(()=>undefined,async ref=>{requests++;assert.equal(ref.id,id);assert.equal(ref.relayHint,'wss://relay.example');return note;});
+  const remote=new EventRepository(()=>undefined,async ref=>{requests++;assert.equal(ref.id!,id);assert.equal(ref.relayHint,'wss://relay.example');return note;});
   controller=new DetailController(remote.get);controller.open(reactionReference(reaction,self)!,reaction.id,'reaction');await tick();assert.equal(requests,1);
   controller.close();controller.open(reactionReference(reaction,self)!,reaction.id,'reaction');await tick();assert.equal(requests,1);
   assert.equal(store.getSnapshot().notes.length,1);assert.equal(store.getSnapshot().pendingCount,1);controller.close();remote.dispose();
 });
 test('Reaction detail follows Reply and Quote, restores reference type on back and rejects contradictory targets',async()=>{
-  const controller=new DetailController(async ref=>({...note,id:ref.id}));
+  const controller=new DetailController(async ref=>({...note,id:ref.id!}));
   controller.open(reactionReference(reaction,self)!,reaction.id,'reaction');await tick();
   for(const [ref,type]of [[replyTarget(note)!,'reply'],[quotePresentation(note).target!,'quote']] as const){
-    controller.follow(ref,type);await tick();assert.equal(controller.getSnapshot().note?.id,ref.id);
+    controller.follow(ref,type);await tick();assert.equal(controller.getSnapshot().note?.id,ref.id!);
     controller.back();await tick();assert.equal(controller.getSnapshot().note?.id,id);assert.equal(controller.getSnapshot().referenceType,'reaction');
   }controller.close();
   for(const invalid of [{...note,pubkey:other},{...note,kind:6},{...note,id:'f'.repeat(64)}]){

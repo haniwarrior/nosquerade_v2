@@ -27,7 +27,7 @@ async function setup(){
  const account=new AccountController({preferences:prefs,provider:()=>extension,setRelays:()=>{},restoreTimeline:persistence.load,applyTimeline:c=>store.restore(c.notes,c.position),query:async()=>new Promise(r=>{release=r;})});
  let previous:string|undefined,authors='';const binding=watchFollowTimeline(account,(key,values)=>{if(previous!==key){previous=key;store.reset(false,key);}const next=JSON.stringify(values);if(next!==authors){authors=next;store.retainAuthors(values);}},key=>store.setReactionOwner(key));
  let position:ScrollPosition|undefined;persistence.bind(account,store,()=>position=captureTimelinePosition(position));window.addEventListener('scroll',persistence.schedule,{passive:true});
- const lookup=async(ref:{id:string})=>{lookups++;const n=store.findEvent(ref.id)??map.get(ref.id);if(!n)throw Error('not found');return n;};
+ const lookup=async(ref:{id?:string})=>{lookups++;const n=store.findEvent(ref.id!)??map.get(ref.id!);if(!n)throw Error('not found');return n;};
  const composer=new ComposerController(account,()=>extension,async event=>{posts.push(event);return {accepted:true,relays:[]};},{preferences:prefs,knownEvent:id=>map.get(id)});
  async function run(){const out=document.getElementById('result')!;try{
  await wait(()=>store.getSnapshot().notes.length===45&&!store.isRestoring()&&!!release);check(account.getSnapshot().follow.status==='loading','kind3応答を待たず表示');check(document.querySelectorAll('[aria-label="タイムライン"] .post-card').length===45,'復元カード描画');

@@ -10,8 +10,8 @@ import '../src/styles/tokens.css';import '../src/styles/base.css';import '../src
 const signer=seckeySigner('1'.repeat(64)),store=new TimelineStore(0,[]),targets=new Map<string,Note>();
 const fetched:string[]=[];
 const repository=new EventRepository(store.findEvent,async(reference,signal)=>{
-  fetched.push(reference.id);await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,80);signal.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'));},{once:true});});
-  const note=targets.get(reference.id);if(!note)throw new LookupError('not-found');return note;
+  fetched.push(reference.id!);await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,80);signal.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'));},{once:true});});
+  const note=targets.get(reference.id!);if(!note)throw new LookupError('not-found');return note;
 });
 const sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 async function run(){

@@ -1,17 +1,19 @@
+import {isExpired} from 'rx-nostr';
 import {displayableEvent} from '../event/display';
 import {eventPageKind} from '../event/data';
 import {referenceLookup,unsupportedFromError,referenceFailure} from '../reference/lookup';
 import {referenceMatches} from '../post/comment';
 import {MAX_REFERENCES} from '../post/reference';
-import {isEventId,type EventReference} from '../post/reply';
+import {isEventId} from '../post/reply';
+import {referenceKey,validDisplayReference,coordinateOf,type DisplayReference} from '../post/coordinate';
 import type {Note} from '../timeline/store';
 import {LookupError,type Lookup} from '../nostr/repository';
 export type DetailReferenceType='reply'|'quote'|'repost'|'reaction'|'reference';
-export interface ReferenceItem {reference:EventReference;status:'idle'|'loading'|'ready'|'error';note?:Note;message?:string}
-export interface DetailState {articleMode?:import('../article/data').ArticleMode;referenceType?:DetailReferenceType;open:boolean;status:'loading'|'ready'|'error';note?:Note;message?:string;canBack:boolean;list?:{key:string;items:readonly ReferenceItem[];total:number}}
+export interface ReferenceItem {reference:DisplayReference;status:'idle'|'loading'|'ready'|'error';note?:Note;message?:string}
+export interface DetailState {pageKey?:string;articleMode?:import('../article/data').ArticleMode;referenceType?:DetailReferenceType;open:boolean;status:'loading'|'ready'|'error';note?:Note;message?:string;canBack:boolean;list?:{key:string;items:readonly ReferenceItem[];total:number}}
 const initial:DetailState={open:false,status:'loading',canBack:false};
-type PostPage=EventReference&{mode:'post';referenceType:DetailReferenceType};
-type ListPage={mode:'list';key:string;origin:string;targets:EventReference[];items:ReferenceItem[]};
+type PostPage=DisplayReference&{mode:'post';referenceType:DetailReferenceType;resolved?:Note};
+type ListPage={mode:'list';key:string;origin:string;targets:DisplayReference[];items:ReferenceItem[]};
 type Page=PostPage|ListPage;
 export class DetailController {
  private state=initial;private listeners=new Set<()=>void>();private trail:Page[]=[];private origin='';private abort?:AbortController;private revision=0;private listRunning?:ListPage;
@@ -19,14 +21,14 @@ export class DetailController {
  getSnapshot=()=>this.state;
  subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
  private publish(state:DetailState){this.state=state;this.listeners.forEach(fn=>fn());}
- open=(target:EventReference,origin:string,referenceType:DetailReferenceType='reply')=>{this.origin=origin;this.trail=[{...target,mode:'post',referenceType}];this.load(this.trail[0]);};
- follow=(target:EventReference,referenceType:DetailReferenceType='reply')=>{
+ open=(target:DisplayReference,origin:string,referenceType:DetailReferenceType='reply')=>{this.origin=origin;this.trail=[{...target,mode:'post',referenceType}];this.load(this.trail[0]);};
+ follow=(target:DisplayReference,referenceType:DetailReferenceType='reply')=>{
   if(this.state.status!=='ready')return;
-  if(target.id===this.origin||this.trail.some(p=>p.mode==='post'&&p.id===target.id)){this.publish({...this.state,message:'循環した参照のため、これ以上さかのぼれません。'});return;}
+  if(referenceKey(target)===this.origin||this.trail.some(p=>p.mode==='post'&&referenceKey(p)===referenceKey(target))){this.publish({...this.state,message:'循環した参照のため、これ以上さかのぼれません。'});return;}
   if(!this.canPush())return;this.trail.push({...target,mode:'post',referenceType});this.load(this.trail.at(-1)!);
  };
- openReferences=(targets:readonly EventReference[],origin:string)=>{
-  const unique=new Map<string,EventReference>();for(const ref of targets){if(isEventId(ref.id)&&!unique.has(ref.id)&&unique.size<MAX_REFERENCES)unique.set(ref.id,{...ref});}
+ openReferences=(targets:readonly DisplayReference[],origin:string)=>{
+  const unique=new Map<string,DisplayReference>();for(const ref of targets){if(validDisplayReference(ref)&&!unique.has(referenceKey(ref))&&unique.size<MAX_REFERENCES)unique.set(referenceKey(ref),{...ref});}
   if(!unique.size)return;const key=origin+':'+[...unique.keys()].join(',');
   if(this.state.open&&this.trail.some(p=>p.mode==='list'&&p.key===key)){this.publish({...this.state,message:'循環した参照のため、これ以上さかのぼれません。'});return;}
   if(this.state.open&&!this.canPush())return;
@@ -43,17 +45,18 @@ export class DetailController {
  private load(page:Page){
   this.abort?.abort();this.listRunning=undefined;
   if(page.mode==='list'){this.loadList(page);return;}
+  if(coordinateOf(page)&&page.resolved&&!isExpired(page.resolved)){this.publish({open:true,status:'ready',referenceType:page.referenceType,note:page.resolved,pageKey:referenceKey(page)+'@'+page.resolved.id,articleMode:page.articleMode,canBack:this.trail.length>1});return;}
   const job=new AbortController();this.abort=job;const revision=++this.revision;
   let pending:Promise<Note>;try{pending=(page.referenceType==='quote'||page.referenceType==='reference'?referenceLookup(this.lookup):this.lookup)(page,job.signal);}catch(error){pending=Promise.reject(error);}
   this.publish({open:true,referenceType:page.referenceType,status:'loading',canBack:this.trail.length>1});
   pending.then(note=>{
    const display=page.referenceType==='quote'||page.referenceType==='reference';
    if(display){if(!referenceMatches({...page,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');}
-   else if(![1,7,20,21,22,1068,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
+   else if(coordinateOf(page)||![1,7,20,21,22,1068,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
    return note;
   }).then(note=>{
-   if(revision!==this.revision||job.signal.aborted)return;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,articleMode:page.articleMode??(note.kind===30023?'fixed':undefined),canBack:this.trail.length>1});
-  },error=>{if(revision!==this.revision||job.signal.aborted)return;void unsupportedFromError(error,page,job.signal).then(note=>{if(revision!==this.revision||job.signal.aborted)return;this.publish(note?{open:true,referenceType:page.referenceType,status:'ready',note,canBack:this.trail.length>1}:{open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});});
+   if(revision!==this.revision||job.signal.aborted)return;if(coordinateOf(page))page.resolved=note;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,articleMode:page.articleMode??(note.kind===30023?(coordinateOf(page)?'latest':'fixed'):undefined),canBack:this.trail.length>1});
+  },error=>{if(revision!==this.revision||job.signal.aborted)return;void unsupportedFromError(error,page,job.signal).then(note=>{if(revision!==this.revision||job.signal.aborted)return;if(note&&coordinateOf(page))page.resolved=note;this.publish(note?{open:true,referenceType:page.referenceType,status:'ready',note,pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,canBack:this.trail.length>1}:{open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});});
  }
  private loadList(page:ListPage){
   const job=new AbortController();this.abort=job;const revision=++this.revision;this.listRunning=page;

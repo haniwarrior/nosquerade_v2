@@ -10,7 +10,7 @@ import {EventRepository,LookupError} from '../src/nostr/repository';
 import '../src/styles/tokens.css';import '../src/styles/base.css';import '../src/styles/layout.css';import '../src/styles/post-card.css';
 const signer=seckeySigner('1'.repeat(64)),other=seckeySigner('2'.repeat(64));
 const store=new TimelineStore(0,[]),targets=new Map<string,Note>();let lookups=0;const lookupIds=new Map<string,number>(),signals=new Map<string,AbortSignal>();const timeouts=new Set<string>();
-const events=new EventRepository(store.findEvent,async(ref,signal)=>{signals.set(ref.id,signal);lookups++;lookupIds.set(ref.id,(lookupIds.get(ref.id)??0)+1);await new Promise(r=>setTimeout(r,100));if(timeouts.has(ref.id))throw new LookupError('timeout');const note=targets.get(ref.id);if(!note)throw new LookupError('not-found');return note;});
+const events=new EventRepository(store.findEvent,async(ref,signal)=>{signals.set(ref.id!,signal);lookups++;lookupIds.set(ref.id!,(lookupIds.get(ref.id!)??0)+1);await new Promise(r=>setTimeout(r,100));if(timeouts.has(ref.id!))throw new LookupError('timeout');const note=targets.get(ref.id!);if(!note)throw new LookupError('not-found');return note;});
 const known=(id:string)=>events.peek(id)??store.findEvent(id);
 const memory=new Map<string,string>();
 const wait=async(fn:()=>unknown,label='wait')=>{for(let i=0;i<300;i++){if(fn())return;await new Promise(r=>setTimeout(r,20));}throw Error(label);};

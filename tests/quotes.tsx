@@ -19,7 +19,7 @@ const repository=new EventRepository(store.findEvent,(reference,signal)=>new Pro
   started++;active++;peak=Math.max(peak,active);let done=false;
   const finish=(fn:()=>void)=>{if(done)return;done=true;active--;clearTimeout(timer);signal.removeEventListener('abort',cancel);fn();};
   const cancel=()=>finish(()=>reject(new DOMException('Aborted','AbortError')));
-  const timer=setTimeout(()=>finish(()=>{const event=targets.get(reference.id);if(event)resolve(event);else reject(new LookupError('not-found'));}),250);
+  const timer=setTimeout(()=>finish(()=>{const event=targets.get(reference.id!);if(event)resolve(event);else reject(new LookupError('not-found'));}),250);
   signal.addEventListener('abort',cancel,{once:true});
 }));
 function Fixture(){

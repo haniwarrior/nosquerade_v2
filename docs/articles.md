@@ -196,3 +196,8 @@ npm test **563/563成功**、npm run build成功（既存チャンク/動的impo
 reference-display.htmlの320px／1280px×通常／こたつでPASS。段落・リスト・番号付きリスト・見出し・引用・強調・複数列表を含む12枚すべてのReferenceの左右端が一致した。320px時はleft=42.10/right=277.90/width=235.80px、1280px時はleft=297.10/right=982.90/width=685.80px（iframe内座標）。DOMと矩形で日時背景帯内のkindボタン包含、未対応表示、コード原文・既存CW・ナビゲーションも確認した。
 
 `npm test`706件成功、`npm run build`成功（既存警告あり）、`git diff --check`成功。iPhone Safari/PWA実機は未確認。既存未コミット変更を維持し、commit・push・デプロイは行わない。
+
+
+## 2026-12-01：naddrからの記事参照
+
+本文／Markdown ASTはnaddrをID参照と同じ表示処理へ渡す。段落・リスト・引用・表でも記事幅を基準とするReference配置、コード／通常リンク除外、CWを維持する。kind30023のnaddrは既存の座標取得を汎用化した有限取得で最新版を選び、note/neventは固定版のまま。座標qの一意Quoteと複数引用Reference、未対応座標kindの共通カード、内側の短いリンクも共通経路を使う。版の選択・通信上限・試験は [references.md](references.md) の第3段階に記録した。

@@ -23,7 +23,7 @@ const profiles=new ProfileRepository(async(ref,signal)=>{
   return profileInfo({kind:0,content:JSON.stringify(data)}as Note);
  }finally{active--;}
 });
-const events=new EventRepository(store.findEvent,async ref=>{requests++;return targets.get(ref.id)!;});
+const events=new EventRepository(store.findEvent,async ref=>{requests++;return targets.get(ref.id!)!;});
 const user=()=>document.querySelector<HTMLDialogElement>('.user-info[open]')!,detail=()=>document.querySelector<HTMLDialogElement>('.post-modal[open]')!;
 const close=async()=>{user().querySelector<HTMLButtonElement>('.user-info__close')!.click();await wait(()=>!user());};
 async function setup(){

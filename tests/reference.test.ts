@@ -4,9 +4,9 @@ const id=(n:number)=>n.toString(16).padStart(64,'0'),uri=(n:number)=>'nostr:'+be
 const wait=async(fn:()=>unknown)=>{for(let i=0;i<500;i++){if(fn())return;await new Promise(r=>setTimeout(r,2));}throw Error('timeout');};
 test('Reference tokens preserve text order, deduplicate IDs, exclude standard/Primal Quote matches and safely bound parsing',()=>{
  const e=note(`before ${uri(1)} between ${uri(2)} again ${uri(1)} end ${uri(3)}`,[['q',id(3)]]),before=JSON.stringify(e),p=referencePresentation(e);
- assert.deepEqual(p.references.map(r=>r.id),[id(1),id(2)]);assert.equal(p.tokens.filter(t=>t.type==='event'&&!t.linkOnly).length,2);assert.equal(JSON.stringify(e),before);assert.equal(referenceTokens(e),referenceTokens(e));
+ assert.deepEqual(p.references.map(r=>r.id!),[id(1),id(2)]);assert.equal(p.tokens.filter(t=>t.type==='event'&&!t.linkOnly).length,2);assert.equal(JSON.stringify(e),before);assert.equal(referenceTokens(e),referenceTokens(e));
  assert.equal(quotePresentation(e).target?.id,id(3));assert.deepEqual(referencePresentation(note(uri(1),[['e',id(1),'','mention']])).references,[]);
- assert.deepEqual(referencePresentation(note(uri(1),[['e',id(2),'','reply']])).references.map(r=>r.id),[id(1)]);
+ assert.deepEqual(referencePresentation(note(uri(1),[['e',id(2),'','reply']])).references.map(r=>r.id!),[id(1)]);
  for(const invalid of ['nostr:note1invalid','nostr:nevent1broken','nostr:naddr1invalid'])assert.equal(referencePresentation(note(invalid)).references.length,0);
  assert.equal(referencePresentation(note(Array.from({length:200},(_,i)=>uri(i+1)).join('\n'))).references.length,MAX_REFERENCES);
  assert.equal(bodyTokens(note(uri(1)))[0].type,'event');
@@ -28,7 +28,7 @@ test('display names unify display_name then displayName then name/username witho
 });
 test('first-line preview adds ellipsis only for following nonempty lines; width truncation stays CSS-based',()=>{assert.equal(firstReferenceLine('short'),'short');assert.equal(firstReferenceLine('first\nsecond'),'first…');assert.equal(firstReferenceLine('first\r\n\r\nsecond'),'first…');assert.equal(firstReferenceLine('first\n'),'first');});
 test('Reference list only requests five initially, then five more; failures keep their positions and back preserves list',async()=>{
- const refs=Array.from({length:12},(_,i)=>({id:id(i+1)})),calls:string[]=[];const c=new DetailController(async ref=>note('detail',[],Number(BigInt('0x'+ref.id))),async ref=>{calls.push(ref.id);if(ref.id===id(3))throw new LookupError('not-found');return note('body',[],Number(BigInt('0x'+ref.id)));});
+ const refs=Array.from({length:12},(_,i)=>({id:id(i+1)})),calls:string[]=[];const c=new DetailController(async ref=>note('detail',[],Number(BigInt('0x'+ref.id!))),async ref=>{calls.push(ref.id!);if(ref.id===id(3))throw new LookupError('not-found');return note('body',[],Number(BigInt('0x'+ref.id!)));});
  try{c.openReferences(refs,id(999));await wait(()=>c.getSnapshot().list?.items.filter(r=>r.status==='ready'||r.status==='error').length===5);assert.equal(calls.length,5);assert.equal(c.getSnapshot().list?.items[2].status,'error');c.moreReferences();await wait(()=>calls.length===10&&c.getSnapshot().list?.items[9].status==='ready');c.follow({id:id(101)},'reply');await wait(()=>c.getSnapshot().note?.id===id(101));c.back();await wait(()=>c.getSnapshot().list?.items.length===10);assert.equal(calls.length,10);c.moreReferences();await wait(()=>calls.length===12&&c.getSnapshot().list?.items[11].status==='ready');assert.equal(c.getSnapshot().list?.items.length,c.getSnapshot().list?.total);}finally{c.close();}
 });
 test('Reference close and navigation cancel pending work; late responses cannot restore closed state',async()=>{
@@ -36,5 +36,5 @@ test('Reference close and navigation cancel pending work; late responses cannot 
 });
 test('Reference nested lists share a single bounded history; generic ID adapter calls the lookup only once',async()=>{
  const calls:(number|undefined)[]=[];const lookup=referenceLookup(async ref=>{calls.push(ref.expectedKind);assert.equal(ref.purpose,'reference');return {...note('',[],1),kind:1111};});assert.equal((await lookup({id:id(1)},new AbortController().signal)).kind,1111);assert.deepEqual(calls,[undefined]);
- const c=new DetailController(async()=>note('',[],1));try{c.openReferences([{id:id(1)}],id(999));await wait(()=>c.getSnapshot().list?.items[0].status==='ready');c.openReferences([{id:id(2)}],id(1));assert.equal(c.getSnapshot().canBack,true);c.back();assert.equal(c.getSnapshot().list?.items[0].reference.id,id(1));c.openReferences([{id:id(1)}],id(999));assert.match(c.getSnapshot().message!,/循環/);}finally{c.close();}
+ const c=new DetailController(async()=>note('',[],1));try{c.openReferences([{id:id(1)}],id(999));await wait(()=>c.getSnapshot().list?.items[0].status==='ready');c.openReferences([{id:id(2)}],id(1));assert.equal(c.getSnapshot().canBack,true);c.back();assert.equal(c.getSnapshot().list?.items[0].reference.id!,id(1));c.openReferences([{id:id(1)}],id(999));assert.match(c.getSnapshot().message!,/循環/);}finally{c.close();}
 });
