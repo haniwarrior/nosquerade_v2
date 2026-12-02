@@ -39,6 +39,9 @@ export class TimelineStore {
   private pending: Note[] = [];
   private reactionOwner?:string;
   private knownReactionTarget?:KnownEvent;
+  private mute?:{owner?:string;show:(key:string)=>boolean};
+  setMuteFilter=(owner:string|undefined,show?:((key:string)=>boolean))=>{this.mute=show?{owner,show}:undefined;this.refreshReplyView();};
+  private showMute=(note:Note)=>!this.mute||this.mute.owner!==this.snapshot.owner||this.mute.show(note.pubkey);
   private filter?:{owner?:string;authors:Set<string>;settings:ReplyFilterSettings;mentions:ReplyFilterSettings;known?:Known};
   private feedTab:'home'|'inbox'='home';private inboxAtTop=false;private inboxVisited=false;private inboxShown:Note[]=[];private inboxPending:Note[]=[];
   private parents=new Map<string,Note>();
@@ -54,7 +57,7 @@ export class TimelineStore {
   retainedEvents=()=>[...new Map([...this.snapshot.notes,...this.pending,...this.inboxShown,...this.inboxPending].map(n=>[n.id,n])).values()];
   setReplyFilter=(owner:string|undefined,authors:readonly string[],settings:ReplyFilterSettings,known?:Known,mentions:ReplyFilterSettings=replyFilterSettings(null))=>{this.filter={owner,authors:new Set(authors),settings,mentions,known};this.refreshReplyView();};
   rememberReplyParent=(event:Note)=>{this.parents.delete(event.id);this.parents.set(event.id,event);let size=[...this.parents.values()].reduce((n,e)=>n+bytes(e),0);while(this.parents.size>PARENT_COUNT+INBOX_PARENT_COUNT||size>PARENT_BYTES+INBOX_PARENT_BYTES){const id=this.parents.keys().next().value!;size-=bytes(this.parents.get(id)!);this.parents.delete(id);}this.refreshReplyView();};
-  private visible=(notes:readonly Note[])=>this.filter?notes.filter(n=>showHome(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.filter!.mentions,this.knownEvent)):notes;
+  private visible=(notes:readonly Note[])=>notes.filter(n=>this.showMute(n)&&(!this.filter||showHome(n,this.filter.owner,this.filter.authors,this.filter.settings,this.filter.mentions,this.knownEvent)));
   refreshReplyView=()=>{
     for(const n of [...this.snapshot.notes,...this.pending])this.addInbox(n);
     const notes=this.visible(this.snapshot.notes),pending=this.visible(this.pending).length,inbox=this.inboxVisible(this.inboxShown),inboxPending=this.inboxVisible(this.inboxPending).length;
@@ -128,12 +131,12 @@ export class TimelineStore {
   }
   receiveInbox=(event:Note)=>{this.addInbox(event);this.publish({});};
   setFeedTab=(tab:'home'|'inbox')=>{this.feedTab=tab;if(tab==='home')this.atTop=false;else{this.inboxAtTop=false;if(!this.inboxVisited){this.inboxVisited=true;this.inboxShown=bounded([...this.inboxShown,...this.inboxPending],100,2*1024*1024);this.inboxPending=[];}}this.publish({});};
-  private inboxVisible=(notes:readonly Note[])=>this.filter?notes.filter(n=>!isExpired(n)&&showInbox(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.filter!.mentions,this.knownEvent)):[];
+  private inboxVisible=(notes:readonly Note[])=>this.filter?notes.filter(n=>this.showMute(n)&&!isExpired(n)&&showInbox(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.filter!.mentions,this.knownEvent)):[];
   private publish(update: Partial<TimelineSnapshot>) {
     this.snapshot = { ...this.snapshot, ...update };
     for(const n of [...this.snapshot.notes,...this.pending])this.addInbox(n);
     const inbox=this.inboxVisible(this.inboxShown),previous=this.snapshot.inboxNotes;this.snapshot={...this.snapshot,inboxNotes:previous?.length===inbox.length&&previous.every((n,i)=>n===inbox[i])?previous:inbox,inboxPendingCount:this.inboxVisible(this.inboxPending).length};
-    if(this.filter){const visible=this.visible(this.snapshot.notes);const old=this.snapshot.visibleNotes;this.snapshot={...this.snapshot,visibleNotes:old?.length===visible.length&&old.every((n,i)=>n===visible[i])?old:visible,visiblePendingCount:this.visible(this.pending).length};}
+    if(this.filter||this.mute){const visible=this.visible(this.snapshot.notes);const old=this.snapshot.visibleNotes;this.snapshot={...this.snapshot,visibleNotes:old?.length===visible.length&&old.every((n,i)=>n===visible[i])?old:visible,visiblePendingCount:this.visible(this.pending).length};}
     this.listeners.forEach(listener => listener());
   }
   setAtTop = (value: boolean) => {
