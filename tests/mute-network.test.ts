@@ -1,3 +1,6 @@
+import {eventPublisher} from '../src/nostr/publish';
+import {MuteUpdateController} from '../src/mute/update';
+import type {AccountController} from '../src/account/controller';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createServer} from 'node:http';import {WebSocket,WebSocketServer} from 'ws';
 import {createRxNostr,Nip11Registry} from 'rx-nostr';import {seckeySigner} from '@rx-nostr/crypto';
@@ -29,4 +32,14 @@ test('NIP11 reduces limit, skips insufficient subscription/message budget; maxim
   rx.setDefaultRelays([relays[0].url]);Nip11Registry.set(relays[0].url,{limitation:{max_subscriptions:1}});assert.equal((await q(owner,10000,new AbortController().signal)).reason,'limit');Nip11Registry.set(relays[0].url,{limitation:{max_message_length:10}});assert.equal((await q(owner,10000,new AbortController().signal)).reason,'limit');
   rx.setDefaultRelays([]);assert.equal((await q(owner,10000,new AbortController().signal)).reason,'unavailable');const job=new AbortController();job.abort();await assert.rejects(muteQuery(rx,()=>[])(owner,10000,job.signal),{name:'AbortError'});
  }finally{rx.dispose();for(const r of relays){Nip11Registry.set(r.url,{});await r.close();}}
+});
+
+test('local WebSocket unmute: partial read, signed retry, positive OK, persistence and rollback protection share the pool',async()=>{
+ let current=await note(10,[['p',key],['word','keep']]),accepted=false;const ids:string[]=[],saved:any[]=[];
+ const online=await relay((ws,m)=>{if(m[0]==='REQ')send(ws,m[1],current);if(m[0]==='EVENT'){ids.push(m[1].id);if(accepted)current=m[1];ws.send(JSON.stringify(['OK',m[1].id,accepted,accepted?'':'denied']));}}),silent=await relay(()=>{}),rx=client([online.url,silent.url]);
+ const provider={getPublicKey:()=>signer.getPublicKey(),signEvent:(e:any)=>signer.signEvent(e)},state:any={pubkey:owner,method:'nip07',relaysReady:true,relays:[{url:online.url,read:true,write:true},{url:silent.url,read:true,write:false}]};
+ const account={getSnapshot:()=>state,getSigner:()=>provider,subscribe:()=>()=>{},acquireFollowWrite:()=>()=>{}} as unknown as AccountController;
+ const store=new MuteStore((o,k,s)=>replaceableQuery(rx,80,[])(o,k,s,k===30000?'mute':undefined),{read:async()=>undefined,write:async c=>{saved.push(c);},close:()=>{}},()=>provider),publish=eventPublisher(rx,200),update=new MuteUpdateController(account,store,publish);
+ try{store.configure(owner);await store.ready();await store.refresh();assert.equal(store.getSnapshot().coverage,'partial');await update.remove(key);assert.equal(update.getSnapshot().phase,'error');assert.equal(store.check(key).muted,true);accepted=true;await update.remove(key);assert.equal(update.getSnapshot().phase,'saved');assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.deepEqual(current.tags,[['word','keep']]);assert.equal(store.display(key),'show');assert.equal(saved.at(-1).event.id,current.id);await assert.rejects(publish(await note(1,[['d','mute']],'',30000),[online.url],new AbortController().signal));await assert.rejects(publish(await note(1,[],'',10001),[online.url],new AbortController().signal));}
+ finally{update.dispose();store.dispose();rx.dispose();await online.close();await silent.close();}
 });

@@ -1,3 +1,4 @@
+import {UnmuteButton,UnmuteFeedback} from './MuteList';
 import {useMuteDisplay} from '../mute/context';
 import {LightningAddress} from './LightningAddress';
 import {FollowSwitch} from './FollowSwitch';
@@ -46,7 +47,8 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'取得できませんでした。');}finally{if(!controller.signal.aborted){job.current=undefined;setBusy(false);}}
  }
  return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/><>{card.viewer===pubkey&&onEdit?<button className="user-page__edit" aria-label="プロフィールを編集" onClick={onEdit}>⚙️</button>:<FollowSwitch target={pubkey} controller={followController} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/>}</></div>
- {muteDisplay==='muted'&&<p className="fine-print" data-muted-user>ミュート中</p>}
+ {muteDisplay==='muted'&&<div className="mute-summary" data-muted-user><span className="fine-print">ミュート中</span><UnmuteButton target={pubkey}/></div>}
+ <UnmuteFeedback target={pubkey}/>
  <LightningAddress value={info?.lud16}/>
  {info?.about&&<About text={info.about} emojis={info.emojis} lookup={profileLookup}/>}</div>
  {muteDisplay==='show'&&state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}

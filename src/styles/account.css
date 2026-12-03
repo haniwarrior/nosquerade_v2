@@ -80,3 +80,8 @@
 .account-logout { margin-top: 24px; }
 
 .account-profile { color: var(--color-text); text-decoration: none; max-width: 100%; }
+
+.mute-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+button.mute-remove { flex: 0 0 auto; width: auto; min-height: 32px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+.mute-list .user-info__row { gap: 8px; }
+@media (pointer: coarse) { button.mute-remove { min-height: 44px; } }
