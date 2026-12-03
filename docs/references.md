@@ -105,7 +105,7 @@ naddr、aタグ座標参照、裸note/nevent、短い本文リンク、未対応
 
 Repositoryの検証を通った原本をマークし、unsupportedエラーの原本をDetailController・一覧・QuotePreview・イベントページで再利用する。独自Lookupからの原本は署名・ID・日時・サイズ・期限とID/author/kind制約を再検証する。kindヒントだけ、未取得、不正原本から未対応カードを作らない。
 
-共通PostCard／内側quote-cardの日時・背景・影・余白を使用し、本文は「未対応のイベントです」に固定する。未知contentをPostBodyで解析せず、CW下ではこの本文も解除までマウントしない。ヘッダー右側のkindボタンはhex IDだけをコピーし、成功／失敗を別々に通知する。失敗時は手動選択用IDを表示する。詳細のフッターは元のpubkeyの🎭だけで、送信可能kindは広げない。未発見・timeout・CLOSED・invalid・busyは別の取得状態案内とする。
+共通PostCard／内側quote-cardの日時・背景・影・余白を使用し、本文は「未対応のイベントです」に固定する。未知contentをPostBodyで解析せず、CW下ではこの本文も解除までマウントしない。ヘッダー右側のkindボタンはイベントIDとkindを含むneventをコピーし、成功／失敗を別々に通知する。失敗時は手動選択用IDを表示する。詳細のフッターは元のpubkeyの🎭だけで、送信可能kindは広げない。未発見・timeout・CLOSED・invalid・busyは別の取得状態案内とする。
 
 ### 本文内の参照と上限
 
@@ -164,3 +164,11 @@ reference-display.test.tsに信頼境界・共通カード・失敗状態・本�
 仕様の一次資料：[NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md)、[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)、[NIP-19](https://github.com/nostr-protocol/nips/blob/master/19.md)、[NIP-21](https://github.com/nostr-protocol/nips/blob/master/21.md)、[NIP-23](https://github.com/nostr-protocol/nips/blob/master/23.md)。
 
 第3段階の最終検証：`npm test`712件成功・失敗0、`npm run build`成功（既存の動的import混在／チャンクサイズ警告あり）、`git diff --check`成功。追加のnaddr専用6件も成功。main（開始時168bafc）を維持し、commit・push・デプロイは行っていない。
+
+## 2026-12-04：kindバッジのコピー形式
+
+共通EventKindBadgeは、検証済み原本のIDとkindをNIP-19 neventへ変換してコピーする。既存@scure/baseを用いるencodeEventLinkをeventLink.tsへ追加した。TLVはtype 3（kind、4バイトbig-endian）とtype 0（ID、32バイト）だけで、author・relay・nostr:は含めない。naddr経由でも解決したイベントの固定IDを使い、座標へ置き換えない。バッジの表示・クリック範囲・成功通知は維持し、エンコード／clipboard失敗は既存エラー表示にする。hexへ自動フォールバックしない。上記の過去の検証記録にあるhexコピーは今回変更した。
+
+提示されたkind:40の例との完全一致、既存デコーダーでのID/kind復元、1/1111/30023とuint32境界、不正ID/kind拒否を自動テストする。既存Reference表示UIのclipboard試験もneventへ更新する。イベント原本・取得・Quote/Repost送信・CSSは変更しない。
+
+最終検証：npm test 765件成功、npm run build成功、git diff --check成功。reference-display.htmlは320px／1280px×通常／こたつの4条件すべてPASS。neventコピー成功・clipboard失敗時のエラー通知・naddr解決原本のneventコピー・Reference一覧／詳細履歴・フォーカス・CW保護を確認。clipboardは模擬で、実OSの権限ダイアログとiPhone実機は未確認。既存のZap動的import／大容量チャンク警告は継続。

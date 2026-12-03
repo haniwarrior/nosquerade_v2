@@ -327,9 +327,9 @@ Zap送信の調査修正：Coinosの初期GETごとに変わるcallbackへ対応
 
 ## Referenceと本文Mention
 
-`nostr:naddr1…`と裸の`naddr1…`にも対応します。座標参照は共有接続で有限取得し、kind:30023は取得可能な最新版、note／neventは指定IDの固定版を表示します。未対応kindは検証済み原本から共通カードを表示し、kindバッジから実イベントのhex IDをコピーできます。座標qタグの一意Quote、複数引用のReference、Markdown、内側の短い参照リンクを共通処理へ接続しています。`/naddr1…`単独ページは対象外です。
+`nostr:naddr1…`と裸の`naddr1…`にも対応します。座標参照は共有接続で有限取得し、kind:30023は取得可能な最新版、note／neventは指定IDの固定版を表示します。未対応kindは検証済み原本から共通カードを表示し、kindバッジから実イベントのIDとkindを含むneventをコピーできます。座標qタグの一意Quote、複数引用のReference、Markdown、内側の短い参照リンクを共通処理へ接続しています。`/naddr1…`単独ページは対象外です。
 
-note／neventを本文内の日時＋1行プレビューと「📎 Reference」一覧で表示。既存Quote対象は除外し、同一IDの自動プレビューは重複表示しない。本文途中の参照も独立したカードにし、埋め込み内・重複・32件を超える参照は「参照イベントを表示」リンクから詳細へ進める。検証済みの未対応kindは共通カードとkindバッジで表示し、バッジからhexイベントIDをコピーできる。未取得・不正イベントとは区別し、未対応カードの操作はユーザー情報表示だけとする。一覧は5件ずつ取得・追加し、通常の投稿カードと共通フッター操作を利用する。npub（nostr:なしも対応）／nprofileは表示名を優先するクリック可能なMentionとして既存ユーザー情報モーダルへ接続する。aboutにも参照プレビューを表示する。上限・通信・検証記録は [docs/references.md](docs/references.md)。
+note／neventを本文内の日時＋1行プレビューと「📎 Reference」一覧で表示。既存Quote対象は除外し、同一IDの自動プレビューは重複表示しない。本文途中の参照も独立したカードにし、埋め込み内・重複・32件を超える参照は「参照イベントを表示」リンクから詳細へ進める。検証済みの未対応kindは共通カードとkindバッジで表示し、バッジからイベントIDとkindを含むneventをコピーできる。未取得・不正イベントとは区別し、未対応カードの操作はユーザー情報表示だけとする。一覧は5件ずつ取得・追加し、通常の投稿カードと共通フッター操作を利用する。npub（nostr:なしも対応）／nprofileは表示名を優先するクリック可能なMentionとして既存ユーザー情報モーダルへ接続する。aboutにも参照プレビューを表示する。上限・通信・検証記録は [docs/references.md](docs/references.md)。
 
 Quote／Referenceでは、検証済みの外部スコープkind:1111（ハッシュタグ・Web URL等）も表示できる。通常TL・ユーザーページ一覧・返信送信のNIP-22対応範囲は従来どおり。表示用検証・取得と操作制限の詳細は [docs/nip22-replies.md](docs/nip22-replies.md) と [docs/references.md](docs/references.md) を参照。
 
