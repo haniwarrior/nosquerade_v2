@@ -16,7 +16,17 @@ export function signerCall<T>(provider:Extension,call:()=>Promise<T>,signal:Abor
 }
 export function createSigner(session:Session,provider:()=>Promise<Extension>,current:()=>boolean):Signer {
  const check=()=>{if(!current())throw Error('認証状態が変更されました。ログインし直してください。');};
+ const crypto=(scheme:'nip44'|'nip04',operation:'encrypt'|'decrypt')=>async(peer:string,input:string)=>{
+  check();const p=await provider();check();const api=p[scheme],fn=api?.[operation];
+  if(!fn)throw new SignerCryptoError('unsupported');
+  if(session.method==='nip07'&&await p.getPublicKey()!==session.pubkey)throw new SignerCryptoError('stale');check();
+  const result=await fn.call(api,peer,input);check();
+  if(session.method==='nip07'&&await p.getPublicKey()!==session.pubkey)throw new SignerCryptoError('stale');check();
+  if(typeof result!=='string')throw new SignerCryptoError('invalid');return result;
+ };
  return {
+  nip44:{encrypt:crypto('nip44','encrypt'),decrypt:crypto('nip44','decrypt')},
+  nip04:{encrypt:crypto('nip04','encrypt'),decrypt:crypto('nip04','decrypt')},
   method:session.method,
   getPublicKey:async()=>{check();if(session.method==='nosskey')return session.pubkey;const key=await (await provider()).getPublicKey();check();return key;},
   signEvent:async input=>{
@@ -28,4 +38,17 @@ export function createSigner(session:Session,provider:()=>Promise<Extension>,cur
    check();return structuredClone(value);
   },
  };
+}
+
+export class SignerCryptoError extends Error {constructor(public code:'unsupported'|'stale'|'invalid'|'timeout'|'rejected'|'failed'){super('Signer cryptography: '+code);}}
+/** Preserve capability/rejection codes, without logging plaintext/ciphertext. */
+export async function signerCryptoCall<T>(provider:Extension,call:()=>Promise<T>,signal:AbortSignal){
+ try{return await extensionCall(call,signal,provider.method==='nosskey'?80000:15000,true);}
+ catch(error){if(signal.aborted)throw error;if(error instanceof SignerCryptoError)throw error;
+  const e=error as {code?:unknown;message?:string},message=typeof error==='string'?error:e?.message??'';
+  if(e?.code==='UNKNOWN_METHOD')throw new SignerCryptoError('unsupported');
+  if(e?.code==='USER_REJECTED'||e?.code===4001||/reject|denied|拒否/i.test(message))throw new SignerCryptoError('rejected');
+  if(/timed? ?out|タイムアウト/i.test(message))throw new SignerCryptoError('timeout');
+  throw new SignerCryptoError('failed');
+ }
 }

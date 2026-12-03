@@ -1,3 +1,5 @@
+import {MuteGate,MutedPlaceholder,useMuteDisplay,useMuteActive} from '../mute/context';
+import type {ComponentProps} from 'react';
 import type {DisplayReference} from '../post/coordinate';
 import {isUnsupportedEvent} from '../event/display';
 import {eventPageKind} from '../event/data';
@@ -34,7 +36,7 @@ import {reactionReference,reactionEventReference,type KnownEvent} from '../post/
 import {QuotePreview} from './QuotePreview';
 const ArticleBody=lazy(()=>import('../article/ArticleBody'));
 class ArticleFallback extends Component<{children:ReactNode;fallback:ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return {failed:true};}render(){return this.state.failed?this.props.fallback:this.props.children;}}
-export const PostCard = memo(function PostCard({ note, articleMode, profileLookup,prefetchAuthor=false,onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, reactionDetail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
+const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLookup,prefetchAuthor=false,onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, reactionDetail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
   note: Note;articleMode?:ArticleMode;profileLookup?:ProfileInfoLookup;prefetchAuthor?:boolean;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;reactionDetail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:DisplayReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
 }) {
   const unsupported=isUnsupportedEvent(note),unknown=!eventPageKind(note.kind);
@@ -51,6 +53,7 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
   const repost=repostTarget(note);
   const presentation=postPresentation(unknown?{...note,content:'',tags:[]}:note,viewer,reference,getKnownEvent,{quote:quote.target,repost});
   const reaction=detail||reactionDetail?reactionEventReference(note,getKnownEvent):reactionReference(note,viewer,getKnownEvent);
+  const innerDisplay=useMuteDisplay(reference?.pubkey),muteActive=useMuteActive();
   const state=displayState ?? presentation.state;
   const articleFallback=<div className="post-body">{note.kind===30023?articleMarkdown(note).plain:note.content}</div>;
   const body=unknown?<p role="status">{unsupported?'未対応のイベントです':'イベントを表示できませんでした。'}</p>:<>
@@ -68,6 +71,8 @@ export const PostCard = memo(function PostCard({ note, articleMode, profileLooku
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{(article?mentions.length>0:presentation.mention)&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentions,event.currentTarget,event.detail===0,'mention')}>@ Mention</button>}{references.length>0&&<button type="button" className="reference-badge" aria-haspopup="dialog" disabled={!referenceUI} onClick={e=>referenceUI?.open(references,note.id,e.currentTarget)}>📎 Reference</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}><ContentWarning note={note}>{body}</ContentWarning></div>:<ContentWarning note={note}>{body}</ContentWarning>}
-    <PostFooter pubkey={note.pubkey} authorOnly={unknown} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
+    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
   </article>;
 });
+
+export const PostCard=memo(function PostCard(props:ComponentProps<typeof VisiblePostCard>){return <MuteGate pubkey={props.note.pubkey} fallback={<article className={props.detail?'post-card post-card--detail':'post-card'} data-event-id={props.note.id}><MutedPlaceholder/></article>}><VisiblePostCard {...props}/></MuteGate>;});

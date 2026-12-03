@@ -1,3 +1,5 @@
+import {UnmuteButton,UnmuteFeedback} from './MuteList';
+import {useMuteDisplay} from '../mute/context';
 import {LightningAddress} from './LightningAddress';
 import {FollowSwitch} from './FollowSwitch';
 import type {FollowController} from '../follow/controller';
@@ -18,6 +20,7 @@ export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial
 export type PageTransportFactory=(key:string)=>PageTransport;
 const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
 export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease,onEdit}:{onEdit?:()=>void;pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
+ const muteDisplay=useMuteDisplay(pubkey);
  const [state,setState]=useState<UserPageState>(()=>readUserPage(cache,pubkey)??{notes:[],until:Math.floor(Date.now()/1000),more:true,loaded:false});
  const [info,setInfo]=useState<ProfileInfo|undefined>(()=>profileLookup?.peek?.(pubkey)??(!profileLookup?state.info:undefined));
  const latest=useRef(state);latest.current=state;
@@ -44,10 +47,12 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'取得できませんでした。');}finally{if(!controller.signal.aborted){job.current=undefined;setBusy(false);}}
  }
  return <section className="user-page" aria-label="ユーザーページ"><div className="post-card user-page__profile"><div className="user-info__row"><UserAvatar picture={info?.picture}/><ProfileIdentity pubkey={pubkey} info={info} priority={0}/><>{card.viewer===pubkey&&onEdit?<button className="user-page__edit" aria-label="プロフィールを編集" onClick={onEdit}>⚙️</button>:<FollowSwitch target={pubkey} controller={followController} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/>}</></div>
+ {muteDisplay==='muted'&&<div className="mute-summary" data-muted-user><span className="fine-print">ミュート中</span><UnmuteButton target={pubkey}/></div>}
+ <UnmuteFeedback target={pubkey}/>
  <LightningAddress value={info?.lud16}/>
  {info?.about&&<About text={info.about} emojis={info.emojis} lookup={profileLookup}/>}</div>
- {state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
+ {muteDisplay==='show'&&state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
  
- {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:state.notes.length===0?<p>投稿はありません。</p>:null}</div>
+ {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:muteDisplay==='show'&&state.notes.length===0?<p>投稿はありません。</p>:null}</div>
  </section>;
 }

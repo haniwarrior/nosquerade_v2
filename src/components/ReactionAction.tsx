@@ -1,3 +1,4 @@
+import {MuteContext} from '../mute/context';
 import {PostBody} from './PostBody';
 import {repostEvidence} from '../post/repostEvidence';
 import {reactionCustomChoices,type ReactionSelection} from '../reaction/events';
@@ -14,7 +15,8 @@ export function reactionDisplayTarget(note:Note):{id:string;kind:1|7|1068|1111}|
  const reference=repostTarget(note),kind=reference?(reference.expectedKind??1):note.kind,id=reference?.id??note.id;
  return [1,7,1068,1111].includes(kind)?{id,kind:kind as 1|7|1068|1111}:undefined;
 }
-export function ReactionAction({note}:{note:Note}){
+export function ReactionAction({note,targetAuthor}:{note:Note;targetAuthor?:string}){
+ const mute=useContext(MuteContext);const canRun=()=>!mute||mute.store.display(targetAuthor??note.pubkey,mute.viewer??null)==='show';
  const action=useContext(RepostContext),picker=useContext(EmojiPickerContext),button=useRef<HTMLButtonElement>(null);
  const displayTarget=reactionDisplayTarget(note),target=displayTarget?.id,targetKind=displayTarget?.kind;
  const get=()=>target?action?.controller.ownReactions.latest(target,targetKind):undefined;
@@ -22,12 +24,12 @@ export function ReactionAction({note}:{note:Note}){
  const snap=()=>{const s=action?.controller.getSnapshot();return s?JSON.stringify([s.owner,s.busy,s.writeReady,!!s.uploading,s.defaultReaction,s.reacting===note.id,s.reactionAccepted,s.reactionOrigin===note.id?s.reactionError:undefined]):'';};
  useSyncExternalStore(action?.controller.subscribe??noSubscribe,snap,snap);const state=action?.controller.getSnapshot();
  const choices=reactionCustomChoices(repostEvidence(note)??note,reaction);
- const run=(emoji:ReactionSelection)=>{if(action){action.before();void action.controller.react(note,emoji,action.lookup);}};
+ const run=(emoji:ReactionSelection)=>{if(action&&canRun()){action.before();void action.controller.react(note,emoji,action.lookup);}};
  const open=()=>{if(button.current&&!button.current.disabled){action?.controller.reactionTrace('picker-open');picker?.(button.current,run,choices);}};
  const latest=useRef(open);latest.current=open;const press=useRef(new ReactionPress(()=>latest.current())).current;
  useEffect(()=>()=>press.cancel(),[press,state?.owner]);
  if(!action)return <span className="post-action" data-post-action="like" role="img" aria-label="Like（未実装）">♡</span>;
  return <><button ref={button} type="button" className="post-action reaction-action" data-post-action="like" data-reacted={!!reaction} aria-label={reaction?`リアクションを変更：${reactionContent(reaction.content)}`:'リアクションする'} aria-description="クリックでデフォルト、長押しまたはShift+Enterで絵文字を選択" disabled={!target||!!state?.busy||!!state?.uploading||state?.writeReady===false} aria-busy={state?.reacting===note.id}
  onPointerDown={e=>{if(e.button===0&&e.isPrimary){action.controller.reactionTrace('pointer-down');press.down(e.pointerId,e.clientX,e.clientY);}}} onPointerMove={e=>{const r=e.currentTarget.getBoundingClientRect();press.move(e.pointerId,e.clientX,e.clientY,e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom);}} onPointerLeave={()=>press.leave()} onPointerCancel={()=>press.cancel()} onPointerUp={()=>press.up()} onContextMenu={e=>e.preventDefault()} onKeyDown={e=>{if(e.key==='Enter'&&e.shiftKey||e.key==='ContextMenu'){e.preventDefault();press.cancel();open();}}}
- onClick={e=>{action.controller.reactionTrace('click');if(e.detail!==0&&press.suppress){action.controller.reactionTrace('click-suppressed');return;}action.before();void action.controller.reactDefault(note,action.lookup);}}>{state?.reacting===note.id&&!state?.reactionAccepted?'…':reaction?(/^:[A-Za-z0-9_-]{1,100}:$/.test(reaction.content)?<PostBody note={reaction} inline truncate={false} references={false}/>:reactionContent(reaction.content)):'♡'}</button></>;
+ onClick={e=>{if(!canRun())return;action.controller.reactionTrace('click');if(e.detail!==0&&press.suppress){action.controller.reactionTrace('click-suppressed');return;}action.before();void action.controller.reactDefault(note,action.lookup);}}>{state?.reacting===note.id&&!state?.reactionAccepted?'…':reaction?(/^:[A-Za-z0-9_-]{1,100}:$/.test(reaction.content)?<PostBody note={reaction} inline truncate={false} references={false}/>:reactionContent(reaction.content)):'♡'}</button></>;
 }

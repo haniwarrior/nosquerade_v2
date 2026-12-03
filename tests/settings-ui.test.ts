@@ -8,7 +8,7 @@ import {TimelineStore,type Note} from '../src/timeline/store';
 const key='a'.repeat(64);
 const state=(logged=true):AccountState=>({pubkey:logged?key:undefined,busy:false,relays:[],source:'manual',follow:{status:'ready',keys:[]},server:{status:'idle'}});
 function controller(snapshot:AccountState){return {subscribe:()=>()=>{},getSnapshot:()=>snapshot} as unknown as AccountController;}
-const render=(panel:'home'|'settings'|'follows'|undefined,logged=true)=>renderToStaticMarkup(createElement(AccountArea,{controller:controller(state(logged)),panel,openPanel:()=>{},close:()=>{},connections:[]}));
+const render=(panel:'home'|'settings'|'follows'|'mutes'|undefined,logged=true)=>renderToStaticMarkup(createElement(AccountArea,{controller:controller(state(logged)),panel,openPanel:()=>{},close:()=>{},connections:[]}));
 test('header exposes only the accessible settings icon; timeline has no account npub',()=>{
   const html=renderToStaticMarkup(createElement(AccountHeader,{controller:controller(state()),openPanel:()=>{}}));
   assert.match(html,/aria-label="設定"[^>]*>⚙️<\/button>/);assert.doesNotMatch(html,/ログイン|ログアウト/);assert.doesNotMatch(html,/フォロー|リレー設定|npub/);
@@ -16,9 +16,10 @@ test('header exposes only the accessible settings icon; timeline has no account 
 });
 test('settings home shows account and whole-row menu; guest menus disabled',()=>{
   const html=render('home');assert.match(html,/account-profile/);assert.doesNotMatch(html,/現在のアカウント/);assert.match(html,/npub1/);assert.match(html,/aria-label="設定メニュー"/);assert.match(html,/← 戻る/);
-  const guest=render('home',false);assert.match(guest,/ログインすると/);assert.equal((guest.match(/disabled=""/g)??[]).length,2);assert.doesNotMatch(guest,/npub1/);
-  assert.match(html,/>リレー設定<\/span>/);assert.match(html,/<section hidden="" class="account-panel" aria-label="リレー設定">/);
+  const guest=render('home',false);assert.match(guest,/ログインすると/);assert.equal((guest.match(/disabled=""/g)??[]).length,3);assert.doesNotMatch(guest,/npub1/);
+  assert.match(html,/>リレー設定<\/span>.*>フォローリスト<\/span>.*>ミュートリスト<\/span>/);  assert.match(html,/>リレー設定<\/span>/);assert.match(html,/<section hidden="" class="account-panel" aria-label="リレー設定">/);
   assert.match(render('settings'),/<section class="account-panel" aria-label="リレー設定">/);
+  assert.match(render('mutes'),/<section class="account-panel" aria-label="ミュートリスト">/);
   assert.match(render('follows'),/<section class="account-panel" aria-label="フォローリスト">/);
 });
 test('settings pause buffers new events without changing visible timeline; resume preserves reading',()=>{
