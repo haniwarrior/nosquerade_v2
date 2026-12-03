@@ -25,14 +25,14 @@ test('public/private tags retain unknown fields/order, canonical keys only, stri
  assert.equal(await validMute(await event([['d','other']], '',10,30000),owner),undefined);assert.ok(await validMute(await event([['d','mute']], '',10,30000),owner));
  assert.equal(cipherScheme(cipher),'nip44');assert.equal(cipherScheme(iv),'nip04');assert.throws(()=>cipherScheme('garbage'));assert.throws(()=>cipherScheme('bad?iv=!'));
 });
-test('modern mixed list, duplicate origin, explicit self-decrypt, no plaintext persistence and cache revalidation',async()=>{
+test('modern mixed list, duplicate origin, explicit self-decrypt, authorized plaintext cache and original revalidation',async()=>{
  const tags=[['p',other],['e','thread'],['unknown','kept','extra']],raw=await event([['p',other],['word','keep']],cipher);let decrypts=0;
  const provider:Extension={getPublicKey:async()=>owner,nip44:{decrypt:async(peer,input)=>{assert.equal(peer,owner);assert.equal(input,cipher);decrypts++;return JSON.stringify(tags);}}};
  const f=await setup(raw,provider);try{
   assert.equal(decrypts,0);assert.equal(f.store.getSnapshot().privateStatus,'pending');assert.deepEqual(f.store.check(key),{muted:undefined});assert.deepEqual(f.store.check(other),{muted:true,origin:'public'});
   await Promise.all([f.store.decrypt(),f.store.decrypt()]);assert.equal(decrypts,1);assert.deepEqual(f.store.getSnapshot().privateTags,tags);assert.deepEqual(f.store.check(other),{muted:true,origin:'mixed'});assert.deepEqual(f.store.check(key),{muted:false});
-  const saved=f.map.get(owner)!;assert.deepEqual(Object.keys(saved).sort(),['event','owner','savedAt','version']);assert.equal(saved.event.content,cipher);assert.ok(!JSON.stringify(saved).includes('"thread"'));
-  const restored=new MuteStore(async()=>{throw Error('network');},f.storage,()=>provider);restored.configure(owner,'read');await restored.ready();assert.equal(restored.getSnapshot().privateStatus,'pending');assert.deepEqual(restored.getSnapshot().publicKeys,[other]);await restored.refresh();assert.deepEqual(restored.getSnapshot().publicKeys,[other]);restored.dispose();
+  const saved=f.map.get(owner)!;assert.deepEqual(Object.keys(saved).sort(),['decrypted','event','owner','savedAt','version']);assert.equal(saved.event.content,cipher);assert.deepEqual(saved.decrypted?.tags,tags);
+  const restored=new MuteStore(async()=>{throw Error('network');},f.storage,()=>provider);restored.configure(owner,'read');await restored.ready();assert.equal(restored.getSnapshot().privateStatus,'ready');assert.equal(decrypts,1);assert.deepEqual(restored.getSnapshot().publicKeys,[other]);await restored.refresh();assert.deepEqual(restored.getSnapshot().publicKeys,[other]);restored.dispose();
  }finally{f.store.dispose();}
 });
 test('empty modern beats legacy; legacy only after complete modern absence, never after partial/failure',async()=>{
@@ -67,12 +67,12 @@ for(const method of ['nip07','nosskey'] as const)test(`${method}: optional encry
  let release!:(s:string)=>void;raw.nip44!.decrypt=()=>new Promise(r=>{release=r;});const pending=s.nip44!.decrypt!(owner,'x');await tick();current=false;release('secret');await assert.rejects(pending,/認証状態/);
  const unavailable=createSigner({method,pubkey:owner},async()=>({getPublicKey:async()=>owner}),()=>true);await assert.rejects(unavailable.nip04!.decrypt!(owner,'x'),(e:unknown)=>e instanceof SignerCryptoError&&e.code==='unsupported');
 });
-test('crypto deadline and late account switch cannot return private data; private material never reaches console/storage',async t=>{
+test('crypto deadline and late account switch cannot return private data; private material never reaches console or authentication storage',async t=>{
  const original=setTimeout;let released!:(s:string)=>void;const controller=new AbortController(),p:Extension={getPublicKey:async()=>owner};
  t.mock.method(globalThis,'setTimeout',((fn:()=>void,ms:number)=>original(fn,ms===15000?1:ms)) as typeof setTimeout);
  await assert.rejects(signerCryptoCall(p,()=>new Promise<string>(r=>{released=r;}),controller.signal),(e:unknown)=>e instanceof SignerCryptoError&&e.code==='timeout');released('never returned');
  const logs:unknown[][]=[];for(const method of ['log','debug','info','warn','error'] as const)t.mock.method(console,method,(...args:unknown[])=>{logs.push(args);});
- const f=await setup(await event([],cipher),{getPublicKey:async()=>owner,nip44:{decrypt:async()=>JSON.stringify([['p',other]])}});try{await f.store.decrypt();assert.ok(f.store.getSnapshot().privateKeys.includes(other));assert.equal(logs.length,0);assert.deepEqual(Object.keys(f.map.get(owner)!).sort(),['event','owner','savedAt','version']);f.store.configure(other,'read',false);assert.equal(f.store.getSnapshot().event,undefined);assert.equal(f.store.getSnapshot().privateTags,undefined);}finally{f.store.dispose();}
+ const f=await setup(await event([],cipher),{getPublicKey:async()=>owner,nip44:{decrypt:async()=>JSON.stringify([['p',other]])}});try{await f.store.decrypt();assert.ok(f.store.getSnapshot().privateKeys.includes(other));assert.equal(logs.length,0);assert.deepEqual(Object.keys(f.map.get(owner)!).sort(),['decrypted','event','owner','savedAt','version']);f.store.configure(other,'read',false);assert.equal(f.store.getSnapshot().event,undefined);assert.equal(f.store.getSnapshot().privateTags,undefined);}finally{f.store.dispose();}
 });
 test('storage failure keeps network evidence; account-separated read cannot restore foreign original; original-size budget fixture',async()=>{
  const raw=await event([['p',other]]),storage:MuteStorage={read:async()=>({version:1,owner:other,event:raw,savedAt:Date.now()}),write:async()=>{throw Error('quota');},close:()=>{}},s=new MuteStore(async()=>result(raw),storage,()=>undefined);s.configure(owner);await s.ready();assert.equal(s.getSnapshot().event,undefined);await s.refresh();assert.equal(s.getSnapshot().event?.id,raw.id);assert.equal(s.getSnapshot().storageError,true);s.dispose();
@@ -85,5 +85,5 @@ test('uncancellable old approval keeps a single underlying request across read/a
 });
 test('unknown NIP44 version is unsupported, malformed ciphertext invalid, restore is cancelled on logout',async()=>{
  const f=await setup(await event([], 'AA'+'A'.repeat(130)),{getPublicKey:async()=>owner,nip44:{decrypt:async()=>{throw Error('must not run');}}});try{await f.store.decrypt();assert.equal(f.store.getSnapshot().privateStatus,'unsupported');assert.equal(f.store.getSnapshot().privateTags,undefined);}finally{f.store.dispose();}
- let signal!:AbortSignal;const s=new MuteStore(async()=>result(),{read:async(_o,input)=>{signal=input;return new Promise(resolve=>input.addEventListener('abort',()=>resolve(undefined),{once:true}));},write:async()=>{},close:()=>{}},()=>undefined);s.configure(owner);s.configure(undefined);assert.equal(signal.aborted,true);await s.ready();assert.equal(s.getSnapshot().event,undefined);s.dispose();
+ let signal!:AbortSignal;const s=new MuteStore(async()=>result(),{read:async(_o,input)=>{signal=input;return new Promise(resolve=>input.addEventListener('abort',()=>resolve(undefined),{once:true}));},write:async()=>{},close:()=>{}},()=>undefined);s.configure(owner);await tick();s.configure(undefined);assert.equal(signal.aborted,true);await s.ready();assert.equal(s.getSnapshot().event,undefined);s.dispose();
 });

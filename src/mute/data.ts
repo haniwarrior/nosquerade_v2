@@ -1,3 +1,5 @@
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
 import {isExpired} from 'rx-nostr';
 import {verifiedEvent} from '../nostr/validation';
 import {validPublicKey} from '../profile/nip05';
@@ -32,3 +34,16 @@ export function cipherScheme(content:string):'nip04'|'nip44'{
  if(decoded.charCodeAt(0)!==2)throw new UnsupportedMuteCipher();if(decoded.length<99)throw new MuteDataError('invalid');return 'nip44';
 }
 export function freezeEvent(event:Note):Note{event.tags.forEach(Object.freeze);Object.freeze(event.tags);return Object.freeze(event);}
+
+/** Plaintext is explicitly permitted locally; bind it to one verified signed original. */
+export interface DecryptedMuteCache {version:1;eventId:string;createdAt:number;cipherHash:string;tags:readonly (readonly string[])[]}
+export const muteCipherHash=(content:string)=>bytesToHex(sha256(new TextEncoder().encode(content)));
+export function decryptedMuteCache(event:Note,tags:readonly (readonly string[])[]):DecryptedMuteCache{
+ return {version:1,eventId:event.id,createdAt:event.created_at,cipherHash:muteCipherHash(event.content),tags:privateTags(JSON.stringify(tags))};
+}
+export function readDecryptedMuteCache(value:unknown,event:Note):string[][]{
+ if(!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value)))throw new MuteDataError('invalid');
+ const c=value as DecryptedMuteCache;
+ if(Object.keys(c).sort().join(',')!=='cipherHash,createdAt,eventId,tags,version'||c.version!==1||event.kind!==10000||!event.content||c.eventId!==event.id||c.createdAt!==event.created_at||c.cipherHash!==muteCipherHash(event.content))throw new MuteDataError('invalid');
+ cipherScheme(event.content);return privateTags(JSON.stringify(c.tags));
+}

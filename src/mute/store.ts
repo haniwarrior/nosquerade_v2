@@ -1,5 +1,3 @@
-import {sha256} from '@noble/hashes/sha2.js';
-import {bytesToHex} from '@noble/hashes/utils.js';
 import {isExpired} from 'rx-nostr';
 import type {Extension} from '../account/nip07';
 import {signerCryptoCall,SignerCryptoError} from '../account/signer';
@@ -9,7 +7,7 @@ import type {Note} from '../timeline/store';
 import type {AccountQueryResult} from '../nostr/replaceable';
 import type {MuteQuery} from '../nostr/mutes';
 import type {MuteCache,MuteStorage} from './database';
-import {validMute,privateTags,publicKeys,cipherScheme,freezeEvent,MuteDataError,UnsupportedMuteCipher,MUTE_LIMITS} from './data';
+import {muteCipherHash,decryptedMuteCache,readDecryptedMuteCache,validMute,privateTags,publicKeys,cipherScheme,freezeEvent,MuteDataError,UnsupportedMuteCipher,MUTE_LIMITS} from './data';
 export type PrivateStatus='absent'|'pending'|'decrypting'|'ready'|'unsupported'|'rejected'|'timeout'|'invalid'|'limit'|'failed';
 export interface MuteState {
  owner?:string;network:string;fetch:'idle'|'loading'|'current'|'legacy'|'missing'|'error';coverage:'none'|'partial'|'complete';
@@ -19,25 +17,39 @@ export interface MuteState {
 const empty=(owner?:string,network=''):MuteState=>({owner,network,fetch:'idle',coverage:'none',publicKeys:[],privateKeys:[],keys:[],privateStatus:'pending',event:undefined,privateTags:undefined,scheme:undefined,result:undefined,error:undefined,storageError:undefined,source:undefined});
 /** Account-isolated evidence; signed updates are accepted only through the update controller. */
 export class MuteStore{
- private state:MuteState=empty();private listeners=new Set<()=>void>();private epoch=0;private job?:AbortController;private restoreJob?:AbortController;private cryptoJob?:{job:AbortController;promise:Promise<void>};private hydration=Promise.resolve();private loading?:Promise<void>;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private paused=false;private ended=false;private enabled=false;private approval?:Promise<string>;private writeToken?:symbol;private writes:Promise<void>=Promise.resolve();private sessionEpoch=0;private session='';private automatic=false;private attempted=new Set<string>();private decrypted=new Map<string,{tags:readonly (readonly string[])[];keys:readonly string[];bytes:number}>();
+ private state:MuteState=empty();private listeners=new Set<()=>void>();private epoch=0;private job?:AbortController;private restoreJob?:AbortController;private cryptoJob?:{job:AbortController;promise:Promise<void>};private hydration=Promise.resolve();private restoring=false;private loading?:Promise<void>;private timer?:ReturnType<typeof setTimeout>;private expiry?:ReturnType<typeof setTimeout>;private paused=false;private ended=false;private enabled=false;private approval?:Promise<string>;private writeToken?:symbol;private writes:Promise<void>=Promise.resolve();private sessionEpoch=0;private session='';private automatic=false;private attempted=new Set<string>();private decrypted=new Map<string,{tags:readonly (readonly string[])[];keys:readonly string[];bytes:number}>();
  constructor(private query:MuteQuery,private storage:MuteStorage,private provider:()=>Extension|undefined){}
  getSnapshot=()=>this.state;subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};ready=()=>this.hydration;
  private set(value:Partial<MuteState>){this.state=Object.freeze({...this.state,...value});this.listeners.forEach(fn=>fn());this.autoDecrypt();}
  private current(epoch:number,owner:string){return !this.ended&&!this.paused&&epoch===this.epoch&&owner===this.state.owner;}
- private cancel(crypto=true){this.epoch++;clearTimeout(this.timer);this.restoreJob?.abort();this.restoreJob=undefined;this.job?.abort();this.job=undefined;this.loading=undefined;if(crypto){this.sessionEpoch++;this.cryptoJob?.job.abort();this.cryptoJob=undefined;}}
+ private cancel(crypto=true){this.restoring=false;this.epoch++;clearTimeout(this.timer);this.restoreJob?.abort();this.restoreJob=undefined;this.job?.abort();this.job=undefined;this.loading=undefined;if(crypto){this.sessionEpoch++;this.cryptoJob?.job.abort();this.cryptoJob=undefined;}}
  configure=(owner?:string,network='',enabled=true,session='')=>{
   if(this.ended||owner===this.state.owner&&network===this.state.network&&enabled===this.enabled&&session===this.session)return;
-  const changed=owner!==this.state.owner,sessionChanged=session!==this.session;this.cancel(changed||sessionChanged);this.session=session;if(changed||sessionChanged){this.writeToken=undefined;this.attempted.clear();this.decrypted.clear();}this.enabled=enabled;const epoch=this.epoch;
-  if(changed||sessionChanged){clearTimeout(this.expiry);this.set({...empty(validKey(owner??'')?owner:undefined,network)});}
-  else this.set({network,coverage:this.state.event?this.state.coverage:'none',result:undefined,fetch:this.state.event?(this.state.event.kind===10000?'current':'legacy'):'idle'});
-  if(!this.state.owner)return;const key=this.state.owner,restore=new AbortController();this.restoreJob=restore;
-  this.hydration=(async()=>{if(changed||sessionChanged||!this.state.event){try{
-   const raw=await this.storage.read(key,restore.signal) as MuteCache|undefined;
-   if(!this.current(epoch,key))return;
-   if(raw!==undefined){if(raw.version!==1||raw.owner!==key||!Number.isFinite(raw.savedAt)||raw.savedAt>Date.now()+600000||new TextEncoder().encode(JSON.stringify(raw)).length>MUTE_LIMITS.bytes+1024)throw new MuteDataError('invalid');const event=await validMute(raw.event,key);if(!event)throw new MuteDataError('invalid');if(this.current(epoch,key))this.adopt(event,'cache');}
-  }catch{if(this.current(epoch,key))this.set({storageError:true});}}
-  if(this.current(epoch,key)&&this.enabled)this.schedule();})().finally(()=>{if(this.restoreJob===restore)this.restoreJob=undefined;});
+  const changed=owner!==this.state.owner,sessionChanged=session!==this.session;this.cancel(changed||sessionChanged);this.restoring=true;this.session=session;if(changed||sessionChanged){this.writeToken=undefined;this.attempted.clear();if(changed)this.decrypted.clear();}this.enabled=enabled;const epoch=this.epoch;
+  if(changed){clearTimeout(this.expiry);this.set({...empty(validKey(owner??'')?owner:undefined,network)});}
+  else this.set({...(sessionChanged&&this.state.privateStatus==='decrypting'?{privateStatus:'pending' as const}:{}),network,coverage:this.state.event?this.state.coverage:'none',result:undefined,fetch:this.state.event?(this.state.event.kind===10000?'current':'legacy'):'idle'});
+  if(!this.state.owner){this.restoring=false;return;}this.restore(this.state.owner,epoch);
  };
+ /** Restore before the automatic driver, but never gate timeline rendering. */
+ private restore(owner:string,epoch:number){
+  const job=new AbortController();this.restoreJob=job;this.restoring=true;
+  this.hydration=(async()=>{try{
+   await this.writes;job.signal.throwIfAborted();const raw=await this.storage.read(owner,job.signal) as MuteCache|undefined;
+   if(!this.current(epoch,owner))return;
+   if(raw!==undefined){
+    if(!raw||raw.version!==1||raw.owner!==owner||!Number.isFinite(raw.savedAt)||raw.savedAt>Date.now()+600000||new TextEncoder().encode(JSON.stringify({version:raw.version,owner:raw.owner,event:raw.event,savedAt:raw.savedAt})).length>MUTE_LIMITS.bytes+1024)throw new MuteDataError('invalid');
+    const event=await validMute(raw.event,owner);if(!event)throw new MuteDataError('invalid');if(!this.current(epoch,owner))return;
+    // A malformed private cache must not discard the valid signed original.
+    if(raw.decrypted!==undefined){try{const tags=readDecryptedMuteCache(raw.decrypted,event);if(!this.decrypted.has(this.cipherKey(event.content)))this.remember(event.content,tags);}catch{this.set({storageError:true});}}
+    this.adopt(event,'cache');
+   }
+  }catch{if(this.current(epoch,owner))this.set({storageError:true});}
+  finally{if(this.restoreJob===job){this.restoreJob=undefined;this.restoring=false;this.autoDecrypt();if(this.current(epoch,owner)&&this.enabled)this.schedule();}}})();
+ }
+ private remember(content:string,items:readonly (readonly string[])[]){
+  const tags=privateTags(JSON.stringify(items));tags.forEach(Object.freeze);Object.freeze(tags);const key=this.cipherKey(content);this.decrypted.delete(key);this.decrypted.set(key,{tags,keys:Object.freeze(publicKeys(tags)),bytes:new TextEncoder().encode(JSON.stringify(tags)).length});
+  while(this.decrypted.size>2||[...this.decrypted.values()].reduce((n,e)=>n+e.bytes,0)>128*1024)this.decrypted.delete(this.decrypted.keys().next().value!);
+ }
  private schedule(){clearTimeout(this.timer);if(this.paused||this.ended||!this.enabled)return;this.timer=setTimeout(()=>{this.timer=undefined;void this.refresh();},250);}
  private adopt(event:Note,source:'cache'|'network'){
   const held=this.state.event;if(held&&!isExpired(held)){
@@ -54,7 +66,7 @@ export class MuteStore{
  refresh=():Promise<void>=>{
   if(this.writeToken)return Promise.resolve();if(this.loading)return this.loading;if(!this.state.owner||this.ended||this.paused||!this.enabled)return Promise.resolve();clearTimeout(this.timer);
   const owner=this.state.owner,epoch=this.epoch,job=new AbortController();this.job=job;this.set({fetch:'loading',error:undefined});
-  const work=(async()=>{const started=Date.now();try{
+  const work=(async()=>{await this.hydration;if(!this.current(epoch,owner)||job.signal.aborted)return;clearTimeout(this.timer);const started=Date.now();try{
    let result=await this.query(owner,10000,job.signal,8000);if(!this.current(epoch,owner)||job.signal.aborted)return;
    let event=result.event?await validMute(result.event,owner,10000):undefined;
    if(result.event&&!event)throw new MuteDataError('invalid');
@@ -88,18 +100,18 @@ export class MuteStore{
    const plaintext=await signerCryptoCall(provider,()=>operation,job.signal);
    if(this.ended||this.paused||session!==this.sessionEpoch||owner!==this.state.owner||job.signal.aborted||this.state.event?.content!==event.content)return;
    if(this.provider()!==provider){this.set({privateStatus:'failed'});return;}
-   const tags=privateTags(plaintext);tags.forEach(Object.freeze);Object.freeze(tags);const keys=Object.freeze(publicKeys(tags));const key=this.cipherKey(event.content);this.decrypted.delete(key);this.decrypted.set(key,{tags,keys,bytes:new TextEncoder().encode(plaintext).length});while(this.decrypted.size>2||[...this.decrypted.values()].reduce((n,e)=>n+e.bytes,0)>128*1024)this.decrypted.delete(this.decrypted.keys().next().value!);this.set({privateStatus:'ready',privateTags:tags,privateKeys:keys,keys:Object.freeze([...new Set([...this.state.publicKeys,...keys])])});
+   this.remember(event.content,privateTags(plaintext));this.adopt(this.state.event!,'network');const original=this.state.event!;await this.persist(original,owner,()=>!this.ended&&!this.paused&&session===this.sessionEpoch&&owner===this.state.owner&&this.state.event?.id===original.id);
   }catch(error){if(!this.ended&&!this.paused&&session===this.sessionEpoch&&owner===this.state.owner&&!job.signal.aborted&&this.state.event?.content===event.content)this.set({privateStatus:error instanceof MuteDataError?error.code:error instanceof SignerCryptoError&&['unsupported','rejected','timeout'].includes(error.code)?error.code as PrivateStatus:'failed'});}
   finally{if(this.cryptoJob?.job===job)this.cryptoJob=undefined;this.autoDecrypt();}
   })();this.cryptoJob={job,promise:work};return work;
  };
  enableAutomatic=()=>{this.automatic=true;this.autoDecrypt();};
- private cipherKey(content=this.state.event?.content??''){return bytesToHex(sha256(new TextEncoder().encode(content)));}
+ private cipherKey(content=this.state.event?.content??''){return muteCipherHash(content);}
  private autoDecrypt(){
-  if(this.writeToken||!this.automatic||this.paused||this.ended||!this.enabled||!this.state.owner||!this.state.event?.content||this.state.privateStatus!=='pending'||this.cryptoJob||this.approval)return;
+  if(this.restoring||this.writeToken||!this.automatic||this.paused||this.ended||!this.enabled||!this.state.owner||!this.state.event?.content||this.state.privateStatus!=='pending'||this.cryptoJob||this.approval)return;
   const key=this.cipherKey();if(this.attempted.has(key))return;if(this.attempted.size>=16){this.set({privateStatus:'failed'});return;}
   this.attempted.add(key);const owner=this.state.owner,session=this.sessionEpoch;
-  queueMicrotask(()=>{if(!this.paused&&!this.ended&&session===this.sessionEpoch&&owner===this.state.owner&&key===this.cipherKey())void this.decrypt();});
+  queueMicrotask(()=>{if(!this.restoring&&!this.writeToken&&!this.paused&&!this.ended&&session===this.sessionEpoch&&owner===this.state.owner&&key===this.cipherKey())void this.decrypt();});
  }
  display=(key:string,viewer:string|null=this.state.owner??null):'show'|'muted'=>{
   if(!viewer||viewer!==this.state.owner)return 'show';return this.check(key).muted===true?'muted':'show';
@@ -132,16 +144,17 @@ export class MuteStore{
   const plain=await signerCryptoCall(provider,()=>operation,signal);signal.throwIfAborted();return privateTags(plain);
  };
  private async persist(event:Note,owner:string,current:()=>boolean){
-  const value={version:1 as const,owner,event:structuredClone(event),savedAt:Date.now()},write=this.writes.then(()=>this.storage.write(value));this.writes=write.catch(()=>{});
+  const cached=event.kind===10000&&event.content?this.decrypted.get(this.cipherKey(event.content)):undefined;
+  const value:MuteCache={version:1,owner,event:structuredClone(event),savedAt:Date.now(),...(cached?{decrypted:decryptedMuteCache(event,cached.tags)}:{})},write=this.writes.then(()=>this.storage.write(value));this.writes=write.catch(()=>{});
   try{await write;if(current())this.set({storageError:false});return true;}catch{if(current())this.set({storageError:true});return false;}
  }
  acceptPublished=async(event:Note,owner:string,tags:readonly (readonly string[])[])=>{
   const epoch=this.epoch;if(this.state.owner!==owner||!await validMute(event,owner,10000)||!this.current(epoch,owner))return false;
   const held=await validMute(this.state.event,owner,10000);if(!this.current(epoch,owner)||held&&latestEvent(held,event,owner,10000)?.id!==event.id)return false;
-  if(event.content){const items=privateTags(JSON.stringify(tags));items.forEach(Object.freeze);Object.freeze(items);this.decrypted.set(this.cipherKey(event.content),{tags:items,keys:Object.freeze(publicKeys(items)),bytes:new TextEncoder().encode(JSON.stringify(items)).length});while(this.decrypted.size>2||[...this.decrypted.values()].reduce((n,e)=>n+e.bytes,0)>128*1024)this.decrypted.delete(this.decrypted.keys().next().value!);}
+  if(event.content)this.remember(event.content,tags);
   this.adopt(event,'network');this.set({fetch:'current',error:undefined});await this.persist(event,owner,()=>this.current(epoch,owner));return this.current(epoch,owner)&&this.state.event?.id===event.id;
  };
  suspend=()=>{const status=this.state.privateStatus;if(this.state.event?.content&&['pending','ready','decrypting'].includes(status))this.attempted.delete(this.cipherKey());this.paused=true;this.cancel();this.decrypted.clear();clearTimeout(this.expiry);this.set({privateKeys:[],privateTags:undefined,keys:this.state.publicKeys,privateStatus:['ready','decrypting'].includes(status)?'pending':status,fetch:this.state.event?(this.state.event.kind===10000?'current':'legacy'):'idle'});};
- resume=()=>{if(!this.paused||this.ended)return;this.paused=false;this.armExpiry();this.schedule();};
+ resume=()=>{if(!this.paused||this.ended)return;this.paused=false;this.armExpiry();if(this.state.owner)this.restore(this.state.owner,this.epoch);};
  dispose=()=>{this.suspend();this.ended=true;this.listeners.clear();this.storage.close();};
 }

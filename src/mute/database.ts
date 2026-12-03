@@ -1,8 +1,8 @@
-import {MUTE_LIMITS} from './data';
+import {MUTE_LIMITS,readDecryptedMuteCache,type DecryptedMuteCache} from './data';
 import type {Note} from '../timeline/store';
-export interface MuteCache {version:1;owner:string;event:Note;savedAt:number}
+export interface MuteCache {version:1;owner:string;event:Note;savedAt:number;decrypted?:DecryptedMuteCache}
 export interface MuteStorage {read(owner:string,signal:AbortSignal):Promise<unknown>;write(cache:MuteCache):Promise<void>;close():void}
-/** Independent bounded IDB: ciphertext event only, never decrypted private state. */
+/** Independent bounded IDB: one signed original and optional bounded, account-bound plaintext cache. */
 export class MuteDatabase implements MuteStorage{
  private opening?:Promise<IDBDatabase>;private ended=false;
  constructor(private factory:()=>IDBFactory|undefined=()=>globalThis.indexedDB,private name='nosquerade-mutes',private timeoutMs=500){}
@@ -22,7 +22,10 @@ export class MuteDatabase implements MuteStorage{
  }
  read=(owner:string,signal:AbortSignal)=>this.transaction<unknown>('readonly',(store,set)=>{const r=store.get(owner);r.onsuccess=()=>set(r.result);},signal);
  write=async(cache:MuteCache)=>{
-  if(new TextEncoder().encode(JSON.stringify(cache.event)).length>MUTE_LIMITS.bytes||cache.event.tags.length>MUTE_LIMITS.tags||new TextEncoder().encode(JSON.stringify(cache)).length>MUTE_LIMITS.bytes+1024)throw Error('mute storage bounds');
+  if(cache.version!==1||cache.owner!==cache.event?.pubkey||!Number.isFinite(cache.savedAt))throw Error('mute storage invalid');
+  if(new TextEncoder().encode(JSON.stringify(cache.event)).length>MUTE_LIMITS.bytes||cache.event.tags.length>MUTE_LIMITS.tags||new TextEncoder().encode(JSON.stringify({...cache,decrypted:undefined})).length>MUTE_LIMITS.bytes+1024)throw Error('mute storage bounds');
+  if(cache.decrypted!==undefined)readDecryptedMuteCache(cache.decrypted,cache.event);
+  if(new TextEncoder().encode(JSON.stringify(cache)).length>2*MUTE_LIMITS.bytes+2048)throw Error('mute storage bounds');
   await this.transaction<void>('readwrite',store=>{store.put(cache);let count=0;const r=store.index('savedAt').openKeyCursor(null,'prev');r.onsuccess=()=>{const c=r.result;if(!c)return;if(++count>MUTE_LIMITS.accounts)store.delete(c.primaryKey);c.continue();};});
  };
  close=()=>{this.ended=true;void this.opening?.then(db=>db.close(),()=>{});};
