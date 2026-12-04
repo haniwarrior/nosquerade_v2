@@ -66,6 +66,10 @@ export class TimelineStore {
   };
   private foreign=(n:Note)=>!!this.filter&&n.kind!==7&&n.pubkey!==this.filter.owner&&!this.filter.authors.has(n.pubkey);
   private atTop = true;
+  private updateHolds=new Set<symbol>();
+  /** Additional UI reasons share the existing pending buffers; pause(false) cannot release them. */
+  holdUpdates=()=>{const token=Symbol();this.updateHolds.add(token);return ()=>{this.updateHolds.delete(token);};};
+  updatesHeld=()=>this.updateHolds.size>0;
   private paused = false;private restoring=false;private restoreSequence=0;
   pause = (value: boolean) => {this.paused=value;};
   setRelayUrls = (urls: readonly string[], resetClosed=false) => {
@@ -126,7 +130,7 @@ export class TimelineStore {
   };
   private addInbox(event:Note){
     if(!this.filter?.owner||![1,1111].includes(event.kind)||isExpired(event)||!supportedPost(event,this.knownEvent)||!(directOwn(event,this.filter.owner,this.knownEvent)||ownMention(event,this.filter.owner))||[...this.inboxShown,...this.inboxPending].some(n=>n.id===event.id))return;
-    if(this.feedTab==='inbox'&&this.inboxAtTop&&!this.paused)this.inboxShown=bounded([...this.inboxShown,event],100,2*1024*1024);
+    if(this.feedTab==='inbox'&&this.inboxAtTop&&!this.paused&&!this.updatesHeld())this.inboxShown=bounded([...this.inboxShown,event],100,2*1024*1024);
     else this.inboxPending=bounded([...this.inboxPending,event],100,2*1024*1024);
   }
   receiveInbox=(event:Note)=>{this.addInbox(event);this.publish({});};
@@ -141,9 +145,9 @@ export class TimelineStore {
   }
   setAtTop = (value: boolean) => {
     if(this.restoring)return;
-    if(this.feedTab==='inbox'){this.inboxAtTop=value;if(value&&!this.paused&&this.inboxPending.length)this.revealPending();return;}
+    if(this.feedTab==='inbox'){this.inboxAtTop=value;if(value&&!this.paused&&!this.updatesHeld()&&this.inboxPending.length)this.revealPending();return;}
     this.atTop = value;
-    if (value && !this.paused && this.pending.length > 0) this.revealPending();
+    if (value && !this.paused&&!this.updatesHeld() && this.pending.length > 0) this.revealPending();
   };
   /** History stays capped across all kinds, independently of EOSE and arrival order. */
   private select(notes:Note[],count:number){
@@ -159,7 +163,7 @@ export class TimelineStore {
     this.seen.add(event.id);
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
-    if (this.feedTab!=='home' || !this.atTop || this.paused) {
+    if (this.feedTab!=='home' || !this.atTop || this.paused || this.updatesHeld()) {
       const history=new Set(limitForeign([...this.snapshot.notes,...this.pending,event].sort(compare),this.foreign).filter(n=>n.created_at<=this.startedAt).slice(0,HISTORY_LIMIT).map(n=>n.id));
       const combined = limitForeign([...this.pending, event].sort(compare),this.foreign).filter(n=>n.created_at>this.startedAt||history.has(n.id));
       this.pending = bounded(combined, PENDING_LIMIT);
@@ -172,6 +176,7 @@ export class TimelineStore {
     if(event.kind===1||event.kind===1068||event.kind===1111)this.revalidateReactions();
   };
   revealPending = () => {
+    if(this.updatesHeld())return;
     if(this.feedTab==='inbox'){this.inboxAtTop=true;this.inboxShown=bounded([...this.inboxShown,...this.inboxPending],100,2*1024*1024);this.inboxPending=[];this.publish({});return;}
     this.atTop = true;
     const notes = this.select([...this.snapshot.notes, ...this.pending], VISIBLE_LIMIT);

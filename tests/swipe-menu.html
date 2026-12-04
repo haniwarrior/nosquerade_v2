@@ -1,0 +1,4 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>投稿スワイプメニュー検証</title><div id="root"></div><script type="module">
+const q=new URLSearchParams(location.search),width=Number(q.get('width'));
+if([320,375,1280].includes(width)){const f=document.createElement('iframe'),u=new URL(location.href);u.searchParams.delete('width');f.title='指定幅のスワイプメニュー検証';f.style.cssText=`width:${width}px;height:850px;border:0`;f.src=u.href;document.getElementById('root').append(f);}else await import('/tests/swipe-menu-ui.tsx');
+</script></html>

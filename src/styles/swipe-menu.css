@@ -1,0 +1,16 @@
+/* 12px edge fits the existing card padding; the text/footer keep their full original width. */
+.post-swipe { display: flow-root; position: relative; margin: 10px 0; }
+/* Preserve up to 12px of card shadow/overshoot without creating horizontal overflow. */
+.post-swipe__clip { margin: -12px; padding: 12px; overflow: hidden; }
+.post-swipe__deck { position: relative; isolation: isolate; }
+.post-swipe__surface { position: relative; z-index: 1; transform: translateX(0); }
+.post-swipe__surface > .post-card { margin: 0; }
+.post-swipe__menu { position: absolute; inset: 0 0 0 auto; width: var(--swipe-menu-width); display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); background: var(--color-preview,var(--color-card)); }
+.post-swipe__menu[hidden] { display: none; }
+button.button-neutral.post-swipe__copy { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 24px; line-height: 1; box-shadow: var(--shadow-button); }
+button.button-neutral.post-swipe__copy:not(:disabled):active { box-shadow: none; }
+button.post-swipe__edge { position: absolute; inset: 0 0 0 auto; width: var(--swipe-menu-edge); padding: 0; border: 0; border-radius: 0 var(--radius-card) var(--radius-card) 0; color: var(--color-muted); background: transparent; box-shadow: none; touch-action: pan-y pinch-zoom; }
+.post-swipe__edge span { opacity: 0; font-size: 20px; }
+@media (hover: hover) and (pointer: fine) { .post-swipe__edge:hover span { opacity: 1; } }
+@media (any-pointer: coarse) { .post-swipe__edge span { display: none; } }
+.post-swipe__edge:focus-visible { outline-offset: -3px; }

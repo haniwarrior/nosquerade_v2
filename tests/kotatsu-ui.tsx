@@ -25,7 +25,7 @@ async function setup(){const signer=seckeySigner('1'.repeat(64)),owner=await sig
 
  const frames=()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())));
  async function scrollTest(){const out=document.getElementById('result')!;try{
- const header=document.querySelector<HTMLElement>('.topbar')!,main=document.querySelector<HTMLElement>('main')!,anchor=document.querySelector<HTMLElement>('section[aria-label="タイムライン"]>.post-card')!;
+ const header=document.querySelector<HTMLElement>('.topbar')!,main=document.querySelector<HTMLElement>('main')!,anchor=document.querySelector<HTMLElement>('section[aria-label="タイムライン"] .post-swipe__surface > .post-card')!;
  const style=()=>document.body.style.cssText;const close=(selector:string)=>document.querySelector<HTMLDialogElement>(selector)!.dispatchEvent(new Event('cancel',{cancelable:true}));
  for(const mode of [false,true]){
  composer.setKotatsu(mode);await sleep(2200);out.textContent=`${innerWidth}px ${mode?'ON':'OFF'} スクロール・連続モーダル検証中`;

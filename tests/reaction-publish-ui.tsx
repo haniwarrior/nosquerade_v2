@@ -21,7 +21,7 @@ async function setup(){
  async function picture(){const canvas=document.createElement('canvas');canvas.width=12;canvas.height=6;canvas.getContext('2d')!.fillRect(0,0,12,6);const blob=await new Promise<Blob>(r=>canvas.toBlob(b=>r(b!),'image/png'));return new File([blob],'photo.png',{type:'image/png'});}
  async function test(){const out=document.getElementById('result')!;try{
  await composer.ownReactions.ready();
- const cards=()=>Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="タイムライン"]>.post-card')),card=(id:string)=>cards().find(e=>e.dataset.eventId===id)!,like=(id:string)=>card(id).querySelector<HTMLButtonElement>('[data-post-action="like"]')!,picker=()=>document.querySelector<HTMLDialogElement>('.emoji-modal[open]')!;
+ const cards=()=>Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="タイムライン"] .post-swipe__surface > .post-card')),card=(id:string)=>cards().find(e=>e.dataset.eventId===id)!,like=(id:string)=>card(id).querySelector<HTMLButtonElement>('[data-post-action="like"]')!,picker=()=>document.querySelector<HTMLDialogElement>('.emoji-modal[open]')!;
  if(location.search.includes('unicode')){
  composer.setKotatsu(location.search.includes('kotatsu'));composer.setDraft('前後');await frame();const input=document.querySelector<HTMLTextAreaElement>('[aria-label="投稿本文"]')!;input.focus();input.setSelectionRange(1,1);
  click(document.querySelector<HTMLButtonElement>('[aria-label="投稿メニューを開く"]')!);await frame();click(button('😀 絵文字を挿入'));await wait(()=>picker()?.querySelector('emoji-picker'),'unicode picker');

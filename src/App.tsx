@@ -1,3 +1,6 @@
+import {SwipeMenuCard} from './components/SwipeMenuCard';
+import {SwipeMenuController} from './swipeMenu/controller';
+import {useSwipeMenuDismiss} from './swipeMenu/dismiss';
 import type {MuteUpdateController} from './mute/update';
 import {MuteContext,MuteGate} from './mute/context';
 import type {MuteStore} from './mute/store';
@@ -69,6 +72,7 @@ const noAccount=()=>null;
 const noMuteSnapshot=()=>undefined;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
 export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+  const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();store.setAtTop(window.scrollY<=8);};}),[store]);
   const [pageRevision,setPageRevision]=useState(0);
   const pageReady=useCallback(()=>setPageRevision(n=>n+1),[]);
   const [pollResult,setPollResult]=useState<{note:import('./timeline/store').Note;opener:HTMLElement}>();
@@ -189,7 +193,9 @@ export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store,
     window.addEventListener('scroll', scroll, {passive: true});
     return () => window.removeEventListener('scroll', scroll);
   }, [store,panel,viewingPage,homeTab]);
+  useSwipeMenuDismiss(swipeMenus,active&&!panel&&!viewingPage&&!detailState.open&&!users&&!media&&!emoji&&!pollResult,JSON.stringify([accountState?.pubkey,homeTab,panel,route.path,revision]));
   function reveal() {
+    if(swipeMenus.busy())return;
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
@@ -212,7 +218,7 @@ export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store,
       {homeTab==='home'&&feed&&feed.status!=='guest'&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
       {account&&!panel&&!viewingPage&&<><AccountHomeLogin controller={account}/>{!accountState?.pubkey&&<HomeAbout lookup={getProfileInfo}/>}</>}
       {active&&(homeTab==='inbox'||notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{homeTab==='inbox'?'自分宛ての投稿はありません。':notes.length>0?'現在の表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
-      <section id="home-feed" data-feed={homeTab} aria-label="タイムライン">{active && homeNotes.map(note => <PostCard key={note.id} note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingPage&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingPage&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/>)}</section>
+      <section id="home-feed" data-feed={homeTab} aria-label="タイムライン">{active && homeNotes.map(note => <SwipeMenuCard key={note.id} id={note.id} controller={swipeMenus}><PostCard note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingPage&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingPage&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/></SwipeMenuCard>)}</section>
       </div>
     </main>
     {tabsVisible&&<nav ref={feedTabs} className="feed-tabs" aria-label="ホームの表示" data-scrolled={false}><div role="tablist" aria-label="タイムラインの種類"><button type="button" role="tab" aria-label="タイムライン" aria-controls="home-feed" aria-selected={homeTab==='home'} onClick={()=>changeHomeTab('home')}><span aria-hidden="true">☷</span></button><button type="button" role="tab" aria-label="自分宛て" aria-controls="home-feed" aria-selected={homeTab==='inbox'} onClick={()=>changeHomeTab('inbox')}><span aria-hidden="true">@</span></button></div></nav>}

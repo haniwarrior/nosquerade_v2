@@ -18,7 +18,7 @@ async function setup(){
  const escape=(el:HTMLDialogElement)=>{el.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'Escape'}));el.dispatchEvent(new Event('cancel',{cancelable:true}));};
  async function picture(){const canvas=document.createElement('canvas');canvas.width=12;canvas.height=6;canvas.getContext('2d')!.fillRect(0,0,12,6);const blob=await new Promise<Blob>(r=>canvas.toBlob(b=>r(b!),'image/png'));return new File([blob],'photo.png',{type:'image/png'});}
  async function test(){const out=document.getElementById('result')!;try{
- const cards=()=>Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="タイムライン"]>.post-card'));
+ const cards=()=>Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="タイムライン"] .post-swipe__surface > .post-card'));
  composer.setDraft('保持する本文');
  const inline=document.querySelector<HTMLElement>('[data-compose-inline]')!;
  window.scrollTo(0,0);await frame();const startY=scrollY;
