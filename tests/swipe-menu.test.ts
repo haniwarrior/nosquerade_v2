@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SwipeMenuController,MenuGesture,MENU_WIDTH,MENU_THRESHOLD,MENU_DURATION,MENU_OVERSHOOT,menuFrames} from '../src/swipeMenu/controller';
+import {SwipeMenuController,MenuGesture,MENU_WIDTH,MENU_TOUCH_EDGE,MENU_EDGE,MENU_THRESHOLD,MENU_DURATION,MENU_OVERSHOOT,menuFrames} from '../src/swipeMenu/controller';
 import {TimelineStore,type Note} from '../src/timeline/store';
 import {npub} from '../src/account/nip07';
 import {replyFilterSettings} from '../src/replyFilter/data';
@@ -31,3 +31,6 @@ test('nested holds do not override existing modal pause; release at top follows 
 test('inbox receives into its existing independent pending buffer while menu is held',()=>{
  const owner='b'.repeat(64),store=new TimelineStore(0,[]);store.reset(false,owner);store.setReplyFilter(owner,[],replyFilterSettings(null));store.setFeedTab('inbox');store.setAtTop(true);const release=store.holdUpdates(),mention={...note(1),content:'nostr:'+npub(owner)};store.receive(mention);assert.equal(store.getSnapshot().inboxNotes?.length,0);assert.equal(store.getSnapshot().inboxPendingCount,1);store.revealPending();assert.equal(store.getSnapshot().inboxNotes?.length,0);release();store.setAtTop(true);assert.equal(store.getSnapshot().inboxNotes?.length,1);
 });
+
+test('touch edge is wider without changing the PC target or gesture threshold',()=>{assert.equal(MENU_TOUCH_EDGE,28);assert.equal(MENU_EDGE,12);assert.equal(MENU_THRESHOLD,32);});
+test('detail controller can share menu behavior without releasing the dialog pause',()=>{const store=new TimelineStore(0,[]);store.pause(true);const c=new SwipeMenuController(()=>()=>{});c.open('detail');c.close();c.finish('detail',c.get('detail')!.sequence);store.receive(note(1));store.setAtTop(true);assert.equal(store.getSnapshot().notes.length,0);store.pause(false);store.setAtTop(true);assert.equal(store.getSnapshot().notes.length,1);});

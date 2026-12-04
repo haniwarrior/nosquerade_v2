@@ -1,7 +1,10 @@
+import {SwipeMenuCard} from './SwipeMenuCard';
+import {SwipeMenuController} from '../swipeMenu/controller';
+import {useSwipeMenuDismiss} from '../swipeMenu/dismiss';
 import {referenceKey,coordinateOf} from '../post/coordinate';
 import {useSwipeDismiss} from '../modal/useSwipeDismiss';
 import {currentKeyboard,focusForInput,modalFocusInput} from '../detail/focus';
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type {Lookup} from '../nostr/repository';
 import type { DetailController } from '../detail/controller';
 import type { TimelineStore } from '../timeline/store';
@@ -10,6 +13,9 @@ import '../styles/post-detail.css';
 export function PostDetailModal({prefetchEnabled=true,operationError,controller,store,getQuote,viewer,getKnownEvent,opener}:{prefetchEnabled?:boolean;operationError?:string;controller:DetailController;store:TimelineStore;opener?:HTMLElement;getQuote?:Lookup;viewer?:string;getKnownEvent?:(id:string)=>import('../timeline/store').Note|undefined}) {
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot);
   const dialog=useRef<HTMLDialogElement>(null);
+  // The dialog already pauses the TL; its menu must not acquire or release that pause.
+  const menus=useMemo(()=>new SwipeMenuController(()=>()=>{}),[]);
+  useSwipeMenuDismiss(menus,state.open,JSON.stringify([viewer,state.pageKey,state.note?.id,state.list?.key]),dialog);
   const close=useRef<HTMLButtonElement>(null);
   const content=useRef<HTMLDivElement>(null);
   useSwipeDismiss(dialog,{enabled:state.open,handle:'.post-modal__toolbar, .post-card--detail > .post-top',onDismiss:controller.close});
@@ -56,8 +62,8 @@ export function PostDetailModal({prefetchEnabled=true,operationError,controller,
     </div>
     <div ref={state.list?content:undefined} onScroll={state.list?remember:undefined} className={state.list?"post-modal__content post-modal__content--references":"post-modal__content"} aria-busy={state.status==='loading'}>
       {state.status==='loading' && <p role="status">{state.referenceType==='reaction'?'リアクション対象を読み込んでいます…':state.referenceType==='quote'?'引用元を読み込んでいます…':state.referenceType==='repost'?'元投稿を読み込んでいます…':'返信先を読み込んでいます…'}</p>}
-      {state.list&&<>{state.list.items.map((row,index)=><div key={referenceKey(row.reference)} data-reference-index={index}>{row.note&&row.status==='ready'?<PostCard reactionDetail quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={row.note} articleMode={row.note.kind===30023?(coordinateOf(row.reference)?'latest':'fixed'):undefined} truncate={false} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/>:<div className="quote-card" role="status">{row.status==='error'?row.message:'参照先を読み込んでいます…'}</div>}</div>)}{state.list.items.length<state.list.total&&<div className="user-page__more"><button type="button" onClick={controller.moreReferences}>さらに読み込む</button></div>}</>}
-      {state.note && state.status==='ready' && <PostCard quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={state.note} articleMode={state.articleMode} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/>}
+      {state.list&&<>{state.list.items.map((row,index)=><div key={referenceKey(row.reference)} data-reference-index={index}>{row.note&&row.status==='ready'?<SwipeMenuCard id={row.note.id+':'+index} controller={menus}><PostCard reactionDetail quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={row.note} articleMode={row.note.kind===30023?(coordinateOf(row.reference)?'latest':'fixed'):undefined} truncate={false} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/></SwipeMenuCard>:<div className="quote-card" role="status">{row.status==='error'?row.message:'参照先を読み込んでいます…'}</div>}</div>)}{state.list.items.length<state.list.total&&<div className="user-page__more"><button type="button" onClick={controller.moreReferences}>さらに読み込む</button></div>}</>}
+      {state.note && state.status==='ready' && <SwipeMenuCard key={state.pageKey??state.note.id} id={state.note.id} controller={menus}><PostCard quoteEnabled={prefetchEnabled} viewer={viewer} getKnownEvent={getKnownEvent} note={state.note} articleMode={state.articleMode} truncate={false} detail bodyRef={content} onBodyScroll={remember} onReply={target=>{remember();controller.follow(target);}} onQuote={target=>{remember();controller.follow(target,'quote');}} onRepost={target=>{remember();controller.follow(target,'repost');}} onReaction={target=>{remember();controller.follow(target,'reaction');}} getQuote={getQuote}/></SwipeMenuCard>}
       {operationError&&<p role="alert">{operationError}</p>}
       {state.message && <p role="status">{state.message}</p>}
     </div>

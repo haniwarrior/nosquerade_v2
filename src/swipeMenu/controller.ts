@@ -1,4 +1,4 @@
-export const MENU_WIDTH=72,MENU_EDGE=12,MENU_DURATION=260,MENU_OVERSHOOT=8,MENU_THRESHOLD=32;
+export const MENU_WIDTH=72,MENU_EDGE=12,MENU_TOUCH_EDGE=28,MENU_DURATION=260,MENU_OVERSHOOT=8,MENU_THRESHOLD=32;
 export interface MenuEntry {phase:'dragging'|'opening'|'open'|'closing';offset:number;sequence:number;keyboard:boolean}
 /** Only mounted, moving/open cards are retained. No event or pending-post buffer. */
 export class SwipeMenuController{
