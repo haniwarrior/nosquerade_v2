@@ -1,7 +1,7 @@
 .header-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.header-controls button, .account-panel button, .page-navigation button, .home-auth button { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); font-size: 12px; }
-.header-controls button:hover, .account-panel button:hover, .page-navigation button:hover:hover, .home-auth button:hover { background: var(--color-button-hover, #f3f4f6); }
-.header-controls button:disabled, .account-panel button:disabled, .page-navigation button:disabled:disabled, .home-auth button:disabled { opacity: .5; cursor: default; }
+.header-controls button, .account-panel button, .page-navigation button, .home-auth button, button.button-neutral { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); font-size: 12px; }
+.header-controls button:hover, .account-panel button:hover, .page-navigation button:hover:hover, .home-auth button:hover, button.button-neutral:not(:disabled):hover { background: var(--color-button-hover, #f3f4f6); }
+.header-controls button:disabled, .account-panel button:disabled, .page-navigation button:disabled:disabled, .home-auth button:disabled, button.button-neutral:disabled { opacity: .5; cursor: default; }
 .account-key { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-notice, .fine-print { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-panel { margin: 16px 0; padding: 16px; background: var(--color-card); border: 1px solid var(--color-card-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); font-size: 14px; }
@@ -85,3 +85,7 @@
 button.mute-remove { flex: 0 0 auto; width: auto; min-height: 32px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 .mute-list .user-info__row { gap: 8px; }
 @media (pointer: coarse) { button.mute-remove { min-height: 44px; } }
+
+/* Neutral push controls reuse account buttons outside the settings panel too. */
+button.button-neutral { appearance: none; color: var(--color-text); -webkit-text-fill-color: currentColor; }
+button.button-neutral:not(:disabled):active { background: var(--color-button-active, #e5e7eb); box-shadow: none; }

@@ -9,7 +9,7 @@ export function UnmuteButton({target}:{target:string}){
  const mute=useSyncExternalStore(context?.store.subscribe??none,context?.store.getSnapshot??empty,context?.store.getSnapshot??empty);
  if(!context?.viewer||mute?.owner!==context.viewer||!update||context.store.check(target).muted!==true)return null;
  const busy=!!state&&!['idle','error','saved'].includes(state.phase);
- return <button type="button" className="mute-remove" disabled={busy} aria-busy={busy&&state?.target===target} onClick={()=>void update.remove(target)}>ミュート解除</button>;
+ return <button type="button" className="button-neutral mute-remove" disabled={busy} aria-busy={busy&&state?.target===target} onClick={()=>void update.remove(target)}>ミュート解除</button>;
 }
 /** Only explicit operation errors are surfaced, never background fetch/decryption status. */
 export function UnmuteFeedback({target}:{target?:string}){

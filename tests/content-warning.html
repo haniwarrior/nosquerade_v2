@@ -1,1 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CWローカル検証</title><div id="root"></div><output id="result">RUNNING</output><script type="module" src="/tests/content-warning-ui.tsx"></script></html>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CWローカル検証</title><div id="root"></div><output id="result">RUNNING</output><script type="module">
+const q=new URLSearchParams(location.search),width=Number(q.get('width'));
+if([320,375,1280].includes(width)){document.querySelector('#result').remove();const frame=document.createElement('iframe'),url=new URL(location.href);url.searchParams.delete('width');frame.title='指定幅のCW検証';frame.style.cssText=`width:${width}px;height:800px;border:0`;frame.src=url.href;document.getElementById('root').append(frame);}else await import('/tests/content-warning-ui.tsx');
+</script></html>

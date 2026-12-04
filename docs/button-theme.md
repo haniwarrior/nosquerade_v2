@@ -18,3 +18,9 @@
 アンケート作成を基準に、CW・絵文字選択のタイトルを共通 `modal-titlebar` へ統一した。左右28pxの同幅トラックと中央列で、右上の閉じるボタンに左右されず中央配置する。14px／weight400／上下8pxの共通スタイルを使用する。CWの見出しは本文からヘッダーへ移し、警告理由inputに既存insetトークンを適用した。各モーダルの幅・本文のフォーム指定、確定・キャンセル・投稿・下書き処理は変更しない。
 
 今回の検証：npm test 712件成功、npm run build成功（既存警告のみ）、git diff --check成功。既存poll-compose.htmlのUI試験に3タイトル・CW影・確定／キャンセル確認を追加し、320px／1280px×通常／こたつの4組でPASS。全タイトルの中央ずれ0px、14px・weight400・上下padding8pxで一致し、閉じるボタンと重ならない。iPhone Safari/PWA実機は未確認。
+
+## 2026-12-04：コンパクトなミュート解除
+
+解除ボタンはサイズ指定だけで、設定外のユーザーページにはaccount-panelの背景・枠・角丸・hover／disabledの指定が届いていなかった。共通baseの影指定自体はあったが、ネイティブappearanceも残っていた。button-neutralクラスを既存の共通ボタン指定へ加え、解除ボタンの共有コンポーネントから使用する。appearance:noneでCSS描画へ揃え、既存--shadow-buttonを継承し、activeでは既存ボタンと同じ影なし・テーマのactive背景を使う。色のモード切替は既存トークン、フォーカスは既存modalityルールを使う。mute-removeのauto幅・32px（coarse pointerは44px）・paddingは維持する。
+
+mute-list.htmlで通常／こたつ、320／1280pxの一覧・ユーザーページの実寸、共通ボタンとの背景・枠・角丸・外側影の一致、フォーカス、解除と戻る操作を検証する。通信・署名・公開・保存処理は変更しない。
