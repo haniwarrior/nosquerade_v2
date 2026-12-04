@@ -5,7 +5,7 @@
 .post-swipe__deck { position: relative; isolation: isolate; }
 .post-swipe__surface { position: relative; z-index: 1; transform: translateX(0); }
 .post-swipe__surface > .post-card { margin: 0; }
-.post-swipe__menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: calc((var(--swipe-menu-width) - 44px) / 2); box-sizing: border-box; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
+.post-swipe__menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: calc((var(--swipe-menu-width) - 96px) / 2); box-sizing: border-box; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
 .post-swipe__menu[hidden] { display: none; }
 button.button-neutral.post-swipe__copy { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 24px; line-height: 1; box-shadow: var(--shadow-button); }
 button.button-neutral.post-swipe__copy:not(:disabled):active { box-shadow: none; }
@@ -20,3 +20,9 @@ button.post-swipe__edge { position: absolute; inset: 0 0 0 auto; width: var(--sw
 .post-modal__content > .post-swipe > .post-swipe__clip,
 .post-modal__content > .post-swipe .post-swipe__deck,
 .post-modal__content > .post-swipe .post-swipe__surface { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+
+.swipe-action-modal { max-width: 360px; }
+.swipe-action-modal__choices { display: grid; gap: 12px; padding: 8px 4px 20px; }
+.swipe-action-modal__choices > button { min-height: 44px; font-size: 14px; }
+.swipe-action-modal__choices > p { margin: 0; overflow-wrap: anywhere; }
+.swipe-action-notice { position: fixed; bottom: max(16px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: var(--radius-strip); background: var(--color-card); color: var(--color-text); box-shadow: var(--shadow-card); z-index: 20; pointer-events: none; }

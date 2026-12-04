@@ -1,0 +1,30 @@
+import {useId,useLayoutEffect,useRef,useState} from 'react';
+import {useSwipeDismiss} from '../modal/useSwipeDismiss';
+import {focusForInput,modalFocusInput} from '../detail/focus';
+import {watchComposeViewport} from '../compose/viewport';
+import {swipeCopyValue,type CopyChoice,type MoveChoice} from '../swipeMenu/actions';
+import type {SwipeAction} from '../swipeMenu/context';
+import '../styles/composer.css';
+export function SwipeActionModal({action,onClose,onMove,onCopied}:{action:SwipeAction;onClose:()=>void;onMove:(choice:MoveChoice)=>void;onCopied:(message:string)=>void}){
+ const dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null),id=useId(),alive=useRef(false),pending=useRef(false),completed=useRef(false),[busy,setBusy]=useState(false),[error,setError]=useState<string>();
+ useSwipeDismiss(dialog,{handle:'.compose-modal__header',onDismiss:onClose});
+ useLayoutEffect(()=>{
+  alive.current=true;const el=dialog.current!,input=modalFocusInput(el,action.keyboard),y=scrollY,owns=document.body.style.position!=='fixed',original={position:document.body.style.position,top:document.body.style.top,width:document.body.style.width,overflow:document.body.style.overflow};
+  // Native dialog makes the background inert; preserve the menu and its existing hold.
+  const release=action.controller.protectDismiss(onClose);
+  if(owns){document.body.style.position='fixed';document.body.style.top=`-${y}px`;document.body.style.width='100%';document.body.style.overflow='hidden';}
+  const stop=watchComposeViewport(el);el.showModal();focusForInput(close.current!,action.keyboard);
+  return ()=>{alive.current=false;stop();const keyboard=input.keyboard();input.dispose();el.close();if(owns){Object.assign(document.body.style,original);window.scrollTo({top:y,behavior:'instant'});}requestAnimationFrame(()=>{const target=!completed.current&&action.returnTarget?.isConnected&&!action.returnTarget.closest('[inert]')?action.returnTarget:action.opener;if(target.isConnected)focusForInput(target,keyboard);requestAnimationFrame(release);});};
+ },[action]);
+ async function copy(choice:CopyChoice){
+  if(pending.current)return;pending.current=true;setBusy(true);setError(undefined);
+  try{const value=swipeCopyValue(action.note,choice);if(!navigator.clipboard?.writeText)throw Error('clipboard unavailable');await navigator.clipboard.writeText(value);if(!alive.current)return;completed.current=true;action.controller.closeAll();onCopied(choice==='author'?'投稿者のnpubをコピーしました':choice==='event'?'イベントIDをコピーしました':'イベントJSONをコピーしました');onClose();}
+  catch{if(alive.current)setError('コピーできませんでした。もう一度お試しください。');}
+  finally{pending.current=false;if(alive.current)setBusy(false);}
+ }
+ const title=action.mode==='copy'?'コピー':'移動';
+ return <dialog ref={dialog} className="compose-modal swipe-action-modal" aria-labelledby={id} onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}} onClick={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}>
+ <header className="compose-modal__header modal-titlebar"><h2 id={id}>{title}</h2><button type="button" className="close-control" ref={close} aria-label={`${title}を閉じる`} onClick={onClose}>×</button></header>
+ <div className="swipe-action-modal__choices" aria-busy={busy}>{action.mode==='copy'?<>{(['author','event','json'] as const).map((choice,i)=><button type="button" className="button-neutral" key={choice} disabled={busy} onClick={()=>void copy(choice)}>{['投稿者のnpub','イベントID','イベントJSON'][i]}</button>)}</>:<>{(['author','event'] as const).map((choice,i)=><button type="button" className="button-neutral" key={choice} onClick={()=>{try{onMove(choice);completed.current=true;}catch{setError('移動できませんでした。');}}}>{['投稿者のページ','イベントページ'][i]}</button>)}</>}{error&&<p role="alert">{error}</p>}</div>
+ </dialog>;
+}

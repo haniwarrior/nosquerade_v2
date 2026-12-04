@@ -1,17 +1,21 @@
-import {useCallback,useId,useLayoutEffect,useRef,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react';
+import {SwipeActionContext} from '../swipeMenu/context';
+import type {Note} from '../timeline/store';
+import {currentKeyboard} from '../detail/focus';
+import {useCallback,useContext,useId,useLayoutEffect,useRef,useSyncExternalStore,type CSSProperties,type ReactNode} from 'react';
 import {bindSwipeTouches} from '../modal/swipeListeners';
 import {MenuGesture,MENU_DURATION,MENU_THRESHOLD,MENU_WIDTH,MENU_EDGE,MENU_TOUCH_EDGE,menuFrames,type SwipeMenuController} from '../swipeMenu/controller';
-import '../styles/swipe-menu.css';
 /** Outer-card shell. The existing PostCard and every inner preview stay unchanged. */
-export function SwipeMenuCard({id,controller,children}:{id:string;controller:SwipeMenuController;children:ReactNode}){
+export function SwipeMenuCard({id,note,controller,children}:{id:string;note:Note;controller:SwipeMenuController;children:ReactNode}){
  const surface=useRef<HTMLDivElement>(null),edge=useRef<HTMLButtonElement>(null),copy=useRef<HTMLButtonElement>(null),input=useRef('mouse'),menuId=useId();
  const subscribe=useCallback((fn:()=>void)=>controller.subscribe(id,fn),[controller,id]),snapshot=useCallback(()=>controller.get(id),[controller,id]);
  const entry=useSyncExternalStore(subscribe,snapshot,snapshot);
+ const openAction=useContext(SwipeActionContext);
+ const action=(mode:'copy'|'move',returnTarget:HTMLElement)=>{if(controller.dismissalProtected)return;openAction?.({note,mode,opener:edge.current!,returnTarget,keyboard:currentKeyboard(),controller});};
  const expanded=entry?.phase==='open'||entry?.phase==='opening';
  useLayoutEffect(()=>()=>controller.forget(id),[controller,id]);
  useLayoutEffect(()=>{
   const node=surface.current!,phase=entry?.phase,target=entry?.offset??0;
-  if(phase==='closing'&&entry?.keyboard&&document.activeElement===copy.current)edge.current?.focus({preventScroll:true});
+  if(phase==='closing'&&(entry?.keyboard||currentKeyboard())&&copy.current?.parentElement?.contains(document.activeElement))edge.current?.focus({preventScroll:true});
   if(phase!=='opening'&&phase!=='closing'){node.style.transform=`translateX(${target}px)`;if(phase==='open'&&entry?.keyboard)copy.current?.focus({preventScroll:true});return;}
   const finish=()=>{node.style.transform=`translateX(${target}px)`;controller.finish(id,entry!.sequence);};
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||!node.animate){finish();return;}
@@ -22,7 +26,7 @@ export function SwipeMenuCard({id,controller,children}:{id:string;controller:Swi
   const node=edge.current!,gesture=new MenuGesture();let identifier:number|undefined,origin=0;
   const cancel=()=>{if(gesture.phase==='dragging')controller.close(id);identifier=undefined;gesture.reset();};
   const off=bindSwipeTouches(surface.current!,{
-   start:event=>{input.current='touch';node.dataset.swipeInput='touch';delete node.dataset.swipeIgnoreClick;delete surface.current!.dataset.swipeIgnoreClick;if(event.touches.length!==1)return;const p=event.touches[0];if(!menuTouchStart(surface.current!,event.target,p.clientX,p.clientY))return;const transform=getComputedStyle(surface.current!).transform;origin=transform==='none'?0:Math.min(0,new DOMMatrixReadOnly(transform).m41);identifier=p.identifier;gesture.start(p.clientX,p.clientY);},
+   start:event=>{if(controller.dismissalProtected)return;input.current='touch';node.dataset.swipeInput='touch';delete node.dataset.swipeIgnoreClick;delete surface.current!.dataset.swipeIgnoreClick;if(event.touches.length!==1)return;const p=event.touches[0];if(!menuTouchStart(surface.current!,event.target,p.clientX,p.clientY))return;const transform=getComputedStyle(surface.current!).transform;origin=transform==='none'?0:Math.min(0,new DOMMatrixReadOnly(transform).m41);identifier=p.identifier;gesture.start(p.clientX,p.clientY);},
    moreTouches:event=>{if(event.touches.length!==1)cancel();},
    move:event=>{if(identifier===undefined)return;if(gesture.phase==='dragging'&&controller.get(id)?.phase!=='dragging'){cancel();return;}const p=Array.from(event.touches).find(t=>t.identifier===identifier);if(!p||event.touches.length!==1){cancel();return;}if(gesture.move(p.clientX,p.clientY)){if(!event.cancelable){cancel();return;}event.preventDefault();controller.drag(id,origin-gesture.distance);}},
    end:event=>{if(identifier===undefined||!Array.from(event.changedTouches).some(p=>p.identifier===identifier))return;if(gesture.phase==='dragging'&&controller.get(id)?.phase!=='dragging'){cancel();return;}const claimed=gesture.phase==='dragging',open=Math.abs(origin-gesture.distance)>=MENU_THRESHOLD;identifier=undefined;gesture.reset();if(claimed){surface.current!.dataset.swipeIgnoreClick='true';if(event.cancelable)event.preventDefault();if(open)controller.open(id);else controller.close(id);}},
@@ -30,8 +34,8 @@ export function SwipeMenuCard({id,controller,children}:{id:string;controller:Swi
   });return ()=>{off();};
  },[id,controller]);
  return <div className="post-swipe" style={{'--swipe-menu-width':`${MENU_WIDTH}px`,'--swipe-menu-edge':`${MENU_EDGE}px`} as CSSProperties} data-swipe-id={id} data-menu-phase={entry?.phase??'closed'}><div className="post-swipe__clip"><div className="post-swipe__deck">
- <div id={menuId} className="post-swipe__menu" data-swipe-menu={id} role="group" aria-label="投稿の操作" hidden={!entry} inert={entry?.phase!=='open'}><button ref={copy} type="button" className="button-neutral post-swipe__copy" aria-label="コピー（未実装）" onClick={()=>{/* Phase 1: intentionally no clipboard, event mutation or success notice. */}}>⧉</button></div>
- <div ref={surface} className="post-swipe__surface" onPointerDownCapture={()=>{delete surface.current!.dataset.swipeIgnoreClick;}}>{children}<button ref={edge} type="button" className="post-swipe__edge" data-swipe-edge aria-label={expanded?'投稿カードのメニューを閉じる':'投稿カードのメニューを開く'} aria-controls={menuId} aria-expanded={expanded} onPointerDown={e=>{input.current=e.pointerType;e.currentTarget.dataset.swipeInput=e.pointerType;delete e.currentTarget.dataset.swipeIgnoreClick;}} onClick={e=>{e.preventDefault();e.stopPropagation();if(e.detail===0||input.current==='mouse'){if(expanded)controller.close(id);else controller.open(id,e.detail===0);}}}><span aria-hidden="true">{expanded?'›':'‹'}</span></button></div>
+ <div id={menuId} className="post-swipe__menu" data-swipe-menu={id} role="group" aria-label="投稿の操作" hidden={!entry} inert={entry?.phase!=='open'}><button ref={copy} type="button" className="button-neutral post-swipe__copy" aria-label="コピー" onClick={e=>action('copy',e.currentTarget)}>⧉</button><button type="button" className="button-neutral post-swipe__copy" aria-label="移動" onClick={e=>action('move',e.currentTarget)}>↗</button></div>
+ <div ref={surface} className="post-swipe__surface" onPointerDownCapture={()=>{delete surface.current!.dataset.swipeIgnoreClick;}}>{children}<button ref={edge} type="button" className="post-swipe__edge" data-swipe-edge aria-label={expanded?'投稿カードのメニューを閉じる':'投稿カードのメニューを開く'} aria-controls={menuId} aria-expanded={expanded} onPointerDown={e=>{input.current=e.pointerType;e.currentTarget.dataset.swipeInput=e.pointerType;delete e.currentTarget.dataset.swipeIgnoreClick;}} onClick={e=>{e.preventDefault();e.stopPropagation();if(controller.dismissalProtected)return;if(e.detail===0||input.current==='mouse'){if(expanded)controller.close(id);else controller.open(id,e.detail===0);}}}><span aria-hidden="true">{expanded?'›':'‹'}</span></button></div>
  </div></div></div>;
 }
 

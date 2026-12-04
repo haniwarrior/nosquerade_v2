@@ -1,3 +1,6 @@
+import {SwipeMenuCard} from './SwipeMenuCard';
+import {SwipeMenuController} from '../swipeMenu/controller';
+import {useSwipeMenuDismiss} from '../swipeMenu/dismiss';
 import {UnmuteButton,UnmuteFeedback} from './MuteList';
 import {useMuteDisplay} from '../mute/context';
 import {LightningAddress} from './LightningAddress';
@@ -7,7 +10,7 @@ import {About} from './About';
 import {readUserPage,saveUserPage,mergeUserPosts,verifiedUserPosts,type UserPageState} from '../user/pageCache';
 import type {ProfileInfoLookup} from '../profile/query';
 export type {UserPageState} from '../user/pageCache';
-import {useEffect,useRef,useState,type ComponentProps} from 'react';
+import {useEffect,useMemo,useRef,useState,type ComponentProps} from 'react';
 import {UserPageQuery} from '../user/pageQuery';
 import {ProfileIdentity} from './ProfileIdentity';
 import {UserAvatar} from './ProfileUser';
@@ -20,6 +23,8 @@ export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial
 export type PageTransportFactory=(key:string)=>PageTransport;
 const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
 export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease,onEdit}:{onEdit?:()=>void;pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
+ const menus=useMemo(()=>new SwipeMenuController(()=>()=>{}),[]);
+ useSwipeMenuDismiss(menus,true,JSON.stringify([pubkey,card.viewer]));
  const muteDisplay=useMuteDisplay(pubkey);
  const [state,setState]=useState<UserPageState>(()=>readUserPage(cache,pubkey)??{notes:[],until:Math.floor(Date.now()/1000),more:true,loaded:false});
  const [info,setInfo]=useState<ProfileInfo|undefined>(()=>profileLookup?.peek?.(pubkey)??(!profileLookup?state.info:undefined));
@@ -51,7 +56,7 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
  <UnmuteFeedback target={pubkey}/>
  <LightningAddress value={info?.lud16}/>
  {info?.about&&<About text={info.about} emojis={info.emojis} lookup={profileLookup}/>}</div>
- {muteDisplay==='show'&&state.notes.map(note=><PostCard key={note.id} {...card} note={note}/>)}
+ {muteDisplay==='show'&&state.notes.map(note=><SwipeMenuCard key={note.id} id={note.id} note={note} controller={menus}><PostCard {...card} note={note}/></SwipeMenuCard>)}
  
  {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:muteDisplay==='show'&&state.notes.length===0?<p>投稿はありません。</p>:null}</div>
  </section>;
