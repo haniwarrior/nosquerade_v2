@@ -135,6 +135,14 @@ export class MuteStore{
   const held=await validMute(this.state.owner===owner?this.state.event:undefined,owner,10000);signal.throwIfAborted();
   const latest=remote?latestEvent(held,remote,owner,10000):held;if(!latest)throw Error('更新できるkind:10000の原本がありません。旧形式のみの場合も解除できません。');return latest;
  };
+ /** Creation requires a complete, valid absence result; never fabricate a signed base. */
+ latestOrMissing=async(owner:string,signal:AbortSignal):Promise<Note|undefined>=>{
+  const result=await this.query(owner,10000,signal,8000);signal.throwIfAborted();
+  if(result.event||this.state.event?.kind===10000)return this.latest(owner,signal);
+  if(!result.complete||result.responded<1||result.invalidOnly||this.state.event)throw Error('ミュートリストが存在しないことを確認できません。');
+  const legacy=await this.query(owner,30000,signal,8000);signal.throwIfAborted();if(legacy.event||legacy.invalidOnly||!legacy.complete||legacy.responded<1)throw Error('旧形式のミュートリストを安全に確認できません。');
+  return undefined;
+ };
  tagsFor=async(event:Note,provider:Extension,signal:AbortSignal):Promise<string[][]>=>{
   signal.throwIfAborted();if(!await validMute(event,event.pubkey,10000))throw Error('ミュート原本が不正です。');
   if(!event.content)return [];const cached=this.decrypted.get(this.cipherKey(event.content));if(cached)return structuredClone(cached.tags) as string[][];

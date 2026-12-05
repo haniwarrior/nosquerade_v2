@@ -14,7 +14,7 @@ export function UserAvatar({picture}:{picture?:string}){
  return <span className="user-info__avatar">{!ready&&<span className="user-info__avatar-fallback" role="img" aria-label="デフォルトユーザーアイコン">🎭</span>}{image&&<img key={url} style={{visibility:ready?'visible':'hidden'}} loading="lazy" decoding="async" src={url} alt="ユーザーアイコン" referrerPolicy="no-referrer" onLoad={()=>setLoaded(url)} onError={()=>setFailed(url)}/>}</span>;
 }
 /** Metadata subscriptions and image DOM are separate: only a mounted visible row creates img. */
-export function ProfileUser({reference,lookup,enabled=true,priority=1,showNip05=true}:{reference:ProfileReference;lookup?:ProfileInfoLookup;enabled?:boolean;priority?:number;showNip05?:boolean}){
+export function ProfileUser({reference,lookup,enabled=true,priority=1,showNip05=true,readOnly=false}:{readOnly?:boolean;reference:ProfileReference;lookup?:ProfileInfoLookup;enabled?:boolean;priority?:number;showNip05?:boolean}){
  const key=reference.pubkey,hint=reference.relayHint,openPage=useContext(UserPageContext);
  const subscribe=useCallback((fn:()=>void)=>lookup?.subscribe?.(key,fn)??emptySubscribe(),[lookup,key]);
  const peek=useCallback(()=>lookup?.peek?.(key),[lookup,key]);
@@ -24,5 +24,6 @@ export function ProfileUser({reference,lookup,enabled=true,priority=1,showNip05=
  useEffect(()=>{if(!enabled||!lookup)return;const controller=new AbortController();lookup({pubkey:key,relayHint:hint},controller.signal,{refresh:true,priority}).then(info=>{if(!controller.signal.aborted&&!lookup.peek)setFallback({key,info});},()=>{});return ()=>controller.abort();},[enabled,lookup,key,hint,priority,generation]);
  const info=cached??(fallback?.key===key?fallback.info:undefined);
  const identity=<ProfileIdentity info={info} pubkey={key} enabled={enabled} priority={priority} showNip05={showNip05}/>;
+ if(readOnly)return <><UserAvatar picture={enabled?info?.picture:undefined}/>{identity}</>;
  return <><a className="user-page__avatar-link" href={userPath(key)} aria-label="ユーザーページを開く" onClick={event=>{if(openPage&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&event.button===0){event.preventDefault();openPage(key);}}}><UserAvatar picture={enabled?info?.picture:undefined}/></a>{identity}</>;
 }

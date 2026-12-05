@@ -5,7 +5,7 @@
 .post-swipe__deck { position: relative; isolation: isolate; }
 .post-swipe__surface { position: relative; z-index: 1; transform: translateX(0); }
 .post-swipe__surface > .post-card { margin: 0; }
-.post-swipe__menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: calc((var(--swipe-menu-width) - 96px) / 2); box-sizing: border-box; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
+.post-swipe__menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: calc((var(--swipe-menu-width) - var(--swipe-menu-buttons,96px)) / 2); box-sizing: border-box; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
 .post-swipe__menu[hidden] { display: none; }
 button.button-neutral.post-swipe__copy { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 24px; line-height: 1; box-shadow: var(--shadow-button); }
 button.button-neutral.post-swipe__copy:not(:disabled):active { box-shadow: none; }

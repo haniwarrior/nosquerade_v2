@@ -1,7 +1,9 @@
+import {RatingDatabase,RATING_THRESHOLD,type RatingStorage} from './downrating/database';
+import {RatingWarningModal,type RatingWarning} from './components/RatingWarningModal';
 import './styles/swipe-menu.css';
 import {npub} from './account/nip07';
 import {SwipeActionModal} from './components/SwipeActionModal';
-import {SwipeActionContext,type SwipeAction} from './swipeMenu/context';
+import {SwipeActionContext,RatingViewerContext,type SwipeAction} from './swipeMenu/context';
 import type {MoveChoice} from './swipeMenu/actions';
 import {encodeEventLink} from './post/eventLink';
 import {SwipeMenuCard} from './components/SwipeMenuCard';
@@ -77,10 +79,17 @@ const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const noMuteSnapshot=()=>undefined;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:window.scrollY;store.setAtTop(y<=8);};}),[store]);
+  const ratings=useMemo(()=>ratingStorage??new RatingDatabase(),[ratingStorage]);
+  useEffect(()=>()=>{if(!ratingStorage&&ratings instanceof RatingDatabase)ratings.close();},[ratings,ratingStorage]);
+  const [ratingWarning,setRatingWarning]=useState<RatingWarning>();
+  const closeRatingWarning=useCallback(()=>setRatingWarning(undefined),[]);
+  useLayoutEffect(()=>()=>ratingWarning?.release(),[ratingWarning]);
+  useEffect(()=>{const close=()=>setRatingWarning(undefined);window.addEventListener('pagehide',close);return ()=>window.removeEventListener('pagehide',close);},[]);
   const [swipeAction,setSwipeAction]=useState<SwipeAction>(),[swipeNotice,setSwipeNotice]=useState<string>();
-  const openSwipeAction=useCallback((action:SwipeAction)=>{setSwipeNotice(undefined);setSwipeAction(action);},[]);
+  const swipeActionCurrent=useRef(swipeAction);swipeActionCurrent.current=swipeAction;
+  const openSwipeAction=useCallback((action:SwipeAction)=>{const owner=account?.getSnapshot().pubkey;if(action.mode==='rate'&&(!owner||owner===action.note.pubkey))return;setSwipeNotice(undefined);setSwipeAction(action);},[account]);
   const pendingSwipeMove=useRef<(()=>void)|undefined>(undefined);
   useEffect(()=>()=>pendingSwipeMove.current?.(),[]);
   const closeSwipeAction=useCallback(()=>setSwipeAction(undefined),[]);
@@ -164,6 +173,13 @@ export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store,
   useEffect(()=>{if(route.edit&&accountState?.pubkey!==route.key)route.home();},[route.edit,route.key,accountState?.pubkey]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const openUserPage=(key:string)=>{if(panel==='mutes')muteScroll.current=window.scrollY;setPollResult(undefined);zapController?.close();if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);};
+  const rateSwipe=async(color:'yellow'|'red')=>{
+    const action=swipeAction,owner=account?.getSnapshot().pubkey;if(!action||action.mode!=='rate'||!owner||owner===action.note.pubkey)throw Error('この投稿は評価できません。');
+    const result=color==='yellow'?await ratings.yellow(owner,action.note.pubkey,action.note.id):undefined;
+    if(account?.getSnapshot().pubkey!==owner||swipeActionCurrent.current!==action)throw Error('操作を中止しました。');
+    if(color==='red'||result&&result.count>=RATING_THRESHOLD){const release=action.controller.retain();setRatingWarning({owner,target:action.note.pubkey,action,release});}
+    else if(result)setSwipeNotice(result.duplicate?'この投稿には既にイエローカードを出しています':`イエローカードを出しました（${result.count}/${RATING_THRESHOLD}）`);
+  };
   const moveSwipe=(choice:MoveChoice)=>{
     if(!swipeAction)return;const {note,controller}=swipeAction,menu=controller.active;
     const token=choice==='author'?npub(note.pubkey):encodeEventLink(note);
@@ -204,7 +220,7 @@ export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store,
     return restoreReplyAnchor(saved.anchors,()=>{if(homeTabRef.current!==homeTab)return;switchingTab.current=false;replyAnchor.current=[];store.pause(false);store.setAtTop(scrollY<=8);});
   },[homeTab,store]);
   useLayoutEffect(()=>{homeTabRef.current='home';setHomeTab('home');switchingTab.current=false;tabPositions.current={home:{y:0,anchors:[]},inbox:{y:0,anchors:[]}};store.setFeedTab('home');},[accountState?.pubkey,store]);
-  useLayoutEffect(()=>{setSwipeAction(undefined);pendingSwipeMove.current?.();pendingSwipeMove.current=undefined;},[route.path,panel,accountState?.pubkey,detailState.pageKey,detailState.list?.key,detailState.open,homeTab]);
+  useLayoutEffect(()=>{setSwipeAction(undefined);setRatingWarning(undefined);pendingSwipeMove.current?.();pendingSwipeMove.current=undefined;},[route.path,panel,accountState?.pubkey,detailState.pageKey,detailState.list?.key,detailState.open,homeTab]);
   const tabsVisible=!!accountState?.pubkey&&!panel&&!viewingPage;
   useLayoutEffect(()=>{document.documentElement.style.setProperty('--home-tabs-space',tabsVisible?'56px':'0px');return ()=>{document.documentElement.style.removeProperty('--home-tabs-space');};},[tabsVisible]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
@@ -220,13 +236,13 @@ export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store,
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <SwipeActionContext.Provider value={openSwipeAction}><MuteContext.Provider value={muteContext}><PollContext.Provider value={polls?{controller:polls,viewer:accountState?.pubkey,open:(note,opener)=>{store.pause(true);setPollResult({note,opener});}}:undefined}><ReferenceContext.Provider value={{lookup:refsLookup,openEvent:(reference,origin,opener)=>{if(!detail.getSnapshot().open){detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reference');}else detail.follow(reference,'reference');},open:(references,origin,opener)=>{if(!detail.getSnapshot().open)detailOpener.current=opener;store.pause(true);detail.openReferences(references,origin);}}}><ZapReceiptContext.Provider value={zapReceipts}><ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom)){zapAuthor.current=target.pubkey;zapOpener.current=opener;}}}:undefined}><UserPageContext.Provider value={openUserPage}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <RatingViewerContext.Provider value={accountState?.pubkey}><SwipeActionContext.Provider value={openSwipeAction}><MuteContext.Provider value={muteContext}><PollContext.Provider value={polls?{controller:polls,viewer:accountState?.pubkey,open:(note,opener)=>{store.pause(true);setPollResult({note,opener});}}:undefined}><ReferenceContext.Provider value={{lookup:refsLookup,openEvent:(reference,origin,opener)=>{if(!detail.getSnapshot().open){detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reference');}else detail.follow(reference,'reference');},open:(references,origin,opener)=>{if(!detail.getSnapshot().open)detailOpener.current=opener;store.pause(true);detail.openReferences(references,origin);}}}><ZapReceiptContext.Provider value={zapReceipts}><ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom)){zapAuthor.current=target.pubkey;zapOpener.current=opener;}}}:undefined}><UserPageContext.Provider value={openUserPage}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();setPanel(undefined);route.home();}}>nosquerade</a>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main className={tabsVisible?'home-with-tabs':undefined}>
       {account&&<AccountArea profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
-      {composer&&<ComposerSurface pollComposer={pollComposer} inlineHidden={viewingPage||!!panel} request={composeRequest} controller={composer} header={header} blocked={!!swipeAction||viewingPage||!!panel||detailState.open||!!users||!!media||!!emoji||!!pollResult} onAcquire={holdMedia} onRelease={releaseMedia}/>}
+      {composer&&<ComposerSurface pollComposer={pollComposer} inlineHidden={viewingPage||!!panel} request={composeRequest} controller={composer} header={header} blocked={!!ratingWarning||!!swipeAction||viewingPage||!!panel||detailState.open||!!users||!!media||!!emoji||!!pollResult} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
       {route.key&&!panel&&!route.edit&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><UserPage onEdit={accountState?.pubkey===route.key&&profileEditPorts?()=>route.openEditor(route.key!):undefined} followController={followController} onAcquire={holdMedia} onRelease={releaseMedia} key={route.key} pubkey={route.key} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/></>}
       {route.event&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><EventPage route={route.event} lookup={getEventPage??getEvent} onResolved={pageReady} restorePosition={route.restorePosition} network={JSON.stringify([accountState?.pubkey,accountState?.relays,accountState?.relaysReady])} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},onReaction:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'reaction');},prefetchAuthor:true,quoteEnabled:!detailState.open&&!users&&!media&&!emoji}}/></>}
@@ -249,7 +265,8 @@ export function App({ muteUpdate,mutes,getEventPage, pollComposer, polls, store,
     {media&&<MuteGate pubkey={media.author} fallback={null}><MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/></MuteGate>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-    {swipeAction&&<SwipeActionModal action={swipeAction} onClose={closeSwipeAction} onMove={moveSwipe} onCopied={setSwipeNotice}/>}
+    {swipeAction&&<SwipeActionModal action={swipeAction} onClose={closeSwipeAction} onMove={moveSwipe} onCopied={setSwipeNotice} onRate={rateSwipe}/>}
+    {ratingWarning&&account&&<RatingWarningModal warning={ratingWarning} lookup={getProfileInfo} account={account} follow={followController} mute={muteUpdate} mutes={mutes} storage={ratings} onClose={closeRatingWarning} onNotice={setSwipeNotice}/>}
     {swipeNotice&&!detailState.open&&<div className="swipe-action-notice" role="status">{swipeNotice}</div>}
-  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></ZapActionContext.Provider></ZapReceiptContext.Provider></ReferenceContext.Provider></PollContext.Provider></MuteContext.Provider></SwipeActionContext.Provider>;
+  </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></ZapActionContext.Provider></ZapReceiptContext.Provider></ReferenceContext.Provider></PollContext.Provider></MuteContext.Provider></SwipeActionContext.Provider></RatingViewerContext.Provider>;
 }

@@ -1,0 +1,17 @@
+import {validKey} from '../account/preferences';
+export const RATING_TTL=168*60*60*1000,RATING_THRESHOLD=5;
+export interface RatingPoint {eventId:string;at:number}
+interface Row {owner:string;target:string;points:RatingPoint[]}
+export interface RatingStorage {yellow(owner:string,target:string,eventId:string,now?:number):Promise<{count:number;duplicate:boolean}>;clear(owner:string,target:string):Promise<void>}
+/** One atomic read/prune/deduplicate/write transaction, shared safely across tabs. */
+export class RatingDatabase implements RatingStorage{
+ private opening?:Promise<IDBDatabase>;
+ constructor(private factory:()=>IDBFactory|undefined=()=>globalThis.indexedDB,private name='nosquerade-downratings'){}
+ private open(){if(this.opening)return this.opening;const pending=new Promise<IDBDatabase>((resolve,reject)=>{let done=false;const timer=setTimeout(()=>finish(undefined,Error('低評価の保存を開始できませんでした。')),1000);const finish=(db?:IDBDatabase,error?:unknown)=>{if(done){db?.close();return;}done=true;clearTimeout(timer);if(db)resolve(db);else{this.opening=undefined;reject(error??Error('低評価を保存できませんでした。'));}};try{const f=this.factory();if(!f){finish();return;}const r=f.open(this.name,1);r.onupgradeneeded=()=>r.result.createObjectStore('users',{keyPath:['owner','target']});r.onerror=()=>finish();r.onblocked=()=>finish();r.onsuccess=()=>{r.result.onversionchange=()=>{r.result.close();this.opening=undefined;};finish(r.result);};}catch(e){finish(undefined,e);}});this.opening=pending;void pending.catch(()=>{if(this.opening===pending)this.opening=undefined;});return pending;}
+ private async change<T>(owner:string,target:string,mutate:(row:Row|undefined)=>{row?:Row;value:T},validate=true):Promise<T>{
+  if(!validKey(owner)||!validKey(target)||owner===target)throw Error('このユーザーは評価できません。');const db=await this.open();return new Promise((resolve,reject)=>{const tx=db.transaction('users','readwrite'),s=tx.objectStore('users');let value:T,error:unknown;const timer=setTimeout(()=>{error=Error('低評価の保存がタイムアウトしました。');try{tx.abort();}catch{reject(error);}},2000);tx.oncomplete=()=>{clearTimeout(timer);resolve(value);};tx.onabort=()=>{clearTimeout(timer);reject(error??Error('低評価を保存できませんでした。'));};tx.onerror=()=>{error=Error('低評価を保存できませんでした。');};const r=s.get([owner,target]);r.onsuccess=()=>{try{const row=r.result as Row|undefined;if(validate&&row&&(row.owner!==owner||row.target!==target||!Array.isArray(row.points)||row.points.length>10000||row.points.some(p=>!validKey(p.eventId)||!Number.isSafeInteger(p.at)||p.at<0)||new Set(row.points.map(p=>p.eventId)).size!==row.points.length))throw Error('保存済みの低評価データを確認できません。');const next=mutate(row);value=next.value;if(next.row)s.put(next.row);else s.delete([owner,target]);}catch(e){error=e;tx.abort();}};});
+ }
+ yellow=(owner:string,target:string,eventId:string,now=Date.now())=>{if(!validKey(eventId)||!Number.isSafeInteger(now)||now<0)return Promise.reject(Error('評価情報が不正です。'));return this.change(owner,target,row=>{const points=(row?.points??[]).filter(p=>now-p.at<RATING_TTL),duplicate=points.some(p=>p.eventId===eventId);if(!duplicate)points.push({eventId,at:now});if(points.length>10000)throw Error('低評価の保存上限です。');return {row:{owner,target,points},value:{count:points.length,duplicate}};});};
+ clear=async(owner:string,target:string)=>{await this.change(owner,target,()=>({value:undefined}),false);};
+ close=()=>{void this.opening?.then(db=>db.close(),()=>{});this.opening=undefined;};
+}

@@ -5,7 +5,7 @@ import {watchComposeViewport} from '../compose/viewport';
 import {swipeCopyValue,type CopyChoice,type MoveChoice} from '../swipeMenu/actions';
 import type {SwipeAction} from '../swipeMenu/context';
 import '../styles/composer.css';
-export function SwipeActionModal({action,onClose,onMove,onCopied}:{action:SwipeAction;onClose:()=>void;onMove:(choice:MoveChoice)=>void;onCopied:(message:string)=>void}){
+export function SwipeActionModal({action,onClose,onMove,onCopied,onRate}:{action:SwipeAction;onClose:()=>void;onMove:(choice:MoveChoice)=>void;onCopied:(message:string)=>void;onRate:(color:'yellow'|'red')=>Promise<void>}){
  const dialog=useRef<HTMLDialogElement>(null),close=useRef<HTMLButtonElement>(null),id=useId(),alive=useRef(false),pending=useRef(false),completed=useRef(false),[busy,setBusy]=useState(false),[error,setError]=useState<string>();
  useSwipeDismiss(dialog,{handle:'.compose-modal__header',onDismiss:onClose});
  useLayoutEffect(()=>{
@@ -22,9 +22,10 @@ export function SwipeActionModal({action,onClose,onMove,onCopied}:{action:SwipeA
   catch{if(alive.current)setError('コピーできませんでした。もう一度お試しください。');}
   finally{pending.current=false;if(alive.current)setBusy(false);}
  }
- const title=action.mode==='copy'?'コピー':'移動';
+ async function rate(color:'yellow'|'red'){if(pending.current)return;pending.current=true;setBusy(true);setError(undefined);try{await onRate(color);if(!alive.current)return;completed.current=true;action.controller.closeAll();onClose();}catch(e){if(alive.current)setError(e instanceof Error?e.message:'低評価を保存できませんでした。');}finally{pending.current=false;if(alive.current)setBusy(false);}}
+ const title=action.mode==='copy'?'コピー':action.mode==='move'?'移動':'低評価';
  return <dialog ref={dialog} className="compose-modal swipe-action-modal" aria-labelledby={id} onCancel={e=>{e.preventDefault();e.stopPropagation();onClose();}} onClick={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}>
  <header className="compose-modal__header modal-titlebar"><h2 id={id}>{title}</h2><button type="button" className="close-control" ref={close} aria-label={`${title}を閉じる`} onClick={onClose}>×</button></header>
- <div className="swipe-action-modal__choices" aria-busy={busy}>{action.mode==='copy'?<>{(['author','event','json'] as const).map((choice,i)=><button type="button" className="button-neutral" key={choice} disabled={busy} onClick={()=>void copy(choice)}>{['投稿者のnpub','イベントID','イベントJSON'][i]}</button>)}</>:<>{(['author','event'] as const).map((choice,i)=><button type="button" className="button-neutral" key={choice} onClick={()=>{try{onMove(choice);completed.current=true;}catch{setError('移動できませんでした。');}}}>{['投稿者のページ','イベントページ'][i]}</button>)}</>}{error&&<p role="alert">{error}</p>}</div>
+ <div className="swipe-action-modal__choices" aria-busy={busy}>{action.mode==='rate'?<>{(['yellow','red'] as const).map((color,i)=><button type="button" className="button-neutral" key={color} disabled={busy} onClick={()=>void rate(color)}>{['🟨 イエローカード','🟥 レッドカード'][i]}</button>)}</>:action.mode==='copy'?<>{(['author','event','json'] as const).map((choice,i)=><button type="button" className="button-neutral" key={choice} disabled={busy} onClick={()=>void copy(choice)}>{['投稿者のnpub','イベントID','イベントJSON'][i]}</button>)}</>:<>{(['author','event'] as const).map((choice,i)=><button type="button" className="button-neutral" key={choice} onClick={()=>{try{onMove(choice);completed.current=true;}catch{setError('移動できませんでした。');}}}>{['投稿者のページ','イベントページ'][i]}</button>)}</>}{error&&<p role="alert">{error}</p>}</div>
  </dialog>;
 }

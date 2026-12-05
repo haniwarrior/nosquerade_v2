@@ -5,6 +5,9 @@ interface Ports {account:AccountController;query:(owner:string,signal:AbortSigna
 export class FollowController{
  private state:FollowActionState={phase:'idle'};private listeners=new Set<()=>void>();private job?:AbortController;private epoch=0;private stop:()=>void;private signature='';private ended=false;
  private operation?:{owner:string;target:string;wanted:boolean;a:readonly string[];base?:Note};private retry?:{key:string;event:Note};
+ private uiOwners=0;
+ get externalUi(){return this.uiOwners>0;}
+ acquireUi=()=>{this.uiOwners++;let active=true;return ()=>{if(active){active=false;this.uiOwners--;}};};
  readonly account:AccountController;
  constructor(private ports:Ports){this.account=ports.account;this.signature=this.context();this.stop=this.account.subscribe(()=>{const next=this.context();if(next!==this.signature){this.signature=next;this.retry=undefined;this.cancel();}});}
  private context(){const s=this.account.getSnapshot();return JSON.stringify([s.pubkey,s.method,s.relaysReady,s.relays.map(r=>[r.url,r.read,r.write]).sort()]);}
