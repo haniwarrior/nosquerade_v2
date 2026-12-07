@@ -76,7 +76,7 @@ export class AccountController {
       await restored;if(epoch!==this.epoch||signal.aborted)return;
       const appRelays=relays;const cached=await validRelayEvent(policy?.event,key);if(epoch!==this.epoch||signal.aborted)return;
       const relayMode=policy?.mode??'app';if(relayMode==='nip65'){relays=cached?serverRelays(cached).relays:[];source='nip65';}
-      this.ports.setRelays(relays);this.publish({pubkey:key,relays,appRelays,relayMode,source,method,pendingMethod:undefined,busy:false,relaysReady:true,notice,server:cached?{status:'ready',event:cached,...serverRelays(cached)}:{status:'idle'}});
+      this.ports.setRelays(relays);this.ports.diagnostic?.('auth.relays.applied',{source,mode:relayMode,relays:relays.length,read:relays.filter(r=>r.read).length});this.publish({pubkey:key,relays,appRelays,relayMode,source,method,pendingMethod:undefined,busy:false,relaysReady:true,notice,server:cached?{status:'ready',event:cached,...serverRelays(cached)}:{status:'idle'}});
       if(relayMode==='nip65')void this.readServer(false,true);
       void this.reloadFollows(false);
     }catch(error){if(epoch!==this.epoch||signal.aborted)return;const notice=this.clearMarker();this.publish({pubkey:undefined,method:undefined,busy:false,pendingMethod:undefined,error:error instanceof Error?error.message:'ログインできませんでした。',showNosskeyLink:!!(error as {showNosskeyLink?:boolean})?.showNosskeyLink,notice});}

@@ -172,3 +172,115 @@ reference-display.test.tsに信頼境界・共通カード・失敗状態・本�
 提示されたkind:40の例との完全一致、既存デコーダーでのID/kind復元、1/1111/30023とuint32境界、不正ID/kind拒否を自動テストする。既存Reference表示UIのclipboard試験もneventへ更新する。イベント原本・取得・Quote/Repost送信・CSSは変更しない。
 
 最終検証：npm test 765件成功、npm run build成功、git diff --check成功。reference-display.htmlは320px／1280px×通常／こたつの4条件すべてPASS。neventコピー成功・clipboard失敗時のエラー通知・naddr解決原本のneventコピー・Reference一覧／詳細履歴・フォーカス・CW保護を確認。clipboardは模擬で、実OSの権限ダイアログとiPhone実機は未確認。既存のZap動的import／大容量チャンク警告は継続。
+
+## 単独ページ起動時のnaddr取得中断とキャッシュ反映（2026-12-06）
+
+### 確認した原因
+
+mainの53a9702を調査した。main.tsxはReact描画と独立してネットワークを作り、load後にAccountController.restoreでログインとreadリレー設定を復元する。単独ページは先に親イベントを取得でき、本文の座標プレビューを開始し得る。設定復元でreadリレーが変わると、createTimelineClient.setRelays→EventRepository.resetCoordinatesが進行中の座標取得・previewキューを中断する。これは旧接続先の結果を採用しないための既存の正しい破棄処理である。
+
+一方、旧QuotePreviewはfetchの中断を含む失敗でfinishedを確定し、接続先変更の通知も取得していなかった。AbortErrorはreferenceFailureの一般通信失敗表示になり、readリレー確定後も同じ参照は再開されない。通常のユーザーページ／SPA遷移では設定確定後に取得しやすく、共有座標キャッシュがある場合は通信前に解決されるため、同じ問題が見えにくい。
+
+Referenceモーダルは手動の取得を新しく開始するため設定確定後の接続先で成功する。しかし旧プレビューはローカルの失敗状態を保持し、Repositoryの更新を購読しない。既存peek(id)も未対応kindを返す用途ではなく、naddrはそもそも固定IDを持たない。座標エイリアスと検証済みイベント原本を共有していても表示へ届かなかった。
+
+署名済みローカルkind:1本文→ヒントなしkind:30078（d=sfx-song/rainy-morning）の条件で、修正前QuotePreviewへ一時的に戻した対照試験を行った。起動中の座標取得を中断すると提示された一般通信エラーになり、Referenceバッジからは未対応カードを取得でき、閉じてもエラーが残ることを実ブラウザーで確認した。これはコード上の競合条件の再現であり、提示された公開イベントの実通信ログからその端末での発生時系列を証明したものではない。
+
+### 修正
+
+- Lookupへ任意のsubscribe／peekReference／networkRevisionを追加し、既存Repositoryの通知・LRU・座標エイリアスを公開する。独立キャッシュは追加しない。peekReferenceは検証済みキャッシュだけを参照し、期限・座標・ID・ヒント整合性を照合する。naddrをpubkeyやIDで代用しない。
+- 座標エイリアス登録後にも通知し、イベント原本の登録通知だけが先に届いて更新が欠落しないようにする。resetCoordinates／clearで世代を進めて通知する。
+- QuotePreviewは有効時だけ共有更新を監視し、readリレー等の世代変更で取得の完了キーを切り替える。通常のnetwork／CLOSED／timeoutを理由に繰り返し取得しない。取得再開は既存の可視判定・previewキュー・in-flight共有・予算を使う。
+- 手動取得で成功した検証済みイベントは、追加REQなしでプレビューへ反映する。背後のpreviewは詳細モーダル表示中に既存仕様で停止するため、モーダル終了時にキャッシュを再評価する。既存の取得済みローカルデータより、新しい検証済み座標キャッシュを優先する。
+- referenceLookupラッパーとmainのサービス委譲でもこの通知能力を維持する。BFCacheでクライアントを再生成した場合は、既存プロフィール購読と同様に再接続し、離脱時は利用者の購読を解除する。
+
+kind:30078固有表示、/naddrルート、送信kind、取得先選択、REQフィルター、署名・座標検証、最新版選択、60秒の座標再利用、50件/2MiB、preview同時1/待機32、8秒締切、ヒント/NIP-11予算、ミュート、CWは変更しない。成功した共有データの通知は通信しない。接続先変更時に古い中断処理の代わりに現在の接続先へ有限取得する。固定待機・ポーリング・無制限リトライはない。
+
+### 検証と範囲
+
+- naddr.test.ts: 検証済み座標登録通知、未対応原本、作者矛盾拒否、ネットワーク世代、座標無効化と固定IDキャッシュの分離。
+- naddr-network.test.ts: 実共有クライアントと2台のローカルWebSocketリレーでread設定変更を再現。旧REQはAbortError、新接続でauthors/kinds/#d取得、検証済み未対応の共有キャッシュ反映、計2REQを確認。既存の最新版/同日時ID選択、低いNIP-11上限、署名不正、座標不一致、期限切れ、CLOSED、timeout、中断も成功。
+- naddr-page.html?width=320（375/1280、kotatsu可）: キャッシュなしのnevent単独ページ、再読込、初期中断からの回復、実取得失敗、Referenceモーダル成功後の反映と追加REQなし、ユーザーページ→イベントページのSPA、ヒント有無、30078、30023、固定nevent、テーマ、横はみ出し、離脱時の購読解除。6条件すべてPASS。
+- reference-display.html: 既存note/nevent/naddr、未対応kind、Markdown、モーダル履歴・コピー・フォーカス・CWの回帰試験がPASS。
+- npm test: 789件成功。npm run build成功（既存Zap dynamic import／大きいチャンクの警告のみ）。git diff --check成功。
+
+公開リレーへテスト投稿せず、実アカウント署名も行っていない。提示された実イベントの取得・端末のread設定・公開リレーの閲覧制限は実通信で未確認。iPhone Safari実機と本番サイトの直接リロードの最終確認も未実施。実際にイベントがない、閲覧拒否、全リレーEOSEが得られない場合は従来どおり適切な失敗表示になる。
+
+## 座標取得の部分応答と期限（2026-12-06）
+
+前節の起動時中断・キャッシュ更新修正は維持する。今回確認した残存要因は、eventLookupの期限がREQ実送信前から始まり、接続・NIP-11購読枠待ちを含むこと、および全リレーEOSEが揃わないと有効候補も失敗として破棄していたことである。PreviewQueueの待ち時間は、lookup実行前なのでこの8秒には含まれない。rx-nostr内部はNIP-11 max_subscriptionsを確認してから購読を有効化し、ソケット接続前のメッセージはbufferに保持する。実際の送信はconnected状態でoutgoing通知とsocket.sendが行われた時点である。
+
+ローカルの署名済みfixtureでは、有効候補を受信後に別リレーがCLOSED／無応答となると旧実装がnetwork／timeoutになることを確認した。変更後は以下の閲覧用ルールとする。
+
+- 全EOSEが揃った場合は、検証済み候補の最新版。候補なしならnot-found。
+- 一部未応答・CLOSED・通信失敗でも、取得終了までに有効候補があればその中の最新版。
+- 一部未応答で有効候補がなければ既存のnetwork／timeout等の分類を維持する。
+- 最初のEVENTでは確定しない。全応答完了か既存期限で受付を終了する。受け付け済み候補の検証だけを完了させ、created_at降順・同時刻ID辞書順昇順で選ぶ。全世界での最新版を保証しない。
+- consumerのabort、ネットワーク世代／アカウント変更、ページ離脱、容量・件数予算超過は成功へ振り替えない。検証中のabortも再確認し、古い候補を返したり保存したりしない。
+
+原本にWeakMapでCoordinateResult（complete、reason=eose/closed/network/timeout、validCandidates）を関連付け、全EOSEと部分応答を区別する。イベントのcontent/tags/JSONを変更しない。これは原本の寿命に従う取得証拠であり、独立したイベントキャッシュではない。既存LRU／座標エイリアスと共に再利用し、部分応答でも既存の60秒再利用条件を維持する。cacheにcomplete=falseとして残っていても、即時に再試行・探索を増やさない。部分応答成功は取得失敗としてエラー履歴へ報告せず、診断上はdeadlineと部分成功を区別する。
+
+8秒・最大8リレー・limit3（NIP-11で縮小）・候補24件/2MiB・preview同時1/待機32・共有LRU50件/2MiBは変更しない。固定IDは従来どおり一致イベントで即時成功する。eventLookupの本体呼び出し元は共有TimelineClientとユーザーページの参照用EventRepositoryであり、いずれも閲覧用途。フォロー／ミュート更新前の確認はreplaceableQuery／muteQuery、プロフィール確認はprofileEventQueryという別経路で、この部分応答ルールを適用しない。
+
+### 診断
+
+既存の開発ビルド＋`?diagnostics=1`の条件、既存500ログ上限の配下に以下を残す。通常利用時は出力しない。
+
+- coordinate.queue / execute: previewキュー登録・実行開始。共通requestIdとusage（preview/foreground/background/page）。Reference一覧の利用者操作はforegroundと記録するが、既存キュー・優先順位は変えない。
+- coordinate.start / relay / connection / req: 最大取得先、接続状態、期限と実REQ送信までの経過時間。
+- coordinate.raw-event / event / validated: raw受信、rx-nostr検証経路の通過、座標・期限・署名等の追加検証結果。raw数と有効数を区別する。
+- coordinate.eose / closed / error / deadline / selected / end: 終了理由、全EOSEか部分応答か、受信・有効候補・REQ送信リレー数。
+- coordinate.cache / cache.register / network.reset: キャッシュの再利用・登録通知・世代変更。中断は同一requestIdのend(reason=aborted)で確認する。
+
+秘密鍵、認証情報、イベント本文、タグ、公開鍵、イベントID、d識別子はログに出さない。取得先はURLのoriginだけを記録し、credentials/path/queryを含めない。診断のために別REQは発行しない。
+
+### 検証と未確認事項
+
+naddr-partial.test.tsでは、全EOSE、遅い版・同日時ID比較、無応答混在、期限を超えるハンドシェイク、CLOSED、候補なし、不正署名／座標違い／期限切れのみ、30078／30023、キャンセル・世代変更、部分キャッシュ再利用、固定ID、NIP-11購読枠待ちと終了後の解放、ログの原本非漏洩を確認した。NIP-11 max_subscriptions=1を別の有限管理対象で占有すると、座標REQが実送信されないまま期限となることも再現した。キュー解除後にキャンセル済みREQが遅れて送信されないことを確認した。
+
+naddr-page.htmlは既存の模擬モードに加え、naddr-page-relay.tsが起動する2台のローカルWebSocket（片方がEOSEを返さない）に接続できる。`npx tsx tests/naddr-page-relay.ts`のrelay0/relay1を、`?width=320&relay=<URLエンコードしたrelay0>&silent=<同relay1>`で指定する（375/1280、kotatsu併用可）。テスト側だけ300msの短い期限で同じ分岐を確認し、本体の8秒は変更しない。ヒント先もローカルへ制限するテストBudgetを用い、外部リレーへは接続しない。実Appで直接アクセス相当、再読込、初期中断回復、手動成功後のプレビュー反映、SPA、ヒント有無、記事、固定ID、離脱時の購読解除を確認。320/375/1280×通常/こたつの6条件で成功した。
+
+npm testは793件成功、npm run build成功、git diff --check成功。既存のZap dynamic import／大きいチャンク警告は残る。公開リレーへのテスト投稿・実署名要求は実施しない。
+
+利用者の実リレーログは接続確立が8秒より遅い宛先が多いことを示すが、今回の座標REQがいつ送られ、期限時に何件有効候補を持っていたかは不明である。30秒後は接続・購読準備が進み成功しやすい説明と整合するが、13.6秒／15.4秒の集中をNIP-11や接続管理の特定原因と断定しない。実環境でのraw-event/validated/deadline/endを含むログとiPhone Safariでの最終確認は未実施。全取得先が未接続・購読待ちで有効候補がない場合は、変更後も失敗し得る。
+
+## 起動時の認証・リレー確定との競合（2026-12-07）
+
+### 添付実ログと確定できる範囲
+
+利用者の診断ログを読み、19msのauth.start、34msのgeneration 1、35msのauth.relays.selected、481msのref4開始、514/516msのEVENT/validated/EOSE、812msのendとgeneration 2、約1061msのref6開始、9229msの期限という順序を確認した。オブジェクトが省略されているため、実ログのref4.validatedのvalid値、end.reason、候補数、ref6のリレー別subId・送信先は復元できない。原ログには開発サーバーの情報等もあるためリポジトリへ転載しない。
+
+現行mainの呼び出し順では、認証先の公開鍵を確定してpubkeyをpublishするとwatchFollowTimeline→setTimelineのowner変更でRepository.clearが発生する（generation 1に対応する経路）。auth.relays.selectedはアプリ用候補を選んだ時点であり、await restoreTimelineとキャッシュ済みNIP-65ポリシー適用より前である。その後、実際に使うread集合をsetRelaysしたときの変更でresetCoordinatesが発生する（generation 2に対応する経路）。選択ログの後で再構成があること自体は不整合ではなく、前後の具体的なread集合・ポリシーは旧ログから断定しない。
+
+設定が未確定でも親イベントを表示できる一方、従来のプレビューは同じタイミングでnaddrも取得していた。旧世代が有効候補を持っていても、設定変更時に中断された結果を採用しないのは正しい安全動作である。問題は、その取得を起動中に早く開始していたこと。新しい実App試験では、親の先行表示、保留した保存TL復元、NIP-65キャッシュ適用、TL/Reaction初期購読を組み合わせ、旧条件で「検証済み候補あり→世代変更のabort→候補破棄」を確認した。実環境のref4もこの中断経路と整合するが、添付だけで検証合格・終了理由を確定したとは扱わない。
+
+### 再構成後の別条件と修正
+
+9件のread集合から先頭8件を取る実装では、親イベントを返したリレーが9番目にあると座標REQの対象外になる。特に、そのリレーがEOSE後に休眠し、設定照会・TL等で再接続中になると、現在のconnected/dormant状態だけによる優先付けでも救済できないことを実Appと9台のローカルWebSocketで再現した。準備待ちだけの修正版も、この条件ではタイムアウトした。
+
+eventLookupの既存クライアント寿命内に、有効応答を返した接続先を最大8件だけ保持する選択用メタデータを追加した。座標取得ではその応答元、接続済み、休眠中、その他の順でread集合を優先し、その後に従来の安全なヒント・最大8件の制約を適用する。応答元が再接続中でも対象から不用意に外さない。保持するのはURLだけで、イベント・公開鍵・アカウントデータや永続キャッシュは増設しない。現在のread集合外のリレーを勝手に追加せず、明示ヒントの優先と安全性検証は維持する。TLが利用するread設定・接続数も削減しない。
+
+同じローカル再接続環境で、新REQのWebSocket送信、EVENT、検証、EOSEを確認した。旧CLOSEが新REQを消すなどのrx-nostrの不具合は再現しなかった。添付のref6は送信先・対象集合が省略されているため、「yabu.meが除外された」「送信が欠落した」と実環境の原因を断定しない。追加ログでselected/excludedと実送信を確認できるようにした。
+
+### 準備状態と世代管理
+
+bindCoordinateNetworkをmainの認証復元経路に置き、同じRepositoryに自動・手動双方の準備状態を渡す。初期restoreが完了し、ログイン中ならread設定が確定してから座標取得を開始する。NIP-65の有効キャッシュがない場合は既存の初回設定照会の終了を待つ。有効キャッシュがある場合はバックグラウンド更新全体を待たない。未ログイン確定・認証失敗はゲストとして確定する。
+
+既存認証APIの15秒上限、TL永続復元の1秒上限、既存設定照会の有限終了・失敗通知を利用する。独自の固定待機・リトライ用タイマーは追加しない。全WebSocket接続、TL履歴、Reaction履歴、プロフィール、全EOSEは開始条件にしない。親ページ・note/nevent固定ID取得も待たせない。
+
+previewは既存の32待機枠の中で座標だけを保留し、実行可能な固定IDのjobは先行できる。foregroundはAbortSignal付きの有界な準備待ちを使う。準備待ち中の設定適用は未実行要求を維持し、通信が始まった旧世代の要求は従来どおり中断する。ページ離脱、モーダル終了、アカウント切替では利用者と待機リスナーを解除する。BFCacheでネットワークを作り直した場合も現在の準備状態を再適用する。
+
+read/write設定の比較をURL正規形＋フラグ＋順序非依存で行い、同じ内容の並べ替え／末尾スラッシュ差だけではrx-nostrの設定を再適用しない。writeだけの変更で座標世代を変更しない。実際のread変更、アカウント変更、ログアウトの必要な世代更新とキャンセルは維持する。
+
+### 診断・結果・制約
+
+既存の開発ビルド＋diagnostics=1の出力を1行JSON文字列に変更した。auth.relays.selectedとauth.relays.applied、coordinate.startup/readiness/wait、network.resetのreason、relays.applyのbefore/after、planのselected/excluded、要求ごとのgeneration、req/closeのtransport=websocket-send、採用・discard理由を記録する。queue/executeはアプリ側の登録／実行、reqはrx-nostrがsocket.send直前に出す通知であり、リレー受理の保証ではない。成功したEVENT/EOSEと併せて判断する。relay欄は共通診断側でもoriginに制限し、credentials/path/queryを記録しない。秘密鍵・認証情報・イベント本文・タグ・公開鍵・イベントIDは追加ログに含めない。通常時はログを出さず、既存500件上限も維持する。
+
+CoordinateReadiness、PreviewQueue、Repository、mainの復元バインド、clientの正規化比較・lookupの取得先選択、診断出力を変更。8秒期限（準備完了後のtransport開始から）、8リレー、limit、NIP-11、候補件数/容量、部分応答成功、最新版比較、LRU/座標TTL、署名・座標検証、更新前の厳密確認、ミュート/CWは変更しない。余分な起動中REQと破棄を減らし、候補メタデータは8URLに限定する。
+
+`naddr-startup.html`は実App・AccountController.restore・watchFollowTimeline・ルーティング・PostCardを使用する。`npx tsx tests/naddr-startup-relay.ts`で得る9URL配列をpeersパラメーターへURLエンコードして渡す。mode=login（既定）/guest/failure/modal/cancel/leave/logout/switch、width=320/375/1280、traceを指定できる。署名済み親・30078・kind:3/10002、親応答元の休眠と再接続、遅いEOSE、TL/Reactionの開始、初期ポリシー適用を模擬する。legacyは準備待ちを外す比較用であり、最終コードの応答元選択修正は有効である。変更前の選択実装を使った対照では、検証済み候補破棄→応答元が上限外→タイムアウトを確認した。
+
+修正後は自動・早期Referenceモーダル・ゲスト・認証失敗・準備中の終了で成功し、初期座標取得1回／起動中に開始した通信の破棄0回を確認。準備中のページ離脱では遅れて座標REQを開始しない。単体/通信テストでは固定ID先行、有界待機、NIP-65未キャッシュ、フォロー履歴非待機、キャンセル、同等設定の再適用、実read/owner世代変更、再接続中の応答元を8件内に保持、REQ/CLOSE・ログURL秘匿を確認した。実リレーへの投稿や実Signerは使用しない。
+
+添付ログの省略フィールドは復元できず、ref4の実際のvalid値・ref6の無受信理由の最終確定、iPhone Safariと実公開リレーでの修正後確認は残る。実環境確認が済むまで診断を維持する。どの許可リレーからも有効候補が届かない場合は従来どおり失敗する。
+
+最終検証（2026-12-07）: `npm test` 800/800成功、`npm run build`成功、`git diff --check`成功。実ブラウザーの実App経路でlogin/guest/failure/modal/cancel/leave/logout/switchを確認し、320/375/1280pxと直接リロードでも自動取得成功を確認した。これらは署名済みローカルfixtureと模擬リレーによる結果であり、公開リレー・iPhone実機での確認とは区別する。

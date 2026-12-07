@@ -48,3 +48,5 @@ test('kind:3 waits for later EOSE/newer event; missing EOSE reaches unchanged 8s
     t.diagnostic(JSON.stringify({firstQuery:records.filter(r=>r.query===records.find(v=>v.phase==='account.query.start').query&&['account.query.req','account.query.firstEvent','account.query.eose'].includes(r.phase)).map(r=>({phase:r.phase,relay:r.relay===urls[0]?'fast':'slow',afterMs:r.afterMs})),controlledFirstEventDelayMs:5,controlledSlowEoseDelayMs:180,completeMs:eoseMs,missingEoseMs:timeoutMs,requests:4}));
   }finally{rx.dispose();for(const {server,wss} of servers){for(const ws of wss.clients)ws.terminate();await new Promise<void>(r=>wss.close(()=>server.close(()=>r())));}}
 });
+
+test('diagnostics redact relay URL credentials, path and query before one-line copying',()=>{const rows:Record<string,unknown>[]=[],trace=createDiagnostics(row=>rows.push(row));trace('relay.connection',{relay:'wss://user:password@relay.example/private?token=secret',state:'connected'});assert.equal(rows[0].relay,'wss://relay.example');assert.doesNotMatch(JSON.stringify(rows[0]),/password|secret|private/);});

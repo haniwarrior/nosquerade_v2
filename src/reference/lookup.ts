@@ -11,7 +11,7 @@ const wrappers=new WeakMap<Lookup,Lookup>(),wrapped=new WeakSet<Lookup>();
 /** One ID-bound display request; no kind probing, and wrapping twice is a no-op. */
 export function referenceLookup(lookup:Lookup):Lookup{
  if(wrapped.has(lookup))return lookup;const known=wrappers.get(lookup);if(known)return known;
- const result:Lookup=(reference,signal)=>lookup({...reference,purpose:'reference'},signal);
+ const result:Lookup=Object.assign((...args:Parameters<Lookup>)=>lookup({...args[0],purpose:'reference'},args[1],args[2]),{subscribe:lookup.subscribe,networkRevision:lookup.networkRevision,peekReference:lookup.peekReference?(reference:DisplayReference)=>lookup.peekReference!({...reference,purpose:'reference'}):undefined});
  wrappers.set(lookup,result);wrapped.add(result);return result;
 }
 

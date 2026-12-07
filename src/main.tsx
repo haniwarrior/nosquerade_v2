@@ -1,3 +1,4 @@
+import {bindCoordinateNetwork} from './account/coordinateNetwork';
 import {MuteUpdateController} from './mute/update';
 import {MuteStore} from './mute/store';
 import {MuteDatabase} from './mute/database';
@@ -33,11 +34,11 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/post-card.css';
 
-const diagnostic=import.meta.env.DEV&&new URLSearchParams(location.search).get('diagnostics')==='1'?createDiagnostics(record=>console.debug('[nosquerade]',record)):undefined;
+const diagnostic=import.meta.env.DEV&&new URLSearchParams(location.search).get('diagnostics')==='1'?createDiagnostics(record=>console.debug('[nosquerade] '+JSON.stringify(record))):undefined;
 const originalScrollRestoration=history.scrollRestoration;history.scrollRestoration='manual';
 const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);
 // Network ownership is outside React render/effects, including StrictMode probes.
-let stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});
+let stop = createTimelineClient(store,{coordinateReady:false,diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
@@ -62,17 +63,19 @@ const replyAccountOff=account.subscribe(syncReplyFilter),replyComposerOff=compos
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});
 const background=()=>{if(document.visibilityState==='hidden'){void persistence.flush();polls.suspend();zapReceipts.suspend();}else {polls.resume();zapReceipts.resume();}};document.addEventListener('visibilitychange',background);
-const restore=()=>{void account.restore();};
+const coordinateNetwork=bindCoordinateNetwork(account,(ready,reason)=>stop.setCoordinateReady(ready,reason),diagnostic);
+const restore=()=>{void coordinateNetwork.restore();};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();else if(event.key?.startsWith('nosquerade:zap-history:'))zapReceipts.changed();};
 window.addEventListener('storage',storage);
 const hide = () => {pollComposer.suspend();polls.suspend();zapReceipts.suspend();zapController.close();persistence.suspend();muteUpdate.cancel();mutes.suspend();followController.cancel();composer.suspend();account.suspend();stop();};
-const show = (event: PageTransitionEvent) => {mutes.resume(); if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();syncReplyFilter();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}}if(document.visibilityState==='visible'){polls.resume();zapReceipts.resume();} };
+const show = (event: PageTransitionEvent) => {mutes.resume(); if (event.persisted) {persistence.resume();stop = createTimelineClient(store,{coordinateReady:false,diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});stop.setRelays(account.getSnapshot().relays);profileGeneration++;for(const row of eventSubscriptions){row.end();row.end=stop.getQuote.subscribe?.(row.fn)??(()=>{});row.fn();}for(const row of profileSubscriptions){row.end();row.end=stop.getProfileInfo.subscribe?.(row.key,row.fn)??(()=>{});row.fn();}timelineBinding.sync();syncReplyFilter();coordinateNetwork.sync();if(account.getSnapshot().pubkey){if(account.getSnapshot().relaysReady===false)void account.reloadSettings();else void account.reloadFollows();}}if(document.visibilityState==='visible'){polls.resume();zapReceipts.resume();} };
 window.addEventListener('pagehide', hide);
 window.addEventListener('pageshow', show);
-const getEventPage:Lookup=(reference,signal)=>stop.getEventPage(reference,signal);
-const getEvent: Lookup=(reference,signal)=>stop.getEvent(reference,signal);
-const getQuote:Lookup=(reference,signal)=>stop.getQuote(reference,signal);
+const getEventPage:Lookup=(reference,signal,context)=>stop.getEventPage(reference,signal,context);
+const getEvent: Lookup=(reference,signal,context)=>stop.getEvent(reference,signal,context);
+const eventSubscriptions=new Set<{fn:()=>void;end:()=>void}>();
+const getQuote:Lookup=Object.assign((reference:Parameters<Lookup>[0],signal:AbortSignal,context?:Parameters<Lookup>[2])=>stop.getQuote(reference,signal,context),{peekReference:(reference:Parameters<Lookup>[0])=>stop.getQuote.peekReference?.(reference),networkRevision:()=>profileGeneration*1000000+(stop.getQuote.networkRevision?.()??0),subscribe:(fn:()=>void)=>{const row={fn,end:stop.getQuote.subscribe?.(fn)??(()=>{})};eventSubscriptions.add(row);return ()=>{row.end();eventSubscriptions.delete(row);};}});
 const getKnownEvent=(id:string)=>stop.peekEvent(id)??store.findEvent(id);
 const getProfile:ProfileLookup=Object.assign((reference:Parameters<ProfileLookup>[0],signal:AbortSignal)=>stop.getProfile(reference,signal),{peekInfo:(key:string)=>getProfileInfo.peek?.(key),subscribe:(key:string,fn:()=>void)=>getProfileInfo.subscribe!(key,fn)});
 const profileSubscriptions=new Set<{key:string;fn:()=>void;end:()=>void}>();
@@ -90,7 +93,7 @@ const zapController=new ZapController(account,{preferences,changed:zapReceipts.c
 const getZap:import('./zap/repository').ZapLookup=Object.assign((ref:import('./post/body').ProfileReference,signal:AbortSignal)=>stop.getZap(ref,signal),{subscribe:(key:string,fn:()=>void)=>getProfileInfo.subscribe!(key,fn)});
 root.render(<StrictMode><App muteUpdate={muteUpdate} mutes={mutes} getEventPage={getEventPage} pollComposer={pollComposer} polls={polls} zapReceipts={zapReceipts} zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
-  muteUpdate.dispose();muteAccountOff();mutes.dispose();
+  coordinateNetwork.dispose();muteUpdate.dispose();muteAccountOff();mutes.dispose();
   pollComposer.dispose();
   polls.dispose();
   zapReceipts.dispose();

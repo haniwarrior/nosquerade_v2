@@ -1,3 +1,4 @@
+import {lookupContext} from '../nostr/coordinateResult';
 import {isExpired} from 'rx-nostr';
 import {displayableEvent} from '../event/display';
 import {eventPageKind} from '../event/data';
@@ -63,7 +64,7 @@ export class DetailController {
   const live=()=>!job.signal.aborted&&revision===this.revision&&this.trail.at(-1)===page;
   void (async()=>{for(let i=0;i<page.items.length;i++){
    const row=page.items[i];if(!live())return;if(row.status==='ready'||row.status==='error')continue;
-   row.status='loading';let pending:Promise<Note>;try{pending=referenceLookup(this.previews)(row.reference,job.signal);}catch(error){pending=Promise.reject(error);}this.showList(page);
+   row.status='loading';let pending:Promise<Note>;try{pending=referenceLookup(this.previews)(row.reference,job.signal,lookupContext('foreground'));}catch(error){pending=Promise.reject(error);}this.showList(page);
    try{const note=await pending;if(!live())return;if(!referenceMatches({...row.reference,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');row.note=note;row.status='ready';}
    catch(error){if(!live())return;const note=await unsupportedFromError(error,row.reference,job.signal);if(!live())return;if(note){row.note=note;row.status='ready';}else{row.status='error';row.message=this.failure(error,'reference');}}
    this.trimLists(page);this.showList(page);

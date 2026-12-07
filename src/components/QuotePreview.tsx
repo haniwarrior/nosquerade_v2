@@ -16,14 +16,20 @@ import {articleMarkdown} from '../article/markdown';
 import {referenceLookup,unsupportedFromError,referenceFailure} from '../reference/lookup';
 import {firstReferenceLine} from '../post/reference';
 import {PostBody} from './PostBody';
-import {useEffect,useRef,useState,useMemo} from 'react';
+import {useEffect,useRef,useState,useMemo,useSyncExternalStore,useCallback} from 'react';
 import type {Lookup} from '../nostr/repository';
 import type {DisplayReference} from '../post/coordinate';
 import type {Note} from '../timeline/store';
 import {localTime} from '../post/time';
+const noSubscribe=()=>()=>{};
 export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,onHidden,displayReference=true,inline=false}:{inline?:boolean;displayReference?:boolean;reference:DisplayReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note;onHidden?:(id:string)=>void}){
   const fetch=useMemo(()=>lookup&&(displayReference?referenceLookup(lookup):lookup),[lookup,displayReference]);
-  const identity=JSON.stringify([referenceKey(reference),reference.expectedKind,reference.expectedAuthor]);
+  const subscribe=enabled?(fetch?.subscribe??noSubscribe):noSubscribe;
+  const cacheSnapshot=useCallback(()=>enabled?fetch?.peekReference?.(reference):undefined,[fetch,enabled,reference]);
+  const cached=useSyncExternalStore(subscribe,cacheSnapshot,cacheSnapshot);
+  const network=useSyncExternalStore(subscribe,fetch?.networkRevision??(()=>0),fetch?.networkRevision??(()=>0));
+  const available=cached??known;
+  const identity=JSON.stringify([referenceKey(reference),reference.expectedKind,reference.expectedAuthor,network]);
   const element=useRef<HTMLSpanElement & HTMLDivElement>(null),finished=useRef('');
   const [state,setState]=useState<{id:string;status:'idle'|'loading'|'ready'|'error';note?:Note;message?:string}>({id:identity,status:'idle'});
   useEffect(()=>{
@@ -32,7 +38,7 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
     const observer=new IntersectionObserver(entries=>{
       if(!alive||!compact&&finished.current===identity)return;
       if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:identity,status:'idle'});if(compact){finished.current='';onHidden?.(referenceKey(reference));}return;}
-      if(request||known&&(eventPageKind(known.kind)||isUnsupportedEvent(known))&&referenceMatches(reference.address?reference:{...reference,purpose:'reference'},known)||finished.current===identity)return;const controller=new AbortController();request=controller;setState({id:identity,status:'loading'});
+      if(request||available&&(eventPageKind(available.kind)||isUnsupportedEvent(available))&&referenceMatches(reference.address?reference:{...reference,purpose:'reference'},available)||finished.current===identity)return;const controller=new AbortController();request=controller;setState({id:identity,status:'loading'});
       fetch(reference,controller.signal).then(async note=>{
         if(!referenceMatches(reference.address?reference:{...reference,purpose:'reference'},note))throw new LookupError('invalid');
         if(!eventPageKind(note.kind)&&!isUnsupportedEvent(note)){const verified=await unsupportedFromError(new LookupError('unsupported',note.kind,undefined,note),reference,controller.signal);if(!verified)throw new LookupError('invalid');return verified;}
@@ -45,9 +51,9 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
     },{rootMargin:'0px',threshold:0});
     observer.observe(element.current);
     return ()=>{alive=false;observer.disconnect();request?.abort();};
-  },[identity,reference.relayHint,reference.embeddedEvent,fetch,enabled,compact,known,onHidden]);
+  },[identity,reference.relayHint,reference.embeddedEvent,fetch,enabled,compact,available,onHidden]);
   const matches=(n:Note)=>referenceMatches(reference.address?reference:{...reference,purpose:'reference'},n);
-  const note=known&&(eventPageKind(known.kind)||isUnsupportedEvent(known))&&matches(known)?known:state.id===identity&&state.note&&matches(state.note)?state.note:undefined;
+  const note=available&&(eventPageKind(available.kind)||isUnsupportedEvent(available))&&matches(available)?available:state.id===identity&&state.note&&matches(state.note)?state.note:undefined;
   useEffect(()=>{if(note&&(eventPageKind(note.kind)||isUnsupportedEvent(note)))onResolved?.(note);},[note,onResolved]);
   const Root=inline?'span':'div';
   return <Root ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>
