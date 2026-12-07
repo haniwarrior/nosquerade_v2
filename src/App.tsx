@@ -5,7 +5,7 @@ import {npub} from './account/nip07';
 import {SwipeActionModal} from './components/SwipeActionModal';
 import {SwipeActionContext,RatingViewerContext,type SwipeAction} from './swipeMenu/context';
 import type {MoveChoice} from './swipeMenu/actions';
-import {encodeEventLink} from './post/eventLink';
+import {swipeEventDestination} from './swipeMenu/actions';
 import {SwipeMenuCard} from './components/SwipeMenuCard';
 import {SwipeMenuController} from './swipeMenu/controller';
 import {useSwipeMenuDismiss} from './swipeMenu/dismiss';
@@ -182,7 +182,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
   };
   const moveSwipe=(choice:MoveChoice)=>{
     if(!swipeAction)return;const {note,controller}=swipeAction,menu=controller.active;
-    const token=choice==='author'?npub(note.pubkey):encodeEventLink(note);
+    const token=choice==='author'?npub(note.pubkey):swipeEventDestination(note);
     const navigate=()=>{pendingSwipeMove.current=undefined;if(choice==='author')openUserPage(note.pubkey);else{if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setPollResult(undefined);zapController?.close();setUsers(undefined);setPanel(undefined);setMedia(undefined);detail.close();store.pause(true);route.openEvent(token);}};
     pendingSwipeMove.current?.();
     if(menu){pendingSwipeMove.current=controller.afterClosed(menu,navigate);controller.closeAll();closeSwipeAction();}else{closeSwipeAction();navigate();}

@@ -65,3 +65,15 @@
 ## 認証復元と座標参照の開始（2026-12-07）
 
 親のID取得は先行する。本文のnaddrはmainの共有準備状態を通じ、認証復元・read設定確定後に自動/手動とも開始する。未ログイン・復元失敗はゲストとして確定し、未キャッシュNIP-65だけ既存の設定照会終了を待つ。全接続・TL・プロフィールを待たず、取得開始後の8秒と既存予算を維持する。準備中は読み込み表示、離脱・キャンセルでは未実行のREQを開始しない。9件以上のread集合でも直近の有効応答元が再接続中に単なる配列順で8件上限の外へ落ちないようにした。具体的な実ログとの照合、対照試験、断定できない事項、JSON診断の項目は[Reference記録](references.md)末尾を参照。
+
+## naddr単独ページ（2026-12-07）
+
+`/naddr1…`を既存ルーターとEventPageへ追加した。`eventRoute`は既存decodeAddressReferenceで必須TLV・UTF-8・座標kind・公開鍵・identifier・安全なヒントを検証し、pageReferenceから共有Repository.getPageへ渡す。Addressableはkinds/authors/#d、通常Replaceableはkinds/authorsで有限取得する。通常Replaceableのidentifierは空文字だけを認める。取得可能な有効候補のcreated_at降順・同値ID辞書順昇順で選ぶ既存処理を使用し、全ネットワークの最新版を保証しない。解決後もURLはnaddrのまま。表示・操作は解決した署名済み原本の実IDを使い、記事は既存Markdown、未知kindは既存未対応カードを利用する。
+
+認証復元/read設定確定の共有準備状態、ゲスト/失敗フォールバック、8秒・8リレー・部分応答・検証・60秒座標キャッシュ・共有LRU・in-flight共有は変更しない。本文参照とページは同じ座標キーで共有する。ネットワーク世代の通知で中断時の取得を再開し、通常の失敗は明示再試行のみ。ページ離脱でconsumerを解除する。常時更新・専用CSS・独立プール・永続キャッシュは追加しない。
+
+ルーターは同じ座標への移動を重複履歴にせず、固定IDと座標を別の参照として扱う。既存の戻る/進む、位置Map、設定往復、ホームの保持を利用する。kindバッジは引き続き実ID+kindのneventをコピーする。Workersのsingle-page-application設定は既に全パスを処理するため変更しない。本番配信・iPhone実機での最終確認は別途必要。
+
+追加回帰: tests/naddr-event-page.test.ts（生成/不正座標/TLV上限、ルート、準備待ち、本文との共有、未対応原本、キャンセル、失敗後再試行）。既存naddr-startup.htmlにaddress・articleパラメーターを追加し、実App/認証復元/PostCardと署名済みローカルリレーで直接ページ・メニュー4項目・Clipboard失敗/再試行・同一座標移動の履歴を確認する。
+
+検証結果（2026-12-07）：`npm test` 804件成功、`npm run build`成功、`git diff --check`成功。既存の大きなchunk/静的・動的import混在警告は残る。実App＋署名済みローカル模擬リレーでnaddr直接ページ・再読み込み、ログイン/ゲスト/認証失敗、30023記事/30078未対応、320/375/1280px、通常/こたつ、4項目のコピー失敗再試行・成功通知・同一座標移動を確認した。既存nevent起動の座標取得試験はpreview1回・起動中破棄0回。既存5画面メニュー試験（320pxこたつ）も成功。ローカルViteでroot/note/nevent/naddrのHTTP 200・同じHTMLを確認。これらは模擬環境の結果であり、公開リレーの最新版保証・本番Cloudflare・iPhone Safari実機の確認ではない。公開イベント投稿/実Signer/デプロイは実施しない。

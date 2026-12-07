@@ -122,3 +122,13 @@ TLは選択用の追加リースを取得しない。開く→選択→キャン
 警告は×・背景・Escape・native cancel・下スワイプで終了しない。明示操作の成功後だけポイントを消去し、保存失敗なら警告を維持する。フォロー解除は既存FollowControllerと確認／再試行ダイアログ、ミュートは既存MuteUpdateControllerのNIP-44非公開追加を利用する。アカウント・画面切替時はUIと保留を破棄し、遅い結果を別アカウントに反映しない。
 
 保存・解除・通信の詳細、試験手順と実機未確認事項は[downrating.md](downrating.md)を参照。
+
+## naddrコピー・移動（2026-12-07）
+
+コピー項目は「投稿者のnpub」「イベントID (nevent)」「イベントアドレス (naddr)」（生成可能時のみ）「イベントJSON」の順。通常は3件、座標参照可能なら4件。半角括弧と前の半角空白を使用する。neventは従来どおり原本ID+kind、naddrは原本kind/pubkey/identifierで、author・relayの推測付加やnostr:接頭辞、Web URLは加えない。
+
+swipeAddressが既存replaceableKind/addressableKind/validCoordinate/encodeCoordinate/decodeAddressReferenceを共用する。通常Replaceableは空identifier、Addressableは最初のdタグ（省略時はNIP-01の空identifier）を保持する。不正dタグ・公開鍵・UTF-8、TLVの255バイト超過等で生成できない場合は項目を出さない。日本語・空白・コロンは正規化しない。コピー要求時の生成失敗はエラーとし、別形式へ黙って変更しない。
+
+swipeEventDestinationも同じ生成判定を使い、生成可能なら/naddr、不可なら従来/neventへSPA移動する。同じ座標への移動で履歴を重複追加せず、固定ID参照と座標参照は区別する。成功通知はneventが「イベントIDをコピーしました」、naddrが「イベントアドレスをコピーしました」。Clipboard成功後だけ閉じて通知する。失敗再試行、キャンセル、フォーカス、スワイプ終了、更新保留と低評価機能は変更しない。生成/コピーだけではREQを発行しない。
+
+検証結果（2026-12-07）：`npm test` 804件成功、`npm run build`成功、`git diff --check`成功。既存の大きなchunk/静的・動的import混在警告は残る。実App＋署名済みローカル模擬リレーでnaddr直接ページ・再読み込み、ログイン/ゲスト/認証失敗、30023記事/30078未対応、320/375/1280px、通常/こたつ、4項目のコピー失敗再試行・成功通知・同一座標移動を確認した。既存nevent起動の座標取得試験はpreview1回・起動中破棄0回。既存5画面メニュー試験（320pxこたつ）も成功。ローカルViteでroot/note/nevent/naddrのHTTP 200・同じHTMLを確認。これらは模擬環境の結果であり、公開リレーの最新版保証・本番Cloudflare・iPhone Safari実機の確認ではない。公開イベント投稿/実Signer/デプロイは実施しない。

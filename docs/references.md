@@ -284,3 +284,7 @@ CoordinateReadiness、PreviewQueue、Repository、mainの復元バインド、cl
 添付ログの省略フィールドは復元できず、ref4の実際のvalid値・ref6の無受信理由の最終確定、iPhone Safariと実公開リレーでの修正後確認は残る。実環境確認が済むまで診断を維持する。どの許可リレーからも有効候補が届かない場合は従来どおり失敗する。
 
 最終検証（2026-12-07）: `npm test` 800/800成功、`npm run build`成功、`git diff --check`成功。実ブラウザーの実App経路でlogin/guest/failure/modal/cancel/leave/logout/switchを確認し、320/375/1280pxと直接リロードでも自動取得成功を確認した。これらは署名済みローカルfixtureと模擬リレーによる結果であり、公開リレー・iPhone実機での確認とは区別する。
+
+## naddrページとの共有（2026-12-07）
+
+本文と単独ページはdecodeAddressReference/DisplayReference・同一座標キー・Repository・eventLookupを共有する。getPageの入口で有効座標を許可し、ID未設定を理由に拒否しない。新しい検証/取得経路は増設しない。認証復元待ち・直近応答元選択・世代管理・部分応答・TTLと通信予算を維持する。固定IDのnevent/noteは座標へ変換しない。naddr単独ページは取得後もアドレスURLを保持し、カード操作には実イベント原本を渡す。[単独ページ記録](event-pages.md)参照。

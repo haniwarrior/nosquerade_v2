@@ -1,3 +1,5 @@
+import {referenceKey} from '../post/coordinate';
+import {pageReference} from '../event/data';
 import {eventRoute} from '../event/data';
 import {createContext,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {decodeProfile} from '../post/body';
@@ -25,5 +27,5 @@ export function useUserRoute(){
  const savePosition=useCallback(()=>{positions.current.set(current.current,document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY);while(positions.current.size>64)positions.current.delete(positions.current.keys().next().value!);},[]);
  const restorePosition=useCallback(()=>{const y=positions.current.get(current.current)??0;return requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'instant'}));},[]);
  const back=()=>{if(history.state?.nosqueradePrevious&&history.length>1)history.back();else{const fallback=/\/edit\/?$/.test(route.path)&&routeKey(route.path)?userPath(routeKey(route.path)!):'/';history.replaceState({nosqueradeEntry:crypto.randomUUID()},'',fallback);move(fallback,false);}};
- return {event:eventRoute(route.path),openEvent:useCallback((token:string)=>{const next=eventRoute('/'+token)?.reference;if(next&&eventRoute(location.pathname)?.reference?.id===next.id)return;move('/'+token,true);},[move]),edit:!!routeKey(route.path)&&/\/edit\/?$/.test(route.path),openEditor:useCallback((key:string)=>move(userPath(key)+'/edit',true),[move]),savePosition,restorePosition,back,key:routeKey(route.path),path:route.path,open:useCallback((key:string)=>move(userPath(key),true),[move]),home:()=>move('/',true)};
+ return {event:eventRoute(route.path),openEvent:useCallback((token:string)=>{const next=eventRoute('/'+token)?.reference;const previous=eventRoute(location.pathname)?.reference;if(next&&previous&&referenceKey(pageReference(previous))===referenceKey(pageReference(next)))return;move('/'+token,true);},[move]),edit:!!routeKey(route.path)&&/\/edit\/?$/.test(route.path),openEditor:useCallback((key:string)=>move(userPath(key)+'/edit',true),[move]),savePosition,restorePosition,back,key:routeKey(route.path),path:route.path,open:useCallback((key:string)=>move(userPath(key),true),[move]),home:()=>move('/',true)};
 }
