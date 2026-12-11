@@ -129,3 +129,85 @@ iPhone Safari／PWA実機の音・実指長押し・ロック／電話／バッ�
 第3段階のフローティング操作は未実装。再生元カードから離れた際の常設停止UIはまだない。送受信対象・リレー通信・TL予算は変更していない。
 
 最終検証：`npm test` 825件成功（既存816＋再生エンジン9）、失敗0。`npm run build`成功、`git diff --check`成功。既存の動的import／チャンクサイズ警告は残る。commit・push・デプロイは行っていない。
+
+
+# 第3段階：フローティング操作・下部配置（2026-12-12）
+
+## 構成・表示範囲
+
+App内のSongNoticeContext配下に`SongFloating`を1個だけ常設し、既存SongPlayerを操作する。再生／一時停止／開始中だけボタンを生成し、停止・自然終了・失敗で消す。カードがない設定・下位画面・ユーザーページ・nevent／naddrページ・未ログイン閲覧でも同じセッションへ接続する。各画面のタブや投稿フォームの表示条件は拡張しない。AudioContext・合成・予約・正規化・リレー取得には変更がない。
+
+`src/song/control.ts`のsnapshotはIDと操作状態だけのJSON文字列。約100msの進捗通知では同じ値を返すため、フローティング操作・App・TLの再描画を増やさない。新しい高頻度timerや永続保存はない。
+
+## 下部の独立配置
+
+左44pxの音楽、中央の既存64px×2＋gap12pxのタブ、右44pxの🖋️を独立したfixed領域とする。中央は常に50%を基準にする。左右の表示有無で移動しない。320px実測は音楽x=12〜56、タブx=90〜230、🖋️x=264〜308で非重複、900px高で全て下端y=888。通常／こたつ、375／1280pxも矩形で確認した。
+
+底辺はmax(12px,safe-area-inset-bottom)＋既存visualViewport下端補正、左右はmax(12px,対応safe-area)。タブ自体の角丸・選択色・gapは維持する。音楽表示中はmain末尾へ72px＋safe-areaの余白を確保し、下部の投稿・操作へスクロールで到達できる。モバイル実機の非ゼロsafe-areaと回転は未確認。
+
+音楽ボタンは既存floating-glassトークンの背景・blur・影、通常文字色を共用。先頭ではopacity1、8pxより下では0.35。reduced-motion時はopacity transitionを無効にする。🖋️は右へ移すだけで、フォームの隠れ率による表示・透明度・オーバーレイ・下書きは維持する。
+
+## 操作の共通化と安全性
+
+`SongControlButton`へ第2段階の操作を切り出し、カードと音楽フローティングで共用。ReactionPressの500ms／8px、短押し抑止、scroll／blur／cancel／leave／複数pointer中止、contextmenu抑止、Enter／Space、Shift+Enterを共有する。開始中は短押しを無視し、長押しで取消できる。曲ID変更で古いpressを破棄し、遅れて成立した旧操作が新曲を停止しない。
+
+フローティングから新規曲を開始する機能はなく、既存曲のpause／resume／stopのみ。アクセシブルネームと記号はカードと同一。キーボード停止で消える場合は選択中タブ、利用可能な投稿／戻るボタン、またはmainへフォーカスを返し、pointer操作では不要に移動させない。
+
+停止通知は既存SongNoticeContext→swipeNoticeを利用し、完全停止が成立した時だけ「停止しました」を3秒表示。自然終了・内部停止・曲切替では出さない。連続する同文の停止通知でも表示時間をリセットできるよう通知の更新回数をtimer依存へ追加した。通知CSS・位置・詳細モーダル内の表示は共通のまま。
+
+## viewport・モーダル
+
+既存`softwareKeyboardVisible`の判定を維持し、`observeBottomViewport`へ共有DOM監視を抽出した。AppとComposerから参照カウントで利用し、同じfocus／resize／visualViewport監視を重複登録しない。最後の利用者が外れたらlistenerとrAFを解放。Composer側にはフォーム形状を測定する既存ResizeObserverを残す。
+
+編集フォーカス＋大きな未ズームviewport欠損の時だけ下部3領域をvisibility:hidden／pointer-events:noneにする。通常リサイズ・ブラウザーUI伸縮・ズームは既存判定で区別する。フォームがない画面でもAppの共有監視で有効。キーボードを閉じれば現在の再生状態に応じて戻るが、再生自体は表示と独立して維持する。
+
+native dialogのtop layer・inert・body固定・フォーカス管理は変更しない。モーダル内へボタンを複製したり背景を操作可能にしたりしない。固定body中の透明度判定には保存されたbody.topのスクロール位置を使う。
+
+## 変更ファイルと検証
+
+追加：`SongFloating.tsx`、`SongControlButton.tsx`、`song/control.ts`、`styles/song-floating.css`、`tests/song-floating.test.ts`、`tests/song-floating.html`／`song-floating-ui.tsx`。
+変更：App、SongPlayback、compose/floating、composer.css、feed-tabs.css、既存inbox-tabs-ui、READMEと本記録。音声エンジン・lifecycle・取得／署名／送信には変更なし。
+
+- 安定snapshotと共有viewport監視の参照数・rAF集約・全listener解放を恒久テスト化。
+- 実App＋模擬AudioContext＋署名済みfixtureで320／375／1280px×通常／こたつの6組成功。矩形・左右非表示時の中央保持、進捗だけでbutton DOM更新0、双方向操作、キーボード、スクロール透明度、投稿オーバーレイと下書き、TL／自分宛／ユーザー／nevent／naddr／設定／未ログイン、長押し中の曲変更、開始取消と遅いresume、フォーカス復元、3秒通知、自然終了・ログアウト非表示を確認。
+- 既存inbox-tabs-uiで独立フィルター・新着件数／反映・各タブanchor・設定往復・キーボード判定が成功（1280px）。
+- 第2段階の実AudioContext／OfflineAudioContext試験も共通ボタンへ変更後に成功。マウス／touch相当は合成PointerEventによる試験で、実指とは区別する。
+
+iPhone Safari／PWA実機、画面回転・非ゼロsafe-area、OSキーボードとモーダルの実挙動は未確認。実公開リレー・実署名・実Zapは利用していない。音声エンジンの背景制限など第2段階の制約は引き続き残る。第4段階以降へは進まない。
+
+最終検証：`npm test` 827件成功・失敗0、`npm run build`成功、`git diff --check`成功。既存100ms期限のBlossomローカルHTTP試験で一度タイムアウトしたが、単独実行と全体再実行で成功した。試験期限やアップロード処理は変更していない。同時ブラウザー試験による負荷の可能性はあるが原因の断定はしていない。ビルドの既存チャンクサイズ／動的import警告は残る。commit・push・デプロイは行っていない。
+
+
+## 第3段階 UI追加調整（2026-12-12）
+
+上の第3段階初期記録を保持したうえで、配置とスクロール減光を以下へ変更した。
+
+### 中央基準の共有寸法
+
+`styles/tokens.css`に44pxの左右ボタン、64pxの中央ボタン、中央gap12px、左右gap16pxと派生寸法を定義する。中央ペアの半幅70pxを基準に、音楽のleftを「50%−70px−左右gap−44px」、🖋️のleftを「50%＋70px＋左右gap」とする。全体260pxで、PCでも画面端へ離れない。左右やタブの有無によらず座標は同じ。新しい透明なラッパー・操作領域は追加していない。
+
+左右gapはsafe-areaを引いた各側の空き幅を使い、0〜16pxへclampする。左右の厳しい方に合わせ、中央ペアは動かさない。safe-areaはenv値を使い、テストではCSS変数で同等の制約を与えた。固定幅の総和はgap0でも228px必要であり、それすら収まらない極端な条件では、サイズ・中央固定・同じ高さの全条件を同時に満たすことはできない。今回の実測範囲は通常320px以上と有効幅240pxの制約。
+
+底辺のsafe-area／visualViewport補正、下部余白、44px高さ、ボタンの色・影・blur・選択状態は維持する。
+
+### 減光専用処理の撤去
+
+音楽の`data-bottom-scrolled`、タブの`data-scrolled`と`.35`ルールを削除した。AppのfeedTabs ref・データ更新も除去し、共有viewport監視からwindow.scroll購読と固定body.topによるスクロール位置補正を取り除いた。これはCSSの強制上書きではなく、減光専用経路の撤去。
+
+Appのwindow.scrollは新着反映用`store.setAtTop`に必要なため維持。Composerのscroll／ResizeObserverは隠れ率に必要なため維持。SongControlButtonのscrollは長押し中止に必要なため維持。visualViewport.scrollはキーボードの表示領域補正に必要なため維持する。再生エンジン、操作、通知、通信処理は変更しない。
+
+### 検証
+
+既存`tests/song-floating-ui.tsx`、`song-floating.test.ts`、`inbox-tabs-ui.tsx`を新仕様に合わせた。
+
+- 320／375／1280px×通常／こたつの6組で、260pxと左右16px、中央維持・非表示時の位置不変・タブなし画面の音楽位置をDOM矩形で確認。
+- 320pxの標準配置は音楽x=30〜74、タブx=90〜230、🖋️x=246〜290。従来と同じ下端を維持する。
+- safe-area相当で有効幅240pxへ狭めた場合、左右gapを6pxへ縮め、中央維持・非重複・領域内への収まりを確認。
+- scrollY 0／350／700で音楽・タブのopacity1。フォームが半分隠れる位置では🖋️のopacityが約0.5、全体が隠れると約1になる既存動作を確認。
+- モーダル・キーボード・下書き・長押し・曲切替・開始取消・画面遷移・停止通知・フォーカスの既存回帰が6組で成功。
+- 既存inboxタブ試験（1280px・こたつ）で新着保留／反映・anchor復元・フィルター・設定往復が成功。
+- ソース検索で減光データ属性・refの残存なしを確認。共有viewport試験はwindow listenerがresize1個だけとなり、全解放も成功。
+
+iPhone Safari／PWAの実safe-area・回転・ソフトウェアキーボードは引き続き未確認。ブラウザーの合成viewport／PointerEvent試験と区別する。既存の第3段階未コミット変更は保持し、第4段階へは進んでいない。
+
+追加調整後の最終結果：`npm test` 827件成功・失敗0、`npm run build`成功、`git diff --check`成功。既存のビルド警告のみ。commit・push・デプロイは行っていない。

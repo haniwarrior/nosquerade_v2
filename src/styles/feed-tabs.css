@@ -1,8 +1,7 @@
 /* Home-only navigation; reserve space without changing document scrolling. */
-.feed-tabs {position:fixed;left:50%;transform:translateX(-50%);bottom:var(--home-viewport-bottom,0px);z-index:11;max-width:100%;padding:6px max(12px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));opacity:1;transition:opacity .2s ease;}
-.feed-tabs[data-scrolled="true"] {opacity:.35;}
-.feed-tabs>div {display:flex;gap:12px;}
-.feed-tabs button {display:grid;place-items:center;width:64px;height:44px;border:1px solid var(--color-control-border,var(--color-ring));border-radius:var(--radius-card);background:var(--floating-glass-background);backdrop-filter:blur(var(--floating-glass-blur));-webkit-backdrop-filter:blur(var(--floating-glass-blur));color:var(--color-text);-webkit-text-fill-color:currentColor;box-shadow:var(--floating-glass-shadow);font-size:24px;line-height:1;transition:background-color var(--kotatsu-color-duration,2s),border-color var(--kotatsu-color-duration,2s);}
+.feed-tabs {position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--home-viewport-bottom,0px));z-index:11;max-width:100%;padding:0;opacity:1;}
+.feed-tabs>div {display:flex;gap:var(--bottom-tab-gap);}
+.feed-tabs button {display:grid;place-items:center;width:var(--bottom-tab-size);height:var(--bottom-control-size);border:1px solid var(--color-control-border,var(--color-ring));border-radius:var(--radius-card);background:var(--floating-glass-background);backdrop-filter:blur(var(--floating-glass-blur));-webkit-backdrop-filter:blur(var(--floating-glass-blur));color:var(--color-text);-webkit-text-fill-color:currentColor;box-shadow:var(--floating-glass-shadow);font-size:24px;line-height:1;transition:background-color var(--kotatsu-color-duration,2s),border-color var(--kotatsu-color-duration,2s);}
 .feed-tabs [aria-selected="true"] {background:color-mix(in srgb,var(--floating-glass-background) 65%,var(--color-button-secondary));border-color:var(--color-muted);}
 main.home-with-tabs {padding-bottom:calc(16px + var(--home-tabs-space,0px) + env(safe-area-inset-bottom));}
 @media(prefers-reduced-motion:reduce){.feed-tabs,.feed-tabs button{transition:none;}}

@@ -6,7 +6,7 @@
 button.composer__btn:not(:disabled):hover { background: var(--color-button-hover, #f3f4f6); }
 .composer__btn:disabled { opacity: .6; cursor: default; }
 .composer__error { grid-column: 1/-1; margin: 0; font-size: 13px; color: #b91c1c; overflow-wrap: anywhere; }
-.compose-floating { --compose-base-opacity: 1; --compose-progress: 0; opacity: calc(var(--compose-base-opacity) * var(--compose-progress)); position: fixed; left: 50%; right: auto; transform: translateX(-50%); bottom: calc(max(12px,env(safe-area-inset-bottom)) + var(--home-tabs-space,0px) + var(--home-viewport-bottom,0px)); z-index: 12; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; font-size: 22px; background: var(--floating-glass-background); backdrop-filter: blur(var(--floating-glass-blur)); -webkit-backdrop-filter: blur(var(--floating-glass-blur)); box-shadow: var(--floating-glass-shadow); }
+.compose-floating { --compose-base-opacity: 1; --compose-progress: 0; opacity: calc(var(--compose-base-opacity) * var(--compose-progress)); position: fixed; left: calc(50% + var(--bottom-side-inner)); right: auto; bottom: calc(max(12px,env(safe-area-inset-bottom)) + var(--home-viewport-bottom,0px)); z-index: 12; width: var(--bottom-control-size); height: var(--bottom-control-size); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; font-size: 22px; background: var(--floating-glass-background); backdrop-filter: blur(var(--floating-glass-blur)); -webkit-backdrop-filter: blur(var(--floating-glass-blur)); box-shadow: var(--floating-glass-shadow); }
 .compose-floating:disabled { pointer-events: none; }
 .compose-modal { position: fixed; top: calc(var(--compose-top,0px) + var(--compose-vh,100dvh) / 2); bottom: auto; left: 0; right: 0; transform: translateY(-50%); margin: 0 auto; width: min(680px,calc(100vw - 32px)); max-height: calc(var(--compose-vh,100dvh) - 32px); border: 0; padding: 0 16px 0; border-radius: var(--radius-card); background: var(--color-card); color: var(--color-text); box-shadow: 0 8px 28px #0003; overflow-y: auto; }
 .compose-modal::backdrop { background: #0008; }
@@ -19,3 +19,5 @@ button.composer__btn:not(:disabled):hover { background: var(--color-button-hover
 .composer-target>span:not(.composer-target__text) {flex-shrink:0;}
 .composer-target__text {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;}
 .composer-target > .close-control {flex-shrink:0;border:1px solid var(--color-control-border, white);border-radius:999px;background:var(--color-button, #e9e9e9);width:32px;height:24px;padding:0;color:inherit;}
+
+:root[data-home-keyboard="true"] .compose-floating { visibility: hidden !important; pointer-events: none; }

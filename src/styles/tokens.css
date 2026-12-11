@@ -25,3 +25,16 @@
 }
 
 :root { --color-directed: #fff7ed; }
+
+/* Shared bottom geometry: 44 + 16 + 64 + 12 + 64 + 16 + 44 = 260px. */
+:root {
+  --bottom-control-size: 44px;
+  --bottom-tab-size: 64px;
+  --bottom-tab-gap: 12px;
+  --bottom-center-half: calc(var(--bottom-tab-size) + var(--bottom-tab-gap) / 2);
+  --bottom-safe-left: env(safe-area-inset-left,0px);
+  --bottom-safe-right: env(safe-area-inset-right,0px);
+  --bottom-preferred-side-gap: 16px;
+  --bottom-side-gap: clamp(0px, min(var(--bottom-preferred-side-gap), calc(50vw - var(--bottom-safe-left) - var(--bottom-center-half) - var(--bottom-control-size)), calc(50vw - var(--bottom-safe-right) - var(--bottom-center-half) - var(--bottom-control-size))), var(--bottom-preferred-side-gap));
+  --bottom-side-inner: calc(var(--bottom-center-half) + var(--bottom-side-gap));
+}

@@ -1,3 +1,5 @@
+import {SongFloating} from './components/SongFloating';
+import {observeBottomViewport} from './compose/floating';
 import {SongNoticeContext} from './components/SongPlayback';
 import {watchSongLifecycle} from './song/lifecycle';
 import {RatingDatabase,RATING_THRESHOLD,type RatingStorage} from './downrating/database';
@@ -90,13 +92,16 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
   useLayoutEffect(()=>()=>ratingWarning?.release(),[ratingWarning]);
   useEffect(()=>{const close=()=>setRatingWarning(undefined);window.addEventListener('pagehide',close);return ()=>window.removeEventListener('pagehide',close);},[]);
   const [swipeAction,setSwipeAction]=useState<SwipeAction>(),[swipeNotice,setSwipeNotice]=useState<string>();
+  const [songNoticeSequence,setSongNoticeSequence]=useState(0);
+  const songNotice=useCallback((message:string)=>{setSwipeNotice(message);setSongNoticeSequence(n=>n+1);},[]);
+  useLayoutEffect(()=>observeBottomViewport(),[]);
   useEffect(()=>watchSongLifecycle({account,mutes}),[account,mutes]);
   const swipeActionCurrent=useRef(swipeAction);swipeActionCurrent.current=swipeAction;
   const openSwipeAction=useCallback((action:SwipeAction)=>{const owner=account?.getSnapshot().pubkey;if(action.mode==='rate'&&(!owner||owner===action.note.pubkey))return;setSwipeNotice(undefined);setSwipeAction(action);},[account]);
   const pendingSwipeMove=useRef<(()=>void)|undefined>(undefined);
   useEffect(()=>()=>pendingSwipeMove.current?.(),[]);
   const closeSwipeAction=useCallback(()=>setSwipeAction(undefined),[]);
-  useEffect(()=>{if(!swipeNotice)return;const timer=setTimeout(()=>setSwipeNotice(undefined),3000);return ()=>clearTimeout(timer);},[swipeNotice]);
+  useEffect(()=>{if(!swipeNotice)return;const timer=setTimeout(()=>setSwipeNotice(undefined),3000);return ()=>clearTimeout(timer);},[swipeNotice,songNoticeSequence]);
   const [pageRevision,setPageRevision]=useState(0);
   const pageReady=useCallback(()=>setPageRevision(n=>n+1),[]);
   const [pollResult,setPollResult]=useState<{note:import('./timeline/store').Note;opener:HTMLElement}>();
@@ -197,7 +202,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
     detailOpener.current=opener;
     store.pause(true);detail.open(reference,origin);
   }
-  const [homeTab,setHomeTab]=useState<'home'|'inbox'>('home'),homeTabRef=useRef<'home'|'inbox'>('home'),switchingTab=useRef(false),feedTabs=useRef<HTMLElement>(null);
+  const [homeTab,setHomeTab]=useState<'home'|'inbox'>('home'),homeTabRef=useRef<'home'|'inbox'>('home'),switchingTab=useRef(false);
   const tabPositions=useRef({home:{y:0,anchors:[] as ReplyAnchor[]},inbox:{y:0,anchors:[] as ReplyAnchor[]}});
   function changeHomeTab(next:'home'|'inbox'){
     if(next===homeTabRef.current)return;
@@ -228,7 +233,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
   useLayoutEffect(()=>{document.documentElement.style.setProperty('--home-tabs-space',tabsVisible?'56px':'0px');return ()=>{document.documentElement.style.removeProperty('--home-tabs-space');};},[tabsVisible]);
   const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
   useEffect(() => {
-    const scroll = () => {if(feedTabs.current)feedTabs.current.dataset.scrolled=String(window.scrollY>8);if(!panel&&!viewingPage&&!switchingTab.current)store.setAtTop(window.scrollY <= 8);};
+    const scroll = () => {if(!panel&&!viewingPage&&!switchingTab.current)store.setAtTop(window.scrollY <= 8);};
     scroll();
     window.addEventListener('scroll', scroll, {passive: true});
     return () => window.removeEventListener('scroll', scroll);
@@ -239,7 +244,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
     window.scrollTo({top: 0, behavior: 'instant'});
     store.revealPending();
   }
-  return <SongNoticeContext.Provider value={setSwipeNotice}><RatingViewerContext.Provider value={accountState?.pubkey}><SwipeActionContext.Provider value={openSwipeAction}><MuteContext.Provider value={muteContext}><PollContext.Provider value={polls?{controller:polls,viewer:accountState?.pubkey,open:(note,opener)=>{store.pause(true);setPollResult({note,opener});}}:undefined}><ReferenceContext.Provider value={{lookup:refsLookup,openEvent:(reference,origin,opener)=>{if(!detail.getSnapshot().open){detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reference');}else detail.follow(reference,'reference');},open:(references,origin,opener)=>{if(!detail.getSnapshot().open)detailOpener.current=opener;store.pause(true);detail.openReferences(references,origin);}}}><ZapReceiptContext.Provider value={zapReceipts}><ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom)){zapAuthor.current=target.pubkey;zapOpener.current=opener;}}}:undefined}><UserPageContext.Provider value={openUserPage}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
+  return <SongNoticeContext.Provider value={songNotice}><RatingViewerContext.Provider value={accountState?.pubkey}><SwipeActionContext.Provider value={openSwipeAction}><MuteContext.Provider value={muteContext}><PollContext.Provider value={polls?{controller:polls,viewer:accountState?.pubkey,open:(note,opener)=>{store.pause(true);setPollResult({note,opener});}}:undefined}><ReferenceContext.Provider value={{lookup:refsLookup,openEvent:(reference,origin,opener)=>{if(!detail.getSnapshot().open){detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reference');}else detail.follow(reference,'reference');},open:(references,origin,opener)=>{if(!detail.getSnapshot().open)detailOpener.current=opener;store.pause(true);detail.openReferences(references,origin);}}}><ZapReceiptContext.Provider value={zapReceipts}><ZapActionContext.Provider value={zapController?{controller:zapController,open:(target,info,custom,opener)=>{if(zapController.start(target,info,custom)){zapAuthor.current=target.pubkey;zapOpener.current=opener;}}}:undefined}><UserPageContext.Provider value={openUserPage}><ZapContext.Provider value={getZap}><ClientInfoContext.Provider value={getClientInfo}><KotatsuContext.Provider value={kotatsu}><div aria-hidden="true" className={`kotatsu-background${kotatsu?' is-active':''}`}/><EmojiPickerContext.Provider value={openEmoji}><RepostContext.Provider value={composer?{controller:composer,lookup:getQuote??getEvent,before:()=>{composeJob.current?.abort();setComposeError(undefined);}}:undefined}><ComposeContext.Provider value={composer?composePost:undefined}><ProfileContext.Provider value={getProfile}><MediaContext.Provider value={openMedia}><UserInfoContext.Provider value={openUsers}>
     <header ref={header} className="topbar"><a className="brand" href="/" onClick={e=>{e.preventDefault();setPanel(undefined);route.home();}}>nosquerade</a>
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
@@ -261,7 +266,8 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
       <section id="home-feed" data-feed={homeTab} aria-label="タイムライン">{active && homeNotes.map(note => <SwipeMenuCard key={note.id} id={note.id} note={note} controller={swipeMenus}><PostCard note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingPage&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingPage&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/></SwipeMenuCard>)}</section>
       </div>
     </main>
-    {tabsVisible&&<nav ref={feedTabs} className="feed-tabs" aria-label="ホームの表示" data-scrolled={false}><div role="tablist" aria-label="タイムラインの種類"><button type="button" role="tab" aria-label="タイムライン" aria-controls="home-feed" aria-selected={homeTab==='home'} onClick={()=>changeHomeTab('home')}><span aria-hidden="true">☷</span></button><button type="button" role="tab" aria-label="自分宛て" aria-controls="home-feed" aria-selected={homeTab==='inbox'} onClick={()=>changeHomeTab('inbox')}><span aria-hidden="true">@</span></button></div></nav>}
+    <SongFloating/>
+    {tabsVisible&&<nav className="feed-tabs" aria-label="ホームの表示"><div role="tablist" aria-label="タイムラインの種類"><button type="button" role="tab" aria-label="タイムライン" aria-controls="home-feed" aria-selected={homeTab==='home'} onClick={()=>changeHomeTab('home')}><span aria-hidden="true">☷</span></button><button type="button" role="tab" aria-label="自分宛て" aria-controls="home-feed" aria-selected={homeTab==='inbox'} onClick={()=>changeHomeTab('inbox')}><span aria-hidden="true">@</span></button></div></nav>}
     <PostDetailModal notice={swipeNotice} prefetchEnabled={accountState?.relaysReady!==false} operationError={composeError} opener={detailOpener.current} controller={detail} store={store} getQuote={getQuote} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent}/>
     {pollResult&&polls&&<MuteGate pubkey={pollResult.note.pubkey} fallback={null}><PollResultsModal note={pollResult.note} opener={pollResult.opener} controller={polls} onClose={closePoll} onAcquire={holdMedia} onRelease={releaseMedia}/></MuteGate>}
     {emoji&&<EmojiPickerModal unicodeOnly={emoji.unicodeOnly} custom={emoji.custom} opener={emoji.opener} onSelect={selectEmoji} onClose={closeEmoji} onAcquire={holdMedia} onRelease={releaseMedia}/>}
