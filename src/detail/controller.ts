@@ -1,7 +1,7 @@
 import {lookupContext} from '../nostr/coordinateResult';
 import {isExpired} from 'rx-nostr';
 import {displayableEvent} from '../event/display';
-import {eventPageKind} from '../event/data';
+import {eventDisplaySupported} from '../event/data';
 import {referenceLookup,unsupportedFromError,referenceFailure} from '../reference/lookup';
 import {referenceMatches} from '../post/comment';
 import {MAX_REFERENCES} from '../post/reference';
@@ -52,7 +52,7 @@ export class DetailController {
   this.publish({open:true,referenceType:page.referenceType,status:'loading',canBack:this.trail.length>1});
   pending.then(note=>{
    const display=page.referenceType==='quote'||page.referenceType==='reference';
-   if(display){if(!referenceMatches({...page,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');}
+   if(display){if(!referenceMatches({...page,purpose:'reference'},note))throw new LookupError('invalid');if(!eventDisplaySupported(note))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');}
    else if(coordinateOf(page)||![1,7,20,21,22,1068,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
    return note;
   }).then(note=>{
@@ -65,7 +65,7 @@ export class DetailController {
   void (async()=>{for(let i=0;i<page.items.length;i++){
    const row=page.items[i];if(!live())return;if(row.status==='ready'||row.status==='error')continue;
    row.status='loading';let pending:Promise<Note>;try{pending=referenceLookup(this.previews)(row.reference,job.signal,lookupContext('foreground'));}catch(error){pending=Promise.reject(error);}this.showList(page);
-   try{const note=await pending;if(!live())return;if(!referenceMatches({...row.reference,purpose:'reference'},note))throw new LookupError('invalid');if(!eventPageKind(note.kind))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');row.note=note;row.status='ready';}
+   try{const note=await pending;if(!live())return;if(!referenceMatches({...row.reference,purpose:'reference'},note))throw new LookupError('invalid');if(!eventDisplaySupported(note))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');row.note=note;row.status='ready';}
    catch(error){if(!live())return;const note=await unsupportedFromError(error,row.reference,job.signal);if(!live())return;if(note){row.note=note;row.status='ready';}else{row.status='error';row.message=this.failure(error,'reference');}}
    this.trimLists(page);this.showList(page);
   }if(live())this.showList(page);})().finally(()=>{if(this.listRunning===page&&revision===this.revision)this.listRunning=undefined;});

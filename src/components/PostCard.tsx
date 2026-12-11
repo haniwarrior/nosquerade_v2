@@ -1,8 +1,10 @@
+import {SongCardBody} from './SongCardBody';
+import {isSfxSongEvent} from '../song/data';
 import {MuteGate,MutedPlaceholder,useMuteDisplay,useMuteActive} from '../mute/context';
 import type {ComponentProps} from 'react';
 import type {DisplayReference} from '../post/coordinate';
 import {isUnsupportedEvent} from '../event/display';
-import {eventPageKind} from '../event/data';
+import {eventDisplaySupported} from '../event/data';
 import {EventKindBadge} from './EventKindBadge';
 import {ContentWarning} from './ContentWarning';
 import {PollCardBody} from './PollCardBody';
@@ -39,9 +41,9 @@ class ArticleFallback extends Component<{children:ReactNode;fallback:ReactNode},
 const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLookup,prefetchAuthor=false,onReply, onQuote, onRepost, onReaction, getQuote, quoteEnabled=true, truncate=true, detail=false, reactionDetail=false, bodyRef, onBodyScroll, viewer, getKnownEvent, displayState }: {
   note: Note;articleMode?:ArticleMode;profileLookup?:ProfileInfoLookup;prefetchAuthor?:boolean;onReaction?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void;viewer?:string;getKnownEvent?:KnownEvent; detail?:boolean;reactionDetail?:boolean;bodyRef?:Ref<HTMLDivElement>;onBodyScroll?:()=>void;truncate?:boolean; onRepost?:(reference:EventReference,origin:string,opener?:HTMLElement)=>void; getQuote?:Lookup;quoteEnabled?:boolean;onQuote?:(reference:DisplayReference,origin:string,opener?:HTMLElement)=>void;onReply?: (reference: EventReference, origin:string,opener?:HTMLElement)=>void; displayState?:PostDisplayState;
 }) {
-  const unsupported=isUnsupportedEvent(note),unknown=!eventPageKind(note.kind);
+  const song=isSfxSongEvent(note),unsupported=isUnsupportedEvent(note),unknown=!eventDisplaySupported(note);
   const authorElement=useRef<HTMLElement>(null);
-  useEffect(()=>{if(prefetchAuthor&&!detail&&profileLookup&&authorElement.current)return watchAuthor(authorElement.current,note.pubkey,profileLookup);},[prefetchAuthor,detail,profileLookup,note.pubkey]);
+  useEffect(()=>{if(!song&&prefetchAuthor&&!detail&&profileLookup&&authorElement.current)return watchAuthor(authorElement.current,note.pubkey,profileLookup);},[song,prefetchAuthor,detail,profileLookup,note.pubkey]);
   const openUsers=useContext(UserInfoContext),referenceUI=useContext(ReferenceContext);
   const article=note.kind===30023?articleReferences(note):undefined;
   const references=article?.references??(note.kind===1||note.kind===1111||mediaPostKind(note.kind)?referencePresentation(note).references:[]);
@@ -49,15 +51,15 @@ const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLooku
   const date = new Date(note.created_at * 1000);
   const [reference,setReference]=useState<Note|undefined>(()=>repostEvidence(note));
   const resolved=useCallback((event:Note)=>{void verifiedEvent(event).then(valid=>{if(valid)setReference(event);});},[]);
-  const quote=unknown?{content:note.content}:quotePresentation(note);
+  const quote=unknown||song?{content:note.content}:quotePresentation(note);
   const repost=repostTarget(note);
-  const presentation=postPresentation(unknown?{...note,content:'',tags:[]}:note,viewer,reference,getKnownEvent,{quote:quote.target,repost});
+  const presentation=postPresentation(unknown||song?{...note,content:'',tags:[]}:note,viewer,reference,getKnownEvent,{quote:quote.target,repost});
   const reaction=detail||reactionDetail?reactionEventReference(note,getKnownEvent):reactionReference(note,viewer,getKnownEvent);
   const innerDisplay=useMuteDisplay(reference?.pubkey),muteActive=useMuteActive();
   const state=displayState ?? presentation.state;
   const articleFallback=<div className="post-body">{note.kind===30023?articleMarkdown(note).plain:note.content}</div>;
   const body=unknown?<p role="status">{unsupported?'未対応のイベントです':'イベントを表示できませんでした。'}</p>:<>
-    {note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:mediaPostContent(note)} enabled={quoteEnabled}/>}
+    {song?<SongCardBody note={note} enabled={quoteEnabled}/>:note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:mediaPostContent(note)} enabled={quoteEnabled}/>}
     {note.kind===1068&&<PollCardBody note={note} viewer={viewer} enabled={quoteEnabled}/>}
     {(note.kind===6||note.kind===16)&&(repost?<QuotePreview displayReference={false} known={note.kind===16?repostEvidence(note):undefined} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
@@ -71,7 +73,7 @@ const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLooku
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{(article?mentions.length>0:presentation.mention)&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentions,event.currentTarget,event.detail===0,'mention')}>@ Mention</button>}{references.length>0&&<button type="button" className="reference-badge" aria-haspopup="dialog" disabled={!referenceUI} onClick={e=>referenceUI?.open(references,note.id,e.currentTarget)}>📎 Reference</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}><ContentWarning note={note}>{body}</ContentWarning></div>:<ContentWarning note={note}>{body}</ContentWarning>}
-    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
+    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||song||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
   </article>;
 });
 

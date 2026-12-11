@@ -4,7 +4,7 @@ import {lookupContext,coordinateResult,type LookupContext} from './coordinateRes
 import {coordinateOf,coordinateKey,referenceKey,validCoordinate} from '../post/coordinate';
 import {displayableEvent,markUnsupportedEvent} from '../event/display';
 import {repostEvidence,rememberRepost,retainedBytes} from '../post/repostEvidence';
-import {eventPageKind} from '../event/data';
+import {eventDisplaySupported} from '../event/data';
 import {resolveGenericRepost} from './genericReposts';
 import {validPoll} from '../poll/data';
 import {mediaPostKind,validMediaPost} from '../post/mediaPost';
@@ -34,7 +34,7 @@ export class EventRepository {
   /** Read only already-validated shared evidence; coordinates never fall back to an ID. */
   peekReference=(reference:DisplayReference):Note|undefined=>{const coordinate=coordinateOf(reference),alias=coordinate?this.coordinates.get(coordinateKey(coordinate)):undefined;const event=coordinate?(alias&&Date.now()-alias.checkedAt<60000?this.cache.get(alias.id)?.event:undefined):this.cache.get(reference.id!)?.event;return event&&!isExpired(event)&&referenceMatches(reference,event)?event:undefined;};
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
-  peek=(id:string,display=false):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||validPoll(held)||held.kind===7&&validReaction(held)||held.kind===1111&&(display?displayableComment(held):supportedComment(held)))?held:this.cache.get(id)?.event;return event&&eventPageKind(event.kind)&&event.kind!==30023&&!isExpired(event)&&(event.kind!==1111||(display?displayableComment(event):supportedComment(event)))?event:undefined;};
+  peek=(id:string,display=false):Note|undefined=>{const held=this.held(id),event=held&&(held.kind===1||validPoll(held)||held.kind===7&&validReaction(held)||held.kind===1111&&(display?displayableComment(held):supportedComment(held)))?held:this.cache.get(id)?.event;return event&&eventDisplaySupported(event)&&event.kind!==30023&&!isExpired(event)&&(event.kind!==1111||(display?displayableComment(event):supportedComment(event)))?event:undefined;};
   private cache = new Map<string, {event: Note; size: number}>();
   private size = 0;
   private coordinates=new Map<string,{id:string;checkedAt:number}>();
@@ -59,7 +59,7 @@ export class EventRepository {
   /** Page admission shares transport, cache, in-flight users and crypto boundaries. */
   private async validatePage(event:Note,reference:DisplayReference,signal:AbortSignal){
     if(!referenceMatches(reference,event)||isExpired(event)||!await verifiedEvent(event))throw new LookupError('invalid');signal.throwIfAborted();
-    if(!eventPageKind(event.kind)){markUnsupportedEvent(event);this.remember(event);throw new LookupError('unsupported',event.kind,undefined,event);}
+    if(!eventDisplaySupported(event)){markUnsupportedEvent(event);this.remember(event);throw new LookupError('unsupported',event.kind,undefined,event);}
     if(event.kind===16){const checked={...event};if(!await resolveGenericRepost(checked,this.getBackground,signal,id=>this.held(id)??this.cache.get(id)?.event))throw new LookupError('invalid');rememberRepost(event,repostEvidence(checked)!);}
     if(!displayableEvent(event))throw new LookupError('invalid');
     signal.throwIfAborted();return event;

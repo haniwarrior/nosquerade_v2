@@ -1,10 +1,12 @@
+import {SongCardBody} from './SongCardBody';
+import {isSfxSongEvent} from '../song/data';
 import {MuteGate} from '../mute/context';
 import {referenceKey,coordinateOf} from '../post/coordinate';
 import {LookupError} from '../nostr/repository';
 import {isUnsupportedEvent} from '../event/display';
 import {EventKindBadge} from './EventKindBadge';
 import {referenceMatches} from '../post/comment';
-import {eventPageKind} from '../event/data';
+import {eventDisplaySupported} from '../event/data';
 import {repostTarget} from '../post/repost';
 import {repostEvidence} from '../post/repostEvidence';
 import {ContentWarning} from './ContentWarning';
@@ -38,10 +40,10 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
     const observer=new IntersectionObserver(entries=>{
       if(!alive||!compact&&finished.current===identity)return;
       if(!entries.some(entry=>entry.isIntersecting)){request?.abort();request=undefined;setState({id:identity,status:'idle'});if(compact){finished.current='';onHidden?.(referenceKey(reference));}return;}
-      if(request||available&&(eventPageKind(available.kind)||isUnsupportedEvent(available))&&referenceMatches(reference.address?reference:{...reference,purpose:'reference'},available)||finished.current===identity)return;const controller=new AbortController();request=controller;setState({id:identity,status:'loading'});
+      if(request||available&&(eventDisplaySupported(available)||isUnsupportedEvent(available))&&referenceMatches(reference.address?reference:{...reference,purpose:'reference'},available)||finished.current===identity)return;const controller=new AbortController();request=controller;setState({id:identity,status:'loading'});
       fetch(reference,controller.signal).then(async note=>{
         if(!referenceMatches(reference.address?reference:{...reference,purpose:'reference'},note))throw new LookupError('invalid');
-        if(!eventPageKind(note.kind)&&!isUnsupportedEvent(note)){const verified=await unsupportedFromError(new LookupError('unsupported',note.kind,undefined,note),reference,controller.signal);if(!verified)throw new LookupError('invalid');return verified;}
+        if(!eventDisplaySupported(note)&&!isUnsupportedEvent(note)){const verified=await unsupportedFromError(new LookupError('unsupported',note.kind,undefined,note),reference,controller.signal);if(!verified)throw new LookupError('invalid');return verified;}
         return note;
       }).then(note=>{
         if(!alive||controller.signal.aborted)return;finished.current=identity;setState({id:identity,status:'ready',note});if(!compact)observer.disconnect();
@@ -53,15 +55,15 @@ export function QuotePreview({reference,lookup,enabled,truncate=true,label='引�
     return ()=>{alive=false;observer.disconnect();request?.abort();};
   },[identity,reference.relayHint,reference.embeddedEvent,fetch,enabled,compact,available,onHidden]);
   const matches=(n:Note)=>referenceMatches(reference.address?reference:{...reference,purpose:'reference'},n);
-  const note=available&&(eventPageKind(available.kind)||isUnsupportedEvent(available))&&matches(available)?available:state.id===identity&&state.note&&matches(state.note)?state.note:undefined;
-  useEffect(()=>{if(note&&(eventPageKind(note.kind)||isUnsupportedEvent(note)))onResolved?.(note);},[note,onResolved]);
+  const note=available&&(eventDisplaySupported(available)||isUnsupportedEvent(available))&&matches(available)?available:state.id===identity&&state.note&&matches(state.note)?state.note:undefined;
+  useEffect(()=>{if(note&&(eventDisplaySupported(note)||isUnsupportedEvent(note)))onResolved?.(note);},[note,onResolved]);
   const Root=inline?'span':'div';
   return <Root ref={element} className={compact?"quote-card quote-card--reference":"quote-card"}>
-    {note&&(eventPageKind(note.kind)||isUnsupportedEvent(note))?<MuteGate pubkey={note.pubkey}><ResolvedPreview note={note} lookup={lookup} enabled={enabled} compact={compact} truncate={truncate} inline={inline}/></MuteGate>:<span className="quote-card__status" role="status">{state.id===identity&&state.status==='error'?state.message??`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
+    {note&&(eventDisplaySupported(note)||isUnsupportedEvent(note))?<MuteGate pubkey={note.pubkey}><ResolvedPreview note={note} lookup={lookup} enabled={enabled} compact={compact} truncate={truncate} inline={inline}/></MuteGate>:<span className="quote-card__status" role="status">{state.id===identity&&state.status==='error'?state.message??`${label}を取得できませんでした。`:!lookup||typeof IntersectionObserver==='undefined'?`${label}はバッジから表示できます。`:`${label}を読み込んでいます…`}</span>}
   </Root>;
 }
 
 function ResolvedPreview({note,lookup,enabled,compact,truncate,inline}:{note:Note;lookup?:Lookup;enabled:boolean;compact:boolean;truncate:boolean;inline:boolean}){
  const repost=(note.kind===6||note.kind===16)?repostTarget(note):undefined;
- return <>{isUnsupportedEvent(note)?<span className="quote-card__header quote-card__time"><time dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><EventKindBadge note={note}/></span>:<time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time>}<ContentWarning note={note} inline={inline}>{isUnsupportedEvent(note)?<span className="quote-card__status">未対応のイベントです</span>:(note.kind===6||note.kind===16)?repost?<QuotePreview reference={note.kind===6?{...repost,expectedKind:1}:repost} lookup={lookup} enabled={enabled} known={note.kind===16?repostEvidence(note):undefined} compact={compact} truncate={truncate} displayReference={false} inline={inline} label="元投稿"/>:<span>元投稿の参照が無効です。</span>:<>{note.kind===30023&&articleMarkdown(note).title&&<h3 className="article-title">{articleMarkdown(note).title}</h3>}{note.kind===7?<ReactionBody inline={inline} note={note} enabled={enabled}/>:<PostBody inline={inline} key={note.id} note={note} references={false} singleLine={compact&&note.kind!==1068} truncate={note.kind===1068?truncate:compact?false:truncate} content={note.kind===30023?articleMarkdown(note).plain:compact&&note.kind!==1068?firstReferenceLine(mediaPostContent(note)):mediaPostContent(note)} enabled={enabled}/>}{validPoll(note)&&<PollCardBody note={note} enabled={enabled}/>}</>}</ContentWarning></>;
+ return <>{isUnsupportedEvent(note)?<span className="quote-card__header quote-card__time"><time dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time><EventKindBadge note={note}/></span>:<time className="quote-card__time" dateTime={new Date(note.created_at*1000).toISOString()}>{localTime(note.created_at)}</time>}<ContentWarning note={note} inline={inline}>{isUnsupportedEvent(note)?<span className="quote-card__status">未対応のイベントです</span>:isSfxSongEvent(note)?<SongCardBody note={note} enabled={enabled} compact/>:(note.kind===6||note.kind===16)?repost?<QuotePreview reference={note.kind===6?{...repost,expectedKind:1}:repost} lookup={lookup} enabled={enabled} known={note.kind===16?repostEvidence(note):undefined} compact={compact} truncate={truncate} displayReference={false} inline={inline} label="元投稿"/>:<span>元投稿の参照が無効です。</span>:<>{note.kind===30023&&articleMarkdown(note).title&&<h3 className="article-title">{articleMarkdown(note).title}</h3>}{note.kind===7?<ReactionBody inline={inline} note={note} enabled={enabled}/>:<PostBody inline={inline} key={note.id} note={note} references={false} singleLine={compact&&note.kind!==1068} truncate={note.kind===1068?truncate:compact?false:truncate} content={note.kind===30023?articleMarkdown(note).plain:compact&&note.kind!==1068?firstReferenceLine(mediaPostContent(note)):mediaPostContent(note)} enabled={enabled}/>}{validPoll(note)&&<PollCardBody note={note} enabled={enabled}/>}</>}</ContentWarning></>;
 }

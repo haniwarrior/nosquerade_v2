@@ -2,7 +2,7 @@ import {LookupError} from '../nostr/repository';
 import {isExpired} from 'rx-nostr';
 import {verifiedEvent} from '../nostr/validation';
 import {isUnsupportedEvent,markUnsupportedEvent} from '../event/display';
-import {eventPageKind} from '../event/data';
+import {eventDisplaySupported} from '../event/data';
 import {referenceMatches} from '../post/comment';
 import type {DisplayReference} from '../post/coordinate';
 import type {Note} from '../timeline/store';
@@ -18,7 +18,7 @@ export function referenceLookup(lookup:Lookup):Lookup{
 /** Never promote a kind hint, invalid original, or an unrelated failure into a card. */
 export async function unsupportedFromError(error:unknown,reference:DisplayReference,signal:AbortSignal):Promise<Note|undefined>{
  if(!(error instanceof LookupError)||error.code!=='unsupported'||!error.event)return;
- const event=error.event;if(signal.aborted||error.kind!==event.kind||eventPageKind(event.kind)||isExpired(event)||!referenceMatches({...reference,purpose:'reference'},event))return;
+ const event=error.event;if(signal.aborted||error.kind!==event.kind||eventDisplaySupported(event)||isExpired(event)||!referenceMatches({...reference,purpose:'reference'},event))return;
  if(!isUnsupportedEvent(event)&&!await verifiedEvent(event))return;
  if(!signal.aborted)return markUnsupportedEvent(event);
 }

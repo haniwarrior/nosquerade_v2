@@ -30,7 +30,7 @@ test('normal naddr body renders independent blocks, inner links never auto-fetch
 });
 
 test('shared reference observations publish only verified coordinate aliases and reset network generations without fetching',async()=>{
- const unknown=await make(30078,'sfx-song/rainy-morning'),r:DisplayReference={coordinate:{kind:30078,pubkey,identifier:'sfx-song/rainy-morning'}},repo=new EventRepository(()=>undefined,async()=>unknown),preview=referenceLookup(repo.getPreview);let ready=false,notices=0;
+ const unknown=await make(30078,'opaque/rainy-morning'),r:DisplayReference={coordinate:{kind:30078,pubkey,identifier:'opaque/rainy-morning'}},repo=new EventRepository(()=>undefined,async()=>unknown),preview=referenceLookup(repo.getPreview);let ready=false,notices=0;
  const off=preview.subscribe!(()=>{notices++;if(preview.peekReference!(r)?.id===unknown.id)ready=true;});
  try{assert.equal(preview.peekReference!(r),undefined);await assert.rejects(referenceLookup(repo.get)(r,signal()),(e:unknown)=>e instanceof LookupError&&e.code==='unsupported');assert.equal(ready,true);assert.equal(preview.peekReference!(r)?.id,unknown.id);assert.equal(preview.peekReference!({...r,expectedAuthor:'a'.repeat(64)}),undefined);const revision=preview.networkRevision!();repo.resetCoordinates();assert.equal(preview.networkRevision!(),revision+1);assert.equal(preview.peekReference!(r),undefined);assert.ok(notices>=2);assert.equal(preview.peekReference!({id:unknown.id})?.id,unknown.id);}finally{off();repo.dispose();}
 });
