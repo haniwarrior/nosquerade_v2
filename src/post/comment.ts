@@ -1,3 +1,4 @@
+import {isSfxSongEvent} from '../song/data';
 import {coordinateOf,coordinateMatches,type DisplayReference} from './coordinate';
 import {validPoll} from '../poll/data';
 import {mediaPostKind,validMediaPost} from './imeta';
@@ -62,7 +63,7 @@ export const supportedComment=replyableComment;
 /** Existing Repost/Zap scope is deliberately narrower than feed display. */
 export const kind1RootComment=(event:Note,known?:(id:string)=>Note|undefined)=>commentThread(event)?.root.kind===1&&replyableComment(event,known);
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)||isSfxSongEvent(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>replyableComment(event)||validCommentScope(event,true);

@@ -211,3 +211,33 @@ Appのwindow.scrollは新着反映用`store.setAtTop`に必要なため維持。
 iPhone Safari／PWAの実safe-area・回転・ソフトウェアキーボードは引き続き未確認。ブラウザーの合成viewport／PointerEvent試験と区別する。既存の第3段階未コミット変更は保持し、第4段階へは進んでいない。
 
 追加調整後の最終結果：`npm test` 827件成功・失敗0、`npm run build`成功、`git diff --check`成功。既存のビルド警告のみ。commit・push・デプロイは行っていない。
+
+## 第4段階：Generic Repost受信（2026-12-12）
+
+### 調査と接続
+
+既存kind:16は、タグ解析→有限resolver→署名済み原本の検証→WeakMap証拠→Store／PostCardという構造。表示対応と送信対応の判定が共用され、30078が拒否されていた。受信側だけにsfx-song名前空間を追加した。kind全体を描画対応・購読対象へ追加していない。a参照は既存の汎用座標Repository、固定参照は検証済み埋め込みを利用する。
+
+NIP-18の固定版規則に合わせ、aなしは完全な原本JSONを必須とする。空contentをID指定で取得して固定版を補う方式は採用しない。a付きは既存の有限取得で得た最新版を表示する。非空JSONの不正を取得で救済しない既存kind:16の仕様も維持した。k/e/p/a、署名・ID・著者・期限・サイズ・座標を検証し、eが旧版でもaが一致する場合だけ最新版を選択する。sfx-pack・その他の30078は除外する。演奏JSONの正常性は受信イベントの有効性と別に判定する。
+
+### 描画・再生・保護
+
+既存QuotePreview内のSongCardBodyをそのまま使用する。Repostバッジからの詳細に残っていたkind制限を、sfx-songだけに限定して接続した。外側のID・投稿日時・投稿者情報・コピー／移動／低評価の対象はwrapperのまま。曲の作者・解析・再生セッションは元イベントの実IDを使う。フッターは🎭のみで、通常のQuote側の操作判定は広げない。
+
+外側CWは内側をマウントせず、元イベントのCWは既存ContentWarningで独立保護する。外側／内側の著者ミュートも既存MuteGateで独立処理する。画面外の解析・作者取得、解除前の演奏データ露出を抑止する既存機構を維持した。音声エンジン・フローティング配置・AudioContext管理は変更していない。
+
+共有Repository／座標キャッシュ／in-flightを使い、詳細は選択済み実IDの原本を再利用する。永続化は既存repostTargetsと全体容量制限を使い、復元時に署名等を再検証する。song座標の復元は保存済み証拠内で選び、通信しない。復元済み版は保存スナップショットであり、ネットワーク全体の最新版を意味しない。既存記事の座標復元挙動は今回変更していない。
+
+### 変更箇所
+
+`post/repost.ts`、`nostr/genericReposts.ts`、`post/comment.ts`、`nostr/validation.ts`、`nostr/repository.ts`、`detail/controller.ts`、`components/PostCard.tsx`、`persistence/data.ts`。送信対応が受信拡張に巻き込まれないよう、`nostr/publish.ts`でpublish用解析を明示した。新規再生処理・独立キャッシュ・常時購読・直接30078購読は追加していない。
+
+### 検証結果
+
+- `tests/song-repost.test.ts`：5件。4演奏状態、名前空間、k有無、固定版／座標最新版、選択原本と詳細共有、不整合・署名・期限・保護・中断、送信ガード、保存復元と破損証拠、CW非マウント。
+- `tests/song-repost-network.test.ts`：1件。署名済みfixtureとローカルWebSocketでTL／ユーザーページ受信、座標REQ共有、90+10維持、不要な直接購読なし、公開拒否、REQ解放を確認。
+- 既存`tests/song.html`／`song-ui.tsx`を拡張。実Appで固定／座標Repost、TL・ユーザーページ・単独ページ・詳細、内外ミュートを追加し、320／375／1280px×通常／こたつの6組で成功。既存CW・画面外・各演奏状態・原本コピー・Reference／Quoteも成功。
+- 既存`tests/song-audio.html`／`song-audio-ui.tsx`を拡張。実AudioContextで通常・埋め込み・Repost・フローティングの再生／一時停止共有、長押し・移動・cancel・scroll・再開・通知・配置試験が成功。OfflineAudioContextの全波形とピーク制限も成功。再生・長押しはブラウザー操作と合成PointerEventによる検証。
+- `npm test`：833件成功・失敗0（基準827件＋新規6件）。`npm run build`成功、既存のchunkサイズ警告のみ。`git diff --check`成功。
+
+公開リレーの実投稿・実アカウント署名・実Zapは試験していない。iPhone Safari／PWAの実音・音量・中断・バックグラウンド・実指ジェスチャーは未確認。有限取得の最新版は取得範囲に限定され、予算不足・応答なし・証拠不足は採用しない。第5段階の送信対応・操作拡張は実装していない。

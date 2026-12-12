@@ -1,3 +1,4 @@
+import {isSfxSongEvent} from '../song/data';
 import {lookupContext} from '../nostr/coordinateResult';
 import {isExpired} from 'rx-nostr';
 import {displayableEvent} from '../event/display';
@@ -53,7 +54,7 @@ export class DetailController {
   pending.then(note=>{
    const display=page.referenceType==='quote'||page.referenceType==='reference';
    if(display){if(!referenceMatches({...page,purpose:'reference'},note))throw new LookupError('invalid');if(!eventDisplaySupported(note))throw new LookupError('unsupported',note.kind,undefined,note);if(!displayableEvent(note))throw new LookupError('invalid');}
-   else if(coordinateOf(page)||![1,7,20,21,22,1068,1111,30023].includes(note.kind)||[20,21,22,30023].includes(note.kind)&&page.referenceType!=='repost'||!referenceMatches(page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
+   else if(coordinateOf(page)||(![1,7,20,21,22,1068,1111,30023].includes(note.kind)&&!isSfxSongEvent(note))||([20,21,22,30023].includes(note.kind)||isSfxSongEvent(note))&&page.referenceType!=='repost'||!referenceMatches(page,note)||page.referenceType==='reaction'&&(![1,7,1068,1111].includes(note.kind)||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
    return note;
   }).then(note=>{
    if(revision!==this.revision||job.signal.aborted)return;if(coordinateOf(page))page.resolved=note;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,articleMode:page.articleMode??(note.kind===30023?(coordinateOf(page)?'latest':'fixed'):undefined),canBack:this.trail.length>1});

@@ -1,22 +1,26 @@
+import {coordinateMatches} from '../post/coordinate';
 import {validArticle,matchesAddress} from '../article/data';
-import {isExpired} from 'rx-nostr';import type {Note} from '../timeline/store';import type {Lookup} from './repository';import {verifiedEvent} from './validation';import {parseGenericRepost,repostableTarget,displayableRepostTarget,genericRepostKind} from '../post/repost';import {rememberRepost,repostEvidence,forgetRepost} from '../post/repostEvidence';import {protectedEvent} from '../compose/repost';
+import {isExpired} from 'rx-nostr';import type {Note} from '../timeline/store';import type {Lookup} from './repository';import {verifiedEvent} from './validation';import {parseGenericRepost,repostableTarget,displayableRepostTarget,genericRepostKind,genericRepostReceiveKind} from '../post/repost';import {rememberRepost,repostEvidence,forgetRepost} from '../post/repostEvidence';import {protectedEvent} from '../compose/repost';
 /** Validation/admission, separate from synchronous tag parsing and UI. No kind probing. */
 export async function resolveGenericRepost(event:Note,lookup:Lookup|undefined,signal:AbortSignal,known?:(id:string)=>Note|undefined,mode:'receive'|'publish'='receive'):Promise<boolean>{
  forgetRepost(event); // A fresh trust-boundary validation must not retain an earlier success.
- try{signal.throwIfAborted();const ref=parseGenericRepost(event);if(!ref||isExpired(event)||!await verifiedEvent(event))return false;
+ try{signal.throwIfAborted();const ref=parseGenericRepost(event,mode);if(!ref||mode==='publish'&&(ref.expectedKind===30078||ref.songAddress)||isExpired(event)||!await verifiedEvent(event))return false;
  let target:Note|undefined,embedded:Note|undefined;
  if(event.content){try{embedded=JSON.parse(event.content);}catch{return false;}
-  if(!embedded||!genericRepostKind(embedded.kind)||!ref.id.includes(':')&&embedded.id!==ref.id||ref.expectedKind!==undefined&&embedded.kind!==ref.expectedKind||ref.expectedAuthor&&embedded.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(embedded,known)||isExpired(embedded)||!await verifiedEvent(embedded)||protectedEvent(embedded)||ref.address&&!matchesAddress(embedded,ref.address))return false;
+  if(!embedded||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(embedded.kind)||!ref.id.includes(':')&&embedded.id!==ref.id||ref.expectedKind!==undefined&&embedded.kind!==ref.expectedKind||ref.expectedAuthor&&embedded.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(embedded,known)||isExpired(embedded)||!await verifiedEvent(embedded)||protectedEvent(embedded)||ref.address&&!matchesAddress(embedded,ref.address)||ref.songAddress&&!coordinateMatches(ref.songAddress,embedded))return false;
  }
- if(ref.address){
+ if(ref.songAddress){
+  const snapshot=known?.(ref.id);if(snapshot&&!coordinateMatches(ref.songAddress,snapshot))return false;
+  if(lookup)target=await lookup({coordinate:ref.songAddress,purpose:'reference',expectedKind:30078,expectedAuthor:ref.songAddress.pubkey,relayHint:ref.relayHint,lowPriority:true},signal);
+ }else if(ref.address){
   // A known historical e snapshot may be old, but cannot belong to another article.
   const snapshot=known?.(ref.id);if(snapshot&&!matchesAddress(snapshot,ref.address))return false;
   if(mode==='publish')target=embedded;
   else if(lookup)target=await lookup({...ref,expectedKind:30023,purpose:'article',lowPriority:true},signal);
   if(mode==='publish'&&!event.content)return true; // Composer already verified the protected source; no embedding is permitted.
  }else if(embedded)target=embedded;
- else if(ref.expectedKind&&ref.expectedKind!==30023){target=known?.(ref.id);if(!target&&lookup)target=await lookup({...ref,...(ref.expectedKind===1111?{purpose:'display' as const}:{}),lowPriority:true},signal);}
- signal.throwIfAborted();if(!target||!genericRepostKind(target.kind)||!ref.address&&target.id!==ref.id||ref.expectedKind!==undefined&&target.kind!==ref.expectedKind||ref.expectedAuthor&&target.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(target,known)||isExpired(target)||!await verifiedEvent(target)||ref.address&&!matchesAddress(target,ref.address)||target.kind===30023&&!validArticle(target))return false;
+ else if(ref.expectedKind&&ref.expectedKind!==30023&&ref.expectedKind!==30078){target=known?.(ref.id);if(!target&&lookup)target=await lookup({...ref,...(ref.expectedKind===1111?{purpose:'display' as const}:{}),lowPriority:true},signal);}
+ signal.throwIfAborted();if(!target||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(target.kind)||!ref.address&&!ref.songAddress&&target.id!==ref.id||ref.expectedKind!==undefined&&target.kind!==ref.expectedKind||ref.expectedAuthor&&target.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(target,known)||isExpired(target)||!await verifiedEvent(target)||ref.address&&!matchesAddress(target,ref.address)||ref.songAddress&&!coordinateMatches(ref.songAddress,target)||target.kind===30023&&!validArticle(target))return false;
  signal.throwIfAborted();rememberRepost(event,target);return true;
  }catch{return false;}
 }

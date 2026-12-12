@@ -73,7 +73,7 @@ const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLooku
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{(article?mentions.length>0:presentation.mention)&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentions,event.currentTarget,event.detail===0,'mention')}>@ Mention</button>}{references.length>0&&<button type="button" className="reference-badge" aria-haspopup="dialog" disabled={!referenceUI} onClick={e=>referenceUI?.open(references,note.id,e.currentTarget)}>📎 Reference</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}><ContentWarning note={note}>{body}</ContentWarning></div>:<ContentWarning note={note}>{body}</ContentWarning>}
-    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||song||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
+    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||song||(note.kind===16&&!!reference&&isSfxSongEvent(reference))||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
   </article>;
 });
 
