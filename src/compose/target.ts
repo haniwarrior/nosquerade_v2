@@ -1,3 +1,8 @@
+import {songAddressKey,songCoordinate} from '../song/reference';
+import {isSfxSongEvent} from '../song/data';
+import {encodeCoordinate} from '../post/coordinate';
+import {encodeEventLink} from '../post/eventLink';
+import type {ArticleMode} from '../article/data';
 import {validPoll} from '../poll/data';
 import {actionableComment} from '../post/comment';
 import {bech32} from '@scure/base';
@@ -6,13 +11,15 @@ import {replyTarget} from '../post/reply';
 import {safeRelayHint} from '../nostr/relayHint';
 import {validKey} from '../account/preferences';
 export type ComposeMode='reply'|'quote';
-export interface ComposeTarget {mode:ComposeMode;event:Note;relayHint?:string}
+export interface ComposeTarget {mode:ComposeMode;event:Note;relayHint?:string;articleMode?:ArticleMode}
 export {nip10Root as threadRoot} from '../post/nip10';
 import {nip10Root as threadRoot} from '../post/nip10';
 export function composePayload(draft:string,owner:string,target?:ComposeTarget):{content:string;tags:string[][]}{
  if(!target)return {content:draft,tags:[]};
  const e=target.event,hint=safeRelayHint(target.relayHint)??'',tags:string[][]=[];
  if(target.mode==='quote'){
+  if(isSfxSongEvent(e)){const coordinate=songCoordinate(e),uri=target.articleMode==='fixed'?encodeEventLink(e):coordinate&&encodeCoordinate(coordinate);if(!uri)throw Error('引用先をエンコードできません。');tags.push(['q',target.articleMode==='fixed'?e.id:songAddressKey(e)!,hint,...(target.articleMode==='fixed'?[e.pubkey]:[])]);if(e.pubkey!==owner)tags.push(['p',e.pubkey]);return {content:draft+(draft.endsWith('\n')?'':'\n')+'nostr:'+uri,tags};}
+
   if(!(([1,7].includes(e.kind)||validPoll(e))||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
   tags.push(['q',e.id,hint,e.pubkey]);
   if(e.pubkey!==owner)tags.push(['p',e.pubkey]);

@@ -1,3 +1,4 @@
+import {songAddressKey} from '../song/reference';
 import {isExpired} from 'rx-nostr';
 import {verifiedEvent} from '../nostr/validation';
 import {ownReactionTarget,ownReactionKind} from './events';
@@ -18,20 +19,21 @@ export class OwnReactionStore{
  notice?:string;
  constructor(private storage?:ReactionStorage,private query?:ReactionQuery,private knownEvent?:(id:string)=>Note|undefined){}
  subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
- latest=(target:string,kind:1|7|1068|1111=1):Note|undefined=>{const event=this.views.get(kind+':'+target);const known=this.knownEvent?.(target),author=event?.tags.filter(t=>t[0]==='p').at(-1)?.[1]??event?.tags.filter(t=>t[0]==='e').at(-1)?.[3];return event&&!isExpired(event)&&(!known||known.kind===kind&&(!author||known.pubkey===author))?event:undefined;};
- known=(target:string,kind:1|7|1068|1111=1)=>[...this.events.values()].filter(e=>ownReactionTarget(e,this.owner??'')===target&&ownReactionKind(e)===kind&&!isExpired(e)).sort(newest);
+ latest=(target:string,kind:1|7|1068|1111|30078=1):Note|undefined=>{const event=this.views.get(kind+':'+target);const known=this.knownEvent?.(target),author=event?.tags.filter(t=>t[0]==='p').at(-1)?.[1]??event?.tags.filter(t=>t[0]==='e').at(-1)?.[3];return event&&!isExpired(event)&&(!known||known.kind===kind&&(!author||known.pubkey===author)&&(kind!==30078||songAddressKey(known)===event.tags.find(t=>t[0]==='a')?.[1]))?event:undefined;};
+ known=(target:string,kind:1|7|1068|1111|30078=1)=>[...this.events.values()].filter(e=>ownReactionTarget(e,this.owner??'')===target&&ownReactionKind(e)===kind&&!isExpired(e)&&this.targetMatches(e)).sort(newest);
  configure(owner:string|undefined,network:string){
   const changed=owner!==this.owner;if(!changed&&network===this.network)return;
   this.epoch++;this.job?.abort();this.job=undefined;this.pending.clear();this.inFlight.clear();this.checked.clear();this.network=network;this.notice=undefined;
   if(changed){this.owner=owner;this.events.clear();this.views.clear();this.emit();}if(owner){const epoch=this.epoch;let stored:unknown;try{stored=this.storage?.load(owner);}catch{this.notice='端末のリアクション状態を読み込めませんでした。';}if(Array.isArray(stored))this.hydration=this.accept(stored.slice(0,REACTION_CACHE_COUNT),epoch,false).catch(()=>{if(epoch===this.epoch)this.notice="端末のリアクション状態を検証できませんでした。";});}
  }
  private emit(){this.listeners.forEach(fn=>fn());}
+ private targetMatches(event:Note){const id=ownReactionTarget(event,this.owner??''),known=id&&this.knownEvent?.(id);return ownReactionKind(event)!==30078||!known||known.kind===30078&&songAddressKey(known)===event.tags.find(t=>t[0]==='a')?.[1];}
  private rebuild(){
   const evidence=[...this.events.values()].sort(newest);let bytes=0;
   this.events.clear();for(const e of evidence){const size=new TextEncoder().encode(JSON.stringify(e)).length;if(this.events.size>=REACTION_CACHE_COUNT||bytes+size>REACTION_CACHE_BYTES)continue;this.events.set(e.id,e);bytes+=size;}
   const deleted=new Set(evidence.filter(e=>this.events.has(e.id)&&e.kind===5&&(!e.tags.some(t=>t[0]==='k')||e.tags.some(t=>t[0]==='k'&&t[1]==='7'))).flatMap(e=>e.tags.filter(t=>t[0]==='e'&&isEventId(t[1])).map(t=>t[1])));
   const next=new Map<string,Note>();for(const e of this.events.values()){
-   const target=ownReactionTarget(e,this.owner??'');if(!target||deleted.has(e.id)||isExpired(e)||next.has(ownReactionKind(e)+':'+target))continue;next.set(ownReactionKind(e)+':'+target,e);
+   const target=ownReactionTarget(e,this.owner??'');if(!target||!this.targetMatches(e)||deleted.has(e.id)||isExpired(e)||next.has(ownReactionKind(e)+':'+target))continue;next.set(ownReactionKind(e)+':'+target,e);
   }
   this.views=next;this.emit();
  }
@@ -41,7 +43,7 @@ export class OwnReactionStore{
    if(epoch!==this.epoch||owner!==this.owner||this.ended)return;const e=value as Note;
    if(!e||e.pubkey!==owner||![5,7].includes(e.kind))continue;
    bytes+=new TextEncoder().encode(JSON.stringify(e)).length;if(bytes>REACTION_CACHE_BYTES)break;
-   if(!await verifiedEvent(e)||isExpired(e)||e.kind===7&&!ownReactionTarget(e,owner))continue;
+   if(!await verifiedEvent(e)||isExpired(e)||e.kind===7&&(!ownReactionTarget(e,owner)||!this.targetMatches(e)))continue;
    if(epoch!==this.epoch||owner!==this.owner||this.ended)return;
    if(!this.events.has(e.id))this.events.set(e.id,structuredClone(e));
   }
@@ -57,7 +59,7 @@ export class OwnReactionStore{
   if(!this.owner||!this.query||!this.pending.size||this.ended)return;
   const owner=this.owner,epoch=this.epoch,ids=[...this.pending].slice(0,50);ids.forEach(id=>{this.pending.delete(id);this.inFlight.add(id);});
   const job=new AbortController();this.job=job;
-  const known=[...new Set(ids.flatMap(id=>[...this.known(id,1),...this.known(id,7),...this.known(id,1068),...this.known(id,1111)].map(e=>e.id)))];
+  const known=[...new Set(ids.flatMap(id=>[...this.known(id,1),...this.known(id,7),...this.known(id,1068),...this.known(id,1111),...this.known(id,30078)].map(e=>e.id)))];
   try{const result=await this.query(owner,ids,known,job.signal);if(job.signal.aborted||epoch!==this.epoch)return;await this.accept(result.events,epoch);this.notice=result.notice;if(result.notice)this.emit();ids.forEach(id=>this.checked.set(id,Date.now()+(result.complete?300000:30000)));}
   catch{if(!job.signal.aborted&&epoch===this.epoch){this.notice='自分のリアクション状態を一部取得できませんでした。';this.emit();ids.forEach(id=>this.checked.set(id,Date.now()+30000));}}
   finally{if(this.job===job){this.job=undefined;this.inFlight.clear();while(this.checked.size>512)this.checked.delete(this.checked.keys().next().value!);if(this.pending.size)void this.pump();}}

@@ -1,3 +1,4 @@
+import {repostTarget} from './post/repost';
 import {SongFloating} from './components/SongFloating';
 import {observeBottomViewport} from './compose/floating';
 import {SongNoticeContext} from './components/SongPlayback';
@@ -127,7 +128,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
   const [composeRequest,setComposeRequest]=useState<{sequence:number;opener:HTMLElement;placement:ComposePlacement}>();
   const composeJob=useRef<AbortController|undefined>(undefined);
   useEffect(()=>()=>composeJob.current?.abort(),[]);
-  async function composePost(mode:ComposeMode,event:import('./timeline/store').Note,opener:HTMLElement){
+  async function composePost(mode:ComposeMode,event:import('./timeline/store').Note,opener:HTMLElement,articleMode?:import('./article/data').ArticleMode){
     if(!composer||composer.getSnapshot().busy)return;
     const placement=viewingPage?'overlay':composePlacement(opener);
     setComposeError(undefined);composeJob.current?.abort();const job=new AbortController();composeJob.current=job;
@@ -136,7 +137,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
     try{
       const target=await resolveComposeTarget(event,getQuote??getEvent,job.signal,mode==='reply'?true:'self');
       if(job.signal.aborted||composer.getSnapshot().owner!==owner||composer.getSnapshot().busy)return;
-      composer.setTarget({mode,...target});
+      composer.setTarget({mode,...target,articleMode:articleMode??(event.kind===16?repostTarget(event)?.articleMode:undefined)});
       setComposeRequest({sequence:Date.now(),opener,placement});
     }catch{if(!job.signal.aborted&&composer.getSnapshot().owner===owner)setComposeError('返信・引用対象を取得できませんでした。もう一度お試しください。');}
   }

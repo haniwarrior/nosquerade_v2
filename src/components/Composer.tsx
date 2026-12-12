@@ -1,3 +1,5 @@
+import {isSfxSongEvent} from '../song/data';
+import {songCache} from '../song/cache';
 import {MuteGate,useMuteDisplay} from '../mute/context';
 import type {Note} from '../timeline/store';
 import {ContentWarningModal} from './ContentWarningModal';
@@ -88,4 +90,4 @@ export function ComposerSurface({controller,pollComposer,header,blocked,request,
  {open&&<ComposeOverlay onEditWarning={editWarning} placeholder={placeholder} restoreFocus={restoreComposeFocus} onCreatePoll={createPoll} controller={controller} state={state} opener={origin.current} onClose={()=>{controller.clearTarget();setOpen(false);}} onAcquire={onAcquire} onRelease={onRelease}/>}{warningOpen&&warningOpen.owner===state.owner&&<ContentWarningModal reason={state.contentWarning} opener={warningOpen.opener} keyboard={warningOpen.keyboard} onConfirm={reason=>{controller.setContentWarning(reason);setWarningOpen(undefined);}} onClose={()=>setWarningOpen(undefined)} onAcquire={onAcquire} onRelease={onRelease}/>} {pollOpen&&pollComposer&&<PollComposerModal controller={pollComposer} opener={pollOpen.opener} keyboard={pollOpen.keyboard} onClose={()=>setPollOpen(undefined)} onAcquire={onAcquire} onRelease={onRelease}/>}</>;
 }
 
-function TargetText({event}:{event:Note}){return <span className="composer-target__text">{contentWarning(event)??event.content.replace(/\s+/g,' ').trim()}</span>;}
+function TargetText({event}:{event:Note}){return <span className="composer-target__text">{contentWarning(event)??(isSfxSongEvent(event)?songCache.get(event)?.title||'sfx-song':event.content.replace(/\s+/g,' ').trim())}</span>;}

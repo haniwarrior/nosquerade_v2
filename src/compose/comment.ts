@@ -1,3 +1,6 @@
+import {songCoordinate} from '../song/reference';
+import {isSfxSongEvent} from '../song/data';
+import {coordinateKey,coordinateMatches} from '../post/coordinate';
 import {validPoll} from '../poll/data';
 import {validReaction} from '../post/reactionEvent';
 import {mentionReferences} from '../post/mention';
@@ -19,8 +22,9 @@ export async function commentPayload(draft:string,target:ComposeTarget,lookup:Lo
  let root:CommentScope|undefined;
  if(parent.kind===1111){
   root=commentThread(parent)?.root;
-  if(root){if(!lookup)throw Error('返信スレッドの起点を確認できませんでした。');const origin=await lookup({id:root.id,expectedKind:root.kind,expectedAuthor:root.author,relayHint:root.relayHint},signal);signal.throwIfAborted();if(origin.id!==root.id||origin.kind!==root.kind||origin.pubkey!==root.author||!(root.kind===7?validReaction(origin):root.kind===1068?validPoll(origin):nip10IsRoot(origin))||isExpired(origin)||!await verifiedEvent(origin))throw Error('返信スレッドの起点が一致しません。');}
+  if(root){if(!lookup)throw Error('返信スレッドの起点を確認できませんでした。');const origin=await lookup(root.coordinate?{coordinate:root.coordinate,purpose:'reference',expectedKind:root.kind,expectedAuthor:root.author,relayHint:root.relayHint}:{id:root.id,expectedKind:root.kind,expectedAuthor:root.author,relayHint:root.relayHint},signal);signal.throwIfAborted();if((root.coordinate?!coordinateMatches(root.coordinate,origin):origin.id!==root.id)||origin.kind!==root.kind||origin.pubkey!==root.author||!(root.kind===7?validReaction(origin):root.kind===1068?validPoll(origin):root.kind===30078?isSfxSongEvent(origin):nip10IsRoot(origin))||isExpired(origin)||!await verifiedEvent(origin))throw Error('返信スレッドの起点が一致しません。');}
  }
+ else if(isSfxSongEvent(parent)){const coordinate=songCoordinate(parent);if(!coordinate)throw Error('演奏イベントの座標が不正です。');root={id:coordinateKey(coordinate),coordinate,kind:30078,author:parent.pubkey,relayHint:target.relayHint};}
  else if(validPoll(parent))root={id:parent.id,kind:1068,author:parent.pubkey,relayHint:target.relayHint};
  else if(parent.kind===7&&validReaction(parent))root={id:parent.id,kind:7,author:parent.pubkey,relayHint:target.relayHint};
  else if(parent.kind===1){
@@ -36,8 +40,8 @@ export async function commentPayload(draft:string,target:ComposeTarget,lookup:Lo
  }else throw Error('この種類の投稿には返信できません。');
  signal.throwIfAborted();
  if(!root||!isEventId(root.author))throw Error('返信スレッドの起点を安全に特定できませんでした。');
- const ref={id:parent.id,expectedKind:parent.kind as 1|7|1068|1111,expectedAuthor:parent.pubkey,threadRoot:root};
+ const ref={id:parent.id,expectedKind:parent.kind as 1|7|1068|1111|30078,expectedAuthor:parent.pubkey,threadRoot:root};
  if(!referenceMatches(ref,parent))throw Error('返信先と起点が一致しません。');
  const mentions=mentionReferences({kind:1111,content:draft,tags:[]}).filter(r=>r.pubkey!==parent.pubkey).map(r=>['p',r.pubkey,...(r.relayHint?[r.relayHint]:[])]);
- return {kind:1111 as const,content:draft,tags:[['E',root.id,safeRelayHint(root.relayHint)??'',root.author],['K',String(root.kind)],['P',root.author],['e',parent.id,safeRelayHint(target.relayHint)??'',parent.pubkey],['k',String(parent.kind)],['p',parent.pubkey],...mentions]};
+ return {kind:1111 as const,content:draft,tags:[root.coordinate?['A',coordinateKey(root.coordinate),safeRelayHint(root.relayHint)??'']:['E',root.id,safeRelayHint(root.relayHint)??'',root.author],['K',String(root.kind)],['P',root.author],...(isSfxSongEvent(parent)?[['a',coordinateKey(songCoordinate(parent)!),safeRelayHint(target.relayHint)??'']]:[]),['e',parent.id,safeRelayHint(target.relayHint)??'',parent.pubkey],['k',String(parent.kind)],['p',parent.pubkey],...mentions]};
 }

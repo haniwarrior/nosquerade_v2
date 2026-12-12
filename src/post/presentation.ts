@@ -1,3 +1,5 @@
+import {isSfxSongEvent} from '../song/data';
+import {coordinateMatches} from './coordinate';
 import {coordinateOf,type DisplayReference} from './coordinate';
 import {validPoll} from '../poll/data';
 import {validReaction} from './reactionEvent';
@@ -29,11 +31,11 @@ export function postPresentation(note:Note,viewer?:string,reference?:Note,known?
     }else if(note.kind===1){
       directed=mentionTargets(note).has(viewer)||!!reply&&directedReply(note,viewer,reply.id,known);
       const quote=targets?targets.quote:quotePresentation(note).target;
-      const source=quote&&!coordinateOf(quote)&&quote.id&&(reference?.id===quote.id?reference:known?.(quote.id));
-      directed ||=!!source&&source.id===quote!.id&&(source.kind===1||validPoll(source)||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
+      const a=quote&&coordinateOf(quote),source=a?(reference&&coordinateMatches(a,reference)?reference:undefined):quote?.id&&(reference?.id===quote.id?reference:known?.(quote.id));
+      directed ||=!!source&&(a?coordinateMatches(a,source):source.id===quote!.id)&&(source.kind===1||isSfxSongEvent(source)||validPoll(source)||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
     }else if(note.kind===6||note.kind===16){
       const target=targets?targets.repost:repostTarget(note);const source=target&&(reference?.id===target.id?reference:known?.(target.id));
-      directed=!!source&&source.id===target!.id&&(source.kind===1||validPoll(source)||source.kind===1111||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
+      directed=!!source&&source.id===target!.id&&(source.kind===1||isSfxSongEvent(source)||validPoll(source)||source.kind===1111||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
     }
   }
   return {state:{header:directed?'directed':'standard'} satisfies PostDisplayState,reply,mention};

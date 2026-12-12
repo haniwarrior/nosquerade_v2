@@ -1,0 +1,2 @@
+/* Font-sized geometry shared by every music control, independent of emoji fonts. */
+.song-control__icon { display: block; flex: none; pointer-events: none; }

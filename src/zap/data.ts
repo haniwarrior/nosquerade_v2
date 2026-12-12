@@ -1,3 +1,6 @@
+import {isSfxSongEvent} from '../song/data';
+import {songAddress,songAddressKey} from '../song/reference';
+import {parseArticleAddress} from '../article/data';
 import {validPoll} from '../poll/data';
 import {validReaction} from '../post/reactionEvent';
 import {validArticle,articleAddress,addressKey} from '../article/data';
@@ -29,8 +32,8 @@ export function zapPublicKey(value:unknown):value is string{
  if(typeof value!=='string'||!validKey(value))return false;const p=(1n<<256n)-(1n<<32n)-977n,x=BigInt('0x'+value);if(x>=p)return false;const c=(x*x%p*x+7n)%p;let a=c,b=(p+1n)/4n,y=1n;while(b){if(b&1n)y=y*a%p;a=a*a%p;b>>=1n;}return y*y%p===c;
 }
 /** Structural target eligibility; cryptographic verification remains at repository/controller boundaries. */
-export const zapCoordinate=(note:Note)=>{const address=articleAddress(note);return address?addressKey(address):undefined;};
-export function zapEvent(note:Note):boolean{return !isExpired(note)&&(note.kind===1||validPoll(note)||note.kind===7&&validReaction(note)||note.kind===1111&&actionableComment(note)||note.kind===30023&&validArticle(note));}
+export const zapCoordinate=(note:Note)=>{const address=articleAddress(note);return address?addressKey(address):songAddressKey(note);};
+export function zapEvent(note:Note):boolean{return !isExpired(note)&&(note.kind===1||isSfxSongEvent(note)&&!!songAddressKey(note)||validPoll(note)||note.kind===7&&validReaction(note)||note.kind===1111&&actionableComment(note)||note.kind===30023&&validArticle(note));}
 export function zapTarget(note:Note,resolved?:Note):Note|undefined{
  if(isExpired(note))return;
  if(note.kind===6||note.kind===16){const ref=repostTarget(note),target=note.kind===16?repostEvidence(note):resolved;return ref&&target?.id===ref.id&&(ref.expectedKind===undefined?target.kind===1:target.kind===ref.expectedKind)&&zapEvent(target)?target:undefined;}
@@ -60,3 +63,6 @@ export function checkedZapRefresh(previous:ZapInfo,current:ZapInfo):ZapInfo {
  if(!validated)throw Error('再取得したLNURL-pay応答を検証できません。');
  return validated;
 }
+
+/** Coordinate claims remain namespace-limited, independent from arbitrary 30078 kinds. */
+export function validZapCoordinate(value:unknown,kind?:number){return (kind===undefined||kind===30023)&&!!parseArticleAddress(value)||(kind===undefined||kind===30078)&&!!songAddress(value);}

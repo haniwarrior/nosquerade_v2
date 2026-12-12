@@ -1,3 +1,4 @@
+import {reactionDisplayTarget} from './ReactionAction';
 import {SongCardBody} from './SongCardBody';
 import {isSfxSongEvent} from '../song/data';
 import {MuteGate,MutedPlaceholder,useMuteDisplay,useMuteActive} from '../mute/context';
@@ -65,7 +66,7 @@ const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLooku
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}
     {note.kind!==7&&<ClientAttribution note={note} enabled={quoteEnabled}/> }
   </>;
-  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={[1,7,1068,1111].includes(note.kind)?note.id:note.kind===16?([7,1068,1111].includes(repostEvidence(note)?.kind??0)?repostEvidence(note)!.id:undefined):repost?.id}>
+  return <article ref={authorElement} className={detail?"post-card post-card--detail":"post-card"} data-event-id={note.id} data-reaction-target={reactionDisplayTarget(note)?.id}>
     <div className="post-top" data-state={state.header}>
       <time dateTime={date.toISOString()} title={date.toISOString()}>{localTime(note.created_at)}</time>
       <span className="post-badges">{unsupported&&<EventKindBadge note={note}/>} {note.kind===7&&<button type="button" className="reaction-badge" aria-label="リアクション対象の投稿を表示" disabled={!reaction||!onReaction} onClick={event=>reaction&&onReaction?.(reaction,note.id,event.currentTarget)}>♡ Reaction</button>}{(note.kind===6||note.kind===16)&&<button type="button" className="repost-badge" aria-label="リポスト元の投稿を表示" disabled={!repost||!onRepost} onClick={event=>repost&&onRepost?.(repost,note.id,event.currentTarget)}>⇄ Repost</button>}{presentation.reply && onReply && <button className="reply-badge" aria-label="返信先の投稿を表示"
@@ -73,7 +74,7 @@ const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLooku
       {quote.target&&onQuote&&<button className="quote-badge" aria-label="引用元の投稿を表示" onClick={event=>onQuote(quote.target!,note.id,event.currentTarget)}>“ ” Quote</button>}{(article?mentions.length>0:presentation.mention)&&<button type="button" className="mention-badge" aria-haspopup="dialog" disabled={!openUsers} onClick={event=>openUsers?.(mentions,event.currentTarget,event.detail===0,'mention')}>@ Mention</button>}{references.length>0&&<button type="button" className="reference-badge" aria-haspopup="dialog" disabled={!referenceUI} onClick={e=>referenceUI?.open(references,note.id,e.currentTarget)}>📎 Reference</button>}</span>
     </div>
     {detail?<div ref={bodyRef} className="post-card__content" onScroll={onBodyScroll}><ContentWarning note={note}>{body}</ContentWarning></div>:<ContentWarning note={note}>{body}</ContentWarning>}
-    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||song||(note.kind===16&&!!reference&&isSfxSongEvent(reference))||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
+    <PostFooter pubkey={note.pubkey} actionAuthor={(note.kind===6||note.kind===16)?reference?.pubkey:note.pubkey} authorOnly={unknown||(muteActive&&(note.kind===6||note.kind===16)&&(!reference||innerDisplay!=='show'))} articleMode={articleMode} note={note} zapTarget={zapTarget(note,reference)} zapEnabled={quoteEnabled}/>
   </article>;
 });
 

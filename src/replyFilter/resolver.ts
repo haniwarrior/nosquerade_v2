@@ -1,3 +1,5 @@
+import {coordinateOf} from '../post/coordinate';
+import {referenceMatches} from '../post/comment';
 import type {Note,TimelineStore} from '../timeline/store';
 import type {Lookup} from '../nostr/repository';
 import {LookupError} from '../nostr/repository';
@@ -45,8 +47,8 @@ export class ReplyResolver{
   const [id,ref]=this.queue.entries().next().value!;this.queue.delete(id);const count=(this.attempted.get(id)?.count??0)+1;this.attempted.set(id,{count,next:now+this.limits.retryMs});
   this.starts++;this.active=true;const epoch=this.controller,operation=new AbortController(),signal=AbortSignal.any([epoch.signal,operation.signal]);let timedOut=false;
   const timer=setTimeout(()=>{timedOut=true;operation.abort();},this.limits.timeoutMs);
-  Promise.resolve().then(()=>this.lookup({id:ref.id,expectedKind:ref.expectedKind,lowPriority:true},signal)).then(async parent=>{
-   if(signal.aborted||isExpired(parent)||parent.id!==ref.id||parent.kind!==(ref.expectedKind??1)||!await verifiedEvent(parent)){if(!signal.aborted)this.diagnostic?.('reply-parent.invalid');return;}
+  Promise.resolve().then(()=>this.lookup(coordinateOf(ref)?{...ref,lowPriority:true}:{id:ref.id,expectedKind:ref.expectedKind,lowPriority:true},signal)).then(async parent=>{
+   if(signal.aborted||isExpired(parent)||(coordinateOf(ref)?!referenceMatches(ref,parent):parent.id!==ref.id)||parent.kind!==(ref.expectedKind??1)||!await verifiedEvent(parent)){if(!signal.aborted)this.diagnostic?.('reply-parent.invalid');return;}
    if(!signal.aborted)this.store.rememberReplyParent(parent);
   },error=>{if(epoch.signal.aborted)return;const reason=timedOut?'timeout':error instanceof LookupError?(error.reason??error.code):'network';this.diagnostic?.('reply-parent.failed',{reason,attempt:count});if(reason==='not-found'||reason==='invalid')this.attempted.set(id,{count:this.limits.attempts,next:Infinity});}).finally(()=>{clearTimeout(timer);if(this.controller!==epoch)return;this.active=false;this.schedule();});
  }

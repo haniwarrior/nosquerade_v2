@@ -362,3 +362,7 @@ tests/zap-kinds.test.tsでQuote/Repost強調、対象/送金先、正常なBOLT1
 tests/zap-kinds-ui.htmlとzap-kinds-narrow.htmlで、1280px通常テーマ/320pxこたつテーマの遅延Quote強調、各kindの金色表示・詳細・内側フッターなし・横はみ出しなしを確認した。UIの証拠状態はモックであり、暗号検証は単体・保存復元試験で確認した。iPhone実機/実LNURLサービス/実Signer/実ウォレットでの新対象への送金は未確認。公開サービスの請求書発行・送金は行っていない。
 
 最終確認：`npm test` 590/590成功、`npm run build`成功、`git diff --check`成功。既存のチャンク容量・静的/動的import併用警告は残る。今回の主な変更ファイル：src/post/presentation.ts、src/components/PostCard.tsx・PostFooter.tsx、src/zap/data.ts・payment.ts・controller.ts・history.ts・receipt.ts・publicReceipt.ts、src/nostr/client.ts。追加回帰：tests/zap-kinds.test.ts、zap-kinds-ui.tsx/html、zap-kinds-narrow.html。既存のZap fixtureと対象制限を確認していたテストも更新した。
+
+## sfx-songのZap（第5段階）
+
+2026-12-12：sfx-song名前空間に限定して既存Zap対象解決を拡張。9734／9735は実ID・kind30078・正規座標・受取先を照合する。Repost作者へ送らず、異なる版の確認状態を共有しない。公開・ローカル証拠復元、署名・BOLT11・description hash・provider照合・容量・NIP-11制約は維持する。 詳細・検証・制約は[sfx-songの第5段階記録](sfx-song.md)を参照。

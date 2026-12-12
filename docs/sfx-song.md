@@ -1,5 +1,7 @@
 # sfx-song 第1段階：解析・カード表示
 
+この文書は段階別の履歴を保持する。第1〜4段階の送信未対応・🎭のみという制限は第5段階で置き換え済み。第6段階ではアイコンを共通SVGへ変更した。現行の詳細は末尾の段階記録を参照。
+
 ## 対応範囲
 
 kind:30078かつ既存座標規則で選ばれる最初のdタグが`sfx-song/`で始まり、接尾部が空白のみでない検証済みイベントを扱う。識別時はd値を変更しない。他の30078・sfx-packは未対応のまま。Nostr検証、名前空間判定、演奏データの状態、送信許可を分離した。
@@ -241,3 +243,100 @@ NIP-18の固定版規則に合わせ、aなしは完全な原本JSONを必須と
 - `npm test`：833件成功・失敗0（基準827件＋新規6件）。`npm run build`成功、既存のchunkサイズ警告のみ。`git diff --check`成功。
 
 公開リレーの実投稿・実アカウント署名・実Zapは試験していない。iPhone Safari／PWAの実音・音量・中断・バックグラウンド・実指ジェスチャーは未確認。有限取得の最新版は取得範囲に限定され、予算不足・応答なし・証拠不足は採用しない。第5段階の送信対応・操作拡張は実装していない。
+
+## 第5段階：投稿操作と関連イベント受信（2026-12-12）
+
+### 現状調査と共通化
+
+第4段階の受信・検証・表示は維持し、操作資格だけをsfx-song名前空間へ限定追加した。PostFooter、ComposerController、OwnReactionStore、ZapController／ZapReceiptStore、EventRepository、ReplyResolver、永続化Controller、DetailControllerを再利用する。再生可否は操作資格に使わず、取り下げ・不正な演奏JSON・未対応バージョンでも有効なNostr原本なら操作できる。sfx-pack／その他30078、署名・ID不正・期限切れは操作しない。表示用データを署名原本へ混ぜない。
+
+通常カード・Reference一覧・詳細・単独ページ・Generic Repost外側で共通フッターを使用する。内側の簡易カードにはフッターを増設しない。RepostのReply／Repost／Quote／Reaction／Zapは検証済み元イベントの実ID・著者を対象とする。🎭は外側の投稿者、曲内の作者名は演奏作者、スワイプメニューは外側イベントのまま。未ログイン・署名中・失敗再試行・下書き等は既存制御を利用する。
+
+### 送信形式と版指定
+
+- Reply：常にkind:1111。直接返信はA=正規座標、K=30078、P=曲の作者、a=同座標、e=操作した実ID、k=30078、p=曲の作者。返信への返信はA/K/Pを保持し、e/k/pを直接親1111へ向ける。起点を共有Repositoryで最大1回の有限取得により検証し、子孫すべてを起点作者宛てにはしない。通常kind:1の返信設定に依存しない。
+- Quote：kind:1で本文にnaddr、qに正規座標と安全なリレーヒント、通知pを追加する。固定版を明示したneventカード・固定版Repost・ID参照詳細ではnevent/q実IDを使用する。qの通知pをMentionにはしない。ComposeContextの任意の版指定を既存下書きへ渡し、元JSONではなく曲名を対象プレビューに表示する。CW理由を優先し、ミュート保護も維持する。
+- Repost：kind:16。通常／naddr／最新版Repostはa座標＋e実ID＋p＋k、content空。固定IDカード／固定版Repostはaなし＋完全原本JSON。再リポストで版指定を変えない。NIP-70保護原本の固定版は拒否し、最新版でも埋め込み・ブロードキャストをしない。既存設定がONの場合だけ、Repostの肯定的OK後に検証済み原本をそのままブロードキャストする。保護された固定版を最新版へ勝手に変更しない。
+- Reaction：kind:7。e=実ID、p=作者、k=30078、a=正規座標（安全なrelay／authorヒント付き）。既存Unicode／カスタム絵文字・長押し・変更・新Reaction肯定的OK後の旧Reaction削除を利用する。失敗時は旧状態を保持し、同じ署名済みイベントで再送する。
+- Zap：既存kind:9734にe実ID、k=30078、a正規座標、p受取先を付与する。既存の単一zapタグの宛先上書きも維持する。原作者・受取先・実ID・座標・金額・署名・請求書description hash・provider署名等を照合し、別版／別著者／別座標を流用しない。請求書発行・wallet起動・コピーだけでは確認済みにしない。公開レシート復元とローカル履歴復元は既存の有限取得・容量・アカウント分離を使う。Primal等の検証例外は追加しない。
+
+根拠：公式[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)、[NIP-19](https://github.com/nostr-protocol/nips/blob/master/19.md)、[NIP-22](https://github.com/nostr-protocol/nips/blob/master/22.md)、[NIP-25](https://github.com/nostr-protocol/nips/blob/master/25.md)、[NIP-57](https://github.com/nostr-protocol/nips/blob/master/57.md)、[NIP-70](https://github.com/nostr-protocol/nips/blob/master/70.md)、[NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md)を確認した。起点の大文字タグと直接親の小文字タグを分離し、アドレス参照と固定ID参照を混同しない。
+
+### 受信・自分宛て・保存
+
+A/K/Pを持つsfx-song起点1111を既存の通常TL・ユーザーページの受信範囲に追加した。直接親a＋eと、aだけの直接親を扱う。後者は既存有限座標取得へ接続し、親証拠は既存の有界配列内で保持する。返信への返信は直接親のeを検証する。起点／直接親のkind・著者・座標の矛盾、重複、自己参照を拒否する。全投稿の起点を自動で一括取得せず、既存と同様、タグ上の対応資格と保持済み原本との整合性を判定する。送信時は起点原本も署名検証する。
+
+自分宛て返信は検証済み直接親の著者から判定する。受信箱はReply／本文の明示Mentionだけであり、Quote／Repost／Reactionを一律追加しない。引用・リポストのヘッダー強調には解決済みの元sfx-songを使う。自分宛Reactionは既存の独立受信経路へ接続し、バッジから実IDと座標を照合して詳細を開く。30078のReaction通知はsfx-songのa宣言と、利用可能なら元イベントとの照合を要求し、単なるk=30078だけでは採用しない。
+
+Reaction状態はkind＋実IDで共有し、別版を混同しない。PostCardの可視性による復元対象も共通reactionDisplayTargetに統一し、Repostでは実演奏IDで既存の有限復元を起動する。保持済み対象に矛盾するaの証拠は採用しない。own Reaction512件／512KiB、Zap履歴50件／256KiB・7日、共有Repository／親証拠・受信箱の既存容量とアカウント分離を維持する。IndexedDBスキーマや新しいキャッシュは追加していない。親証拠の座標索引は検証中の有界配列から導出し、保存データへ信頼フラグを設けない。
+
+TL90+10件、自分宛100候補、Reaction独立100件、ユーザーページの予算を変更していない。30078の直接常時購読、独立通信プール、ポーリング、無制限な返信探索はない。aだけの親も既存ReplyResolverの同時実行・待機・120開始/分・8秒・有限再試行内で処理する。CW解除前の本文・参照マウント、ミュート・画面外解析抑止、音声エンジンとフローティング配置は従来どおり。
+
+### 変更ファイルと検証
+
+主な変更は`compose/{comment,target,repost,resolve,controller,context}.ts`、`post/{comment,reaction,reactionEvent,repost,reply,presentation}.ts`、`song/reference.ts`、`reaction/{events,store}.ts`、`zap/{data,payment,controller,receipt,publicReceipt}.ts`、`nostr/{repository,genericReposts,publish,client}.ts`、`replyFilter/resolver.ts`、`timeline/store.ts`、`persistence/{data,inbox}.ts`とApp／Composer／PostCard／PostFooter／ReactionAction／EventPage／PostDetailModal。CSS・音声処理・依存関係は変更していない。
+
+恒久試験を`tests/song-actions.test.ts`、`song-actions-network.test.ts`、`song-zap.test.ts`に追加し、段階1／4の送信拒否・🎭専用という旧期待値を新仕様へ更新した。署名済みfixture、模擬Signer、ローカルWebSocket、既存の模擬請求書・LNURL／レシートfixtureを利用し、送信・受信・失敗再送・保護指定・別版拒否・親証拠復元を確認した。
+
+`tests/song-actions.html`／`song-actions-ui.tsx`は既存のiframe方式と実Appを使う。320／375／1280px×通常／こたつの6組で、Reply／Quote／Repost／Reaction、固定／最新、外側作者／曲作者、詳細・一覧、下書き・CW、可視Reaction対象、フッターの実矩形と横はみ出しを確認した。既存song表示（320px・こたつ）のCW／内外ミュート／画面外・引用参照、実AudioContext／OfflineAudioContextの共有再生・長押し・キャンセル・停止・通知、フローティング（375px・こたつ）の配置／キーボード／フォーカス／遷移／ライフサイクル試験も成功した。
+
+最終結果：`npm test` 843件成功・失敗0（第4段階833件＋追加10件）。`npm run build`成功（既存の動的import／chunkサイズ警告のみ）、`git diff --check`成功。mainの未コミット差分として保持し、commit・push・デプロイは行っていない。
+
+### 制約と第6段階への引き継ぎ
+
+公開リレーへの自動投稿・実アカウント署名・実Zap／送金は実施していない。模擬イベントと実公開イベントの互換性、iPhone Safari／PWAでの実音・長押し・キーボード・ウォレット復帰・バックグラウンド中断は第6段階で実機確認が必要。有限座標取得は取得できた候補の最新版であり、ネットワーク全体の最新版を保証しない。NIP-19の識別子に入らない長いd値など、安全にエンコードできない操作は失敗として停止する。NIP-22の非sfx-song座標スコープや他の30078へは拡張していない。作曲・編集・公開UI、第6段階の総合検証は実装していない。
+
+## 第6段階：アイコン修正・総合検証（2026-12-12）
+
+### アイコン表示差と変更
+
+共通SongControlButtonは再生にU+25B6、一時停止にU+23F8を直接描画し、後者の見た目をOSの文字／絵文字フォント選択に委ねていた。iPhoneで背景付き絵文字になる経路がカード・フローティングで共通だった。
+
+同じボタン内で再生／再開は塗りつぶし三角形、一時停止は二本線のインラインSVGへ変更した。viewBoxは16×16、寸法は従来のボタン文字サイズに追従する1em、fillはcurrentColor。SVGをaria-hidden／focusable=false／pointer-events:noneとし、ボタンの既存アクセシブルネームと操作対象を維持した。カード側は44px円形内でgrid中央配置とし、フローティングは既存のgrid配置を使用する。開始処理中の省略記号、短押し・長押し・Shift+Enter・フォーカス・停止通知は変更しない。
+
+背景・枠・影・磨りガラス・テーマ色・下部配置・音声エンジン・依存パッケージ・音楽以外の絵文字ボタンは変更していない。
+
+### 総合レビューで見つかった問題
+
+1. 第5段階の固定ID参照に追加したexpectedCoordinateが、共有in-flightの原本検証にも渡されていた。同じIDについて、誤った座標ヒントを持つ要求が先行すると正常な別要求も失敗した。修正前の恒久試験で両方rejectedとなることを再現した。
+2. EventRepositoryの固定ID共有取得ではkind／authorと同様に座標ヒントも共有処理から外し、検証済み原本を取得・共有した後、各consumerで照合するよう修正した。矛盾する要求はinvalidのまま、正しい要求だけ成功する。取得先・件数・タイムアウト・キャッシュ上限を変えず、実ローカルWebSocketでも同時2要求がREQ1件に共有されることを確認した。座標による最新版取得の条件は変更していない。
+3. displayableRepostTarget末尾のsfx-song判定は、第5段階でrepostableTargetに同じ判定を追加した後は重複していたため削除した。受信候補関数と送信資格関数の責務分離は維持する。
+
+そのほかのレビュー範囲では、仕様変更や大規模なリファクタリングが必要な確定不具合は見つからなかった。名前空間・演奏データの状態・イベント検証・操作資格を分離し、sfx-pack／他30078は除外したまま。固定版／最新版、wrapper／元演奏IDと作者、🎭・スワイプ操作対象を維持している。
+
+### 音声・通信・保存の検証
+
+既存のplayer／synth／lifecycle試験で、起動・停止中の競合、古いresume／suspend応答、自然終了・ループ、画面非表示の一時停止と手動復帰、アカウント切替・作者ミュート・pagehide、グラフ・タイマー・購読解除を確認した。追加の反復試験では60回の曲切替・pause／resume後、30分相当・72,000tickを進め、予約タイマー最大1、稼働ノード30未満、noiseバッファ1個、停止時の全context close／node disconnect／onstatechange解除を確認した。これは模擬AudioContextでの有界性確認であり、実端末の30分間ヒープ測定や聴感試験ではない。音声処理・安全上限は変更していない。
+
+進捗は可視カードに限定した購読、フローティングは実ID／操作状態だけの安定snapshotを使用し、既存MutationObserver試験で進捗だけではフローティングDOMが更新されないことを確認した。App／TL全体をplayer進捗へ購読させていない。カードのアンマウント・モーダル・SPA／タブ／設定遷移は再生セッションを破棄しない。
+
+署名済みfixtureとローカルWebSocketで、nevent固定版・naddr最新版、Quote／Reference、Generic Repostの送受信と再リポスト、NIP-22の直接／子孫返信、自分宛てフィルター・受信箱、Reaction変更・有限復元・削除、NIP-70、証拠保存・再検証を回帰確認した。既存の模擬LNURL／BOLT11／署名済みZap証拠で受取先・実ID・座標・金額・請求書hash・provider署名、別版の拒否、ローカル／公開証拠の復元を確認した。
+
+TL90+10、自分宛て100候補、Reaction独立100、親取得・共有Repository／キュー／LRU／期限、保存容量・アカウント分離は変更していない。新しい直接30078購読、通信プール、ポーリング、診断・常時監視機能は追加していない。CW解除前・ミュート・画面外の解析／埋め込み抑止も既存試験で確認した。
+
+### ブラウザー検証と結果
+
+- tests/song-floating.html：320／375／1280px×通常／こたつの6組すべて成功。SVGの状態・currentColor・aria-hidden・focusable・pointer-events、カード／フローティングの同一path、1em寸法、ボタン中心からのずれ1px未満、44×44pxを実DOM矩形とcomputed styleで確認した。短押し・長押し・Shift+Enter・フォーカス・キーボード非表示・配置・遷移・停止通知の既存試験も成功。
+- tests/song-actions.html：同じ6組で投稿フッター・Composer／オーバーレイ・固定／最新版・wrapperと曲作者・詳細／Reference一覧・下書き／CW・実矩形の回帰成功。
+- tests/song.html：同じ6組で通常／簡易／Repost／詳細／単独ページ、取り下げ・不正データ・未対応形式、原本コピーを含むスワイプ操作、CW／内外ミュート／画面外の保護が成功。
+- tests/song-audio.html：実AudioContextの共有再生・一時停止・再開・停止・mouse／touch相当PointerEvent・移動／scroll／cancel・停止通知・SVG状態が成功。OfflineAudioContextの5波形・減衰・周波数・ピーク制限も成功。実音の聴き比べやiPhoneの入力試験とは区別する。
+- npm test：846件成功・失敗0（第5段階843＋SVG表示・長時間反復・座標ヒント競合の3件）。既存song-network試験にも実WebSocketの競合回帰を追加。npm run build成功（既存の動的import／chunk警告のみ）、git diff --check成功。
+
+### 今回の変更ファイル
+
+SongControlButton.tsx、styles/song-control.css・song.css・song-floating.css、nostr/repository.ts、post/repost.ts、tests/song-control.test.ts・song-player.test.ts・song-actions.test.ts・song-network.test.ts・song-floating-ui.tsx・song-audio-ui.tsx、READMEと本記録。第5段階の未コミット差分は保持している。commit・push・デプロイは行っていない。
+
+### 互換性と残る制約
+
+現行[NIP-25](https://github.com/nostr-protocol/nips/blob/master/25.md)ではアドレス指定可能イベントのaタグはSHOULD、kタグは任意。本実装はkなし＋有効なsfx-song座標aを受け入れるfixtureを確認した。一方、aを省略した30078 Reactionは、名前空間を確認できないまま採用しない保守的な範囲にある。現行[NIP-22](https://github.com/nostr-protocol/nips/blob/master/22.md)はID起点も扱うが、sfx-song返信の通常TL／受信箱対応はA座標起点を対象とする。Eのみで30078を起点とする形式は現行範囲外である。これらをNIP上不正とは扱わず、全投稿への追加取得を避ける現行の互換性制約として記録し、受信仕様を独断では拡張しない。
+
+上記fixtureと模擬送受信は公開クライアントとの相互運用を保証しない。有限取得は世界全体の最新版を保証せず、取得予算・期限・証拠不足による未表示は残る。Primal等のZap検証条件は緩和していない。
+
+### 開発者の実機・実環境チェックリスト（こちらでは未確認）
+
+- [ ] iPhone Safari／PWAでカード／フローティングのSVG形状・色・中央位置・フォーカス。
+- [ ] nokakoi等との同じ曲データの聴き比べ、音量・noise・音切れ、長時間の実メモリ。
+- [ ] 画面ロック・背景移行・OS中断後の一時停止／手動再開。
+- [ ] 実指の短押し・長押し・スクロール・cancel、ソフトウェアキーボード・回転。
+- [ ] 実署名環境でReply／Quote／Repost／Reaction、拒否・再送、他クライアント相互送受信。
+- [ ] 実ウォレット遷移・復帰とZapレシート確認。

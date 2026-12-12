@@ -1,3 +1,4 @@
+import {parseCoordinate,coordinateMatches} from '../post/coordinate';
 import {retainedBytes} from '../post/repostEvidence';
 import {showHome,showInbox,ownMention,replyFilterSettings,directOwn,replyRelation,limitForeign,PARENT_BYTES,PARENT_COUNT,INBOX_PARENT_BYTES,INBOX_PARENT_COUNT,type ReplyFilterSettings,type Known} from '../replyFilter/data';
 import {supportedPost,supportedComment} from '../post/comment';
@@ -45,7 +46,7 @@ export class TimelineStore {
   private filter?:{owner?:string;authors:Set<string>;settings:ReplyFilterSettings;mentions:ReplyFilterSettings;known?:Known};
   private feedTab:'home'|'inbox'='home';private inboxAtTop=false;private inboxVisited=false;private inboxShown:Note[]=[];private inboxPending:Note[]=[];
   private parents=new Map<string,Note>();
-  knownEvent=(id:string):Note|undefined=>this.findEvent(id)??this.parents.get(id)??this.filter?.known?.(id);
+  knownEvent=(id:string):Note|undefined=>{const a=parseCoordinate(id);return a?[...this.parents.values()].filter(n=>coordinateMatches(a,n)&&!isExpired(n)).sort(compare)[0]:this.findEvent(id)??this.parents.get(id)??this.filter?.known?.(id);};
   replyParents=()=>[...this.parents.values()];
   inboxEvents=()=>[...new Map([...this.inboxShown,...this.inboxPending].map(n=>[n.id,n])).values()];
   restoreInbox=(owner:string,notes:readonly Note[],parents:readonly Note[]=[])=>{

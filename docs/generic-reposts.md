@@ -143,3 +143,7 @@ kind:16のZapはrepostEvidenceで検証済みの元kind:7/1111/30023を対象と
 - 送信側は`parseGenericRepost(...,'publish')`と既存の送信ガードを維持し、30078のリポスト・返信・引用・Reaction・Zap送信を許可しない。
 
 根拠：[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)。実装・試験・制約は[sfx-song.md](sfx-song.md)参照。
+
+## sfx-song送信（第5段階）
+
+受信候補と送信資格の分離を維持し、送信原本にsfx-songを限定追加。通常／naddrは最新版a参照、固定ID／固定版wrapperは原本JSON埋め込みを維持する。NIP-70固定版は拒否し、保護原本を埋め込み・ブロードキャストしない。肯定的OK・同一署名再送・既存設定は共通ComposerControllerを使用する。 詳細・検証・制約は[sfx-songの第5段階記録](sfx-song.md)を参照。

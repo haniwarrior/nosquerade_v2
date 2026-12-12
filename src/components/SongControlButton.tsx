@@ -13,5 +13,5 @@ export function SongControlButton({id,status,onToggle,onStop,className='song-pla
   onPointerDown={e=>{e.stopPropagation();if(e.button!==0||!e.isPrimary){press.cancel();return;}press.down(e.pointerId,e.clientX,e.clientY);}}
   onPointerMove={e=>press.move(e.pointerId,e.clientX,e.clientY)} onPointerUp={()=>press.up()} onPointerCancel={()=>press.cancel()} onPointerLeave={()=>press.leave()}
   onContextMenu={e=>{e.preventDefault();e.stopPropagation();}} onKeyDown={e=>{if(e.key==='Enter'&&e.shiftKey){e.preventDefault();e.stopPropagation();if(!e.repeat&&callbacks.current.onStop())callbacks.current.onStopped?.(e.currentTarget,true);}}}
-  onClick={e=>{e.stopPropagation();if(e.detail>0&&press.suppress)return;if(status!=='starting')callbacks.current.onToggle();}}>{status==='playing'?'⏸':status==='starting'?'…':'▶'}</button>;
+  onClick={e=>{e.stopPropagation();if(e.detail>0&&press.suppress)return;if(status!=='starting')callbacks.current.onToggle();}}>{status==='starting'?'…':<svg className="song-control__icon" data-song-icon={status==='playing'?'pause':'play'} viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false"><path d={status==='playing'?'M3 2h4v12H3zM9 2h4v12H9z':'M4 2l10 6-10 6z'}/></svg>}</button>;
 }

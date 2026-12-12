@@ -48,3 +48,10 @@ test('rejected initial resume and late suspend/resume completions release all ow
  const s=score([{steps:[[440,1]]}]),c=new Context();c.failResume=true;const p=new SongPlayer({context:()=>c.asAudio()});await p.play('a','p',s);assert.equal(p.getSnapshot().status,'error');assert.equal(c.closed,1);assert.ok(c.nodes.every(n=>n.disconnected));
  const h=harness();await h.player.play('a','p',s);let release!:()=>void;h.contexts[0].suspend=()=>new Promise<void>(r=>release=r);const pause=h.player.pause();h.player.stop();await h.player.play('b','p',s);release();await pause;assert.equal(h.player.getSnapshot().id,'b');assert.equal(h.player.getSnapshot().status,'playing');h.player.stop();assert.equal(h.pending.size,0);
 });
+test('repeated session switches and a thirty-minute mock loop retain one timer and bounded live graph, then release everything',async()=>{
+ const h=harness(),s=score([{wave:'sine',steps:[[440,.5],[660,.5]]},{wave:'noise',steps:[[1,.1],[0,.9]]}],{loop:true});
+ for(let n=0;n<60;n++){await h.player.play('version-'+n,'p',s);await h.player.pause();await h.player.resume();assert.equal(h.pending.size,1);if(n)assert.equal(h.contexts[n-1].closed,1);}
+ const c=h.contexts.at(-1)!;let peak=0;
+ for(let tick=1;tick<=72000;tick++){const now=tick*.025;for(const node of c.nodes)if(node.starts.length&&node.stops[0]<=now)node.onended?.();h.advance(now);c.nodes=c.nodes.filter(n=>!n.disconnected);peak=Math.max(peak,c.nodes.length);assert.ok(h.pending.size<=1);}
+ assert.equal(h.player.getSnapshot().status,'playing');assert.ok(peak<30,'live nodes must not grow with elapsed time');assert.equal(c.buffers,1);h.player.stop();assert.equal(h.pending.size,0);assert.equal(c.closed,1);assert.equal(c.onstatechange,null);assert.ok(c.nodes.every(n=>n.disconnected));assert.ok(h.contexts.every(context=>context.closed===1));
+});

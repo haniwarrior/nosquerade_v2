@@ -20,7 +20,7 @@ export function millisats(value:unknown,info:ZapInfo):number {
 export function receiptRelays(urls:readonly string[]):string[]{const selected:string[]=[];let bytes=0;for(const raw of urls){const u=safeRelayHint(raw);if(!u||selected.includes(u))continue;if(selected.length===8||bytes+u.length>2048)continue;selected.push(u);bytes+=u.length;}if(!selected.length)throw Error('レシート公開先となる安全なreadリレーがありません。');return selected;}
 export const lnurlEncode=(endpoint:string)=>bech32.encode('lnurl',bech32.toWords(new TextEncoder().encode(endpoint)),8192);
 export function zapRequest(target:Note,recipient:string,amount:number,info:ZapInfo,relays:string[],created_at=Math.floor(Date.now()/1000)) {
- return {kind:9734,created_at,content:'',tags:[['p',recipient],['e',target.id],['k',String(target.kind)],...(target.kind===30023?[['a',zapCoordinate(target)!]]:[]),['amount',String(amount)],['lnurl',lnurlEncode(info.endpoint)],['relays',...relays],['nonce',crypto.randomUUID()]]};
+ return {kind:9734,created_at,content:'',tags:[['p',recipient],['e',target.id],['k',String(target.kind)],...(zapCoordinate(target)?[['a',zapCoordinate(target)!]]:[]),['amount',String(amount)],['lnurl',lnurlEncode(info.endpoint)],['relays',...relays],['nonce',crypto.randomUUID()]]};
 }
 export function callbackUrl(info:ZapInfo,event:Note):string {
  const safe=safeZapUrl(info.callback);if(!safe)throw Error('callbackが不正です。');const url=new URL(safe);

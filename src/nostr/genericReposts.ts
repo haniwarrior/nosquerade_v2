@@ -4,14 +4,16 @@ import {isExpired} from 'rx-nostr';import type {Note} from '../timeline/store';i
 /** Validation/admission, separate from synchronous tag parsing and UI. No kind probing. */
 export async function resolveGenericRepost(event:Note,lookup:Lookup|undefined,signal:AbortSignal,known?:(id:string)=>Note|undefined,mode:'receive'|'publish'='receive'):Promise<boolean>{
  forgetRepost(event); // A fresh trust-boundary validation must not retain an earlier success.
- try{signal.throwIfAborted();const ref=parseGenericRepost(event,mode);if(!ref||mode==='publish'&&(ref.expectedKind===30078||ref.songAddress)||isExpired(event)||!await verifiedEvent(event))return false;
+ try{signal.throwIfAborted();const ref=parseGenericRepost(event,mode);if(!ref||isExpired(event)||!await verifiedEvent(event))return false;
  let target:Note|undefined,embedded:Note|undefined;
  if(event.content){try{embedded=JSON.parse(event.content);}catch{return false;}
   if(!embedded||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(embedded.kind)||!ref.id.includes(':')&&embedded.id!==ref.id||ref.expectedKind!==undefined&&embedded.kind!==ref.expectedKind||ref.expectedAuthor&&embedded.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(embedded,known)||isExpired(embedded)||!await verifiedEvent(embedded)||protectedEvent(embedded)||ref.address&&!matchesAddress(embedded,ref.address)||ref.songAddress&&!coordinateMatches(ref.songAddress,embedded))return false;
  }
  if(ref.songAddress){
   const snapshot=known?.(ref.id);if(snapshot&&!coordinateMatches(ref.songAddress,snapshot))return false;
-  if(lookup)target=await lookup({coordinate:ref.songAddress,purpose:'reference',expectedKind:30078,expectedAuthor:ref.songAddress.pubkey,relayHint:ref.relayHint,lowPriority:true},signal);
+  if(mode==='publish')target=embedded;
+  else if(lookup)target=await lookup({coordinate:ref.songAddress,purpose:'reference',expectedKind:30078,expectedAuthor:ref.songAddress.pubkey,relayHint:ref.relayHint,lowPriority:true},signal);
+  if(mode==='publish'&&!event.content)return true; // Protected/latest source was checked by the controller.
  }else if(ref.address){
   // A known historical e snapshot may be old, but cannot belong to another article.
   const snapshot=known?.(ref.id);if(snapshot&&!matchesAddress(snapshot,ref.address))return false;
