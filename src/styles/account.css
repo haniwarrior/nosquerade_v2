@@ -1,7 +1,8 @@
+/* Swipe edge/action controls own their decoration in swipe-menu.css. */
 .header-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.header-controls button, .account-panel button, .page-navigation button, .home-auth button, button.button-neutral { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); font-size: 12px; }
-.header-controls button:hover, .account-panel button:hover, .page-navigation button:hover:hover, .home-auth button:hover, button.button-neutral:not(:disabled):hover { background: var(--color-button-hover, #f3f4f6); }
-.header-controls button:disabled, .account-panel button:disabled, .page-navigation button:disabled:disabled, .home-auth button:disabled, button.button-neutral:disabled { opacity: .5; cursor: default; }
+.header-controls button, .account-panel button:not(.post-swipe__edge, .post-swipe__copy), .page-navigation button, .home-auth button, button.button-neutral { padding: 8px 12px; border: 1px solid var(--color-ring); border-radius: 12px; background: var(--color-button, #fff); font-size: 12px; }
+.header-controls button:hover, .account-panel button:not(.post-swipe__edge, .post-swipe__copy):hover, .page-navigation button:hover:hover, .home-auth button:hover, button.button-neutral:not(:disabled):hover { background: var(--color-button-hover, #f3f4f6); }
+.header-controls button:disabled, .account-panel button:not(.post-swipe__edge, .post-swipe__copy):disabled, .page-navigation button:disabled:disabled, .home-auth button:disabled, button.button-neutral:disabled { opacity: .5; cursor: default; }
 .account-key { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-notice, .fine-print { font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
 .account-panel { margin: 16px 0; padding: 16px; background: var(--color-card); border: 1px solid var(--color-card-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); font-size: 14px; }
@@ -10,7 +11,7 @@
 .account-panel h3 { font-size: 14px; }
 .account-panel hr { margin: 20px 0; border: 0; border-top: 1px solid var(--color-ring); }
 .relay-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; }
-.relay-row input[type=url] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); font: inherit; font-size: var(--font-input-size, 1em); }
+.relay-row input[type=url], .settings-input { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--color-ring); border-radius: 8px; background: var(--color-input, #fff); font: inherit; font-size: var(--font-input-size, 1em); }
 .relay-flags, .panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .relay-flags label { display: inline-flex; align-items: center; gap: 2px; }
 .relay-status, .follow-list { padding-left: 20px; overflow-wrap: anywhere; }
@@ -34,7 +35,7 @@
 .repost-settings>span {min-width:0;overflow-wrap:anywhere;}
 :is(.account-panel,.follow-control) button.broadcast-switch {flex:0 0 44px;width:44px;height:26px;min-height:0;padding:2px;border:1px solid var(--color-ring);border-radius:999px;background:#e5e7eb;}
 .broadcast-switch>span {display:block;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transform:translateX(0);transition:transform .18s ease;}
-:is(.account-panel,.follow-control) button.broadcast-switch[aria-checked="true"] {background:#7c3aed;}
+:is(.account-panel,.follow-control) button.broadcast-switch[aria-checked="true"] {background:var(--color-switch-on, var(--color-button-primary));}
 .broadcast-switch[aria-checked="true"]>span {transform:translateX(18px);}
 @media(prefers-reduced-motion:reduce){.broadcast-switch>span{transition:none;}}
 
@@ -89,3 +90,9 @@ button.mute-remove { flex: 0 0 auto; width: auto; min-height: 32px; padding: 4px
 /* Neutral push controls reuse account buttons outside the settings panel too. */
 button.button-neutral { appearance: none; color: var(--color-text); -webkit-text-fill-color: currentColor; }
 button.button-neutral:not(:disabled):active { background: var(--color-button-active, #e5e7eb); box-shadow: none; }
+
+/* Settings rows use the existing horizontal switch layout, not profile follow controls. */
+.settings-field { margin: 16px 0; }
+.settings-field > .repost-settings { margin: 0; }
+.settings-field > .fine-print { margin: 4px 0 0; }
+.settings-input { min-height: 44px; color: var(--color-text); box-sizing: border-box; box-shadow: var(--shadow-input); }

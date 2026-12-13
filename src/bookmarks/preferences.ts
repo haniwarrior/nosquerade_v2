@@ -1,0 +1,7 @@
+import {bookmarkTag} from './data';
+const KEY='nosquerade.bookmarks.preferences';
+interface BookmarkPreference {owner:string;privateSave:boolean;order:string[]}
+/** Three accounts, 512 order keys / 64KiB each; no signer or network side effects. */
+function read(storage?:Storage):BookmarkPreference[]{try{const raw=storage?.getItem(KEY);if(!raw||new TextEncoder().encode(raw).length>200*1024)return [];const value:unknown=JSON.parse(raw);if(!Array.isArray(value)||value.length>3)return [];return value.filter((v):v is BookmarkPreference=>!!v&&/^[0-9a-f]{64}$/.test(v.owner)&&typeof v.privateSave==='boolean'&&Array.isArray(v.order)&&v.order.length<=512&&new TextEncoder().encode(JSON.stringify(v.order)).length<=65536&&v.order.every((k:unknown)=>typeof k==='string'&&bookmarkTag([k.startsWith('a:')?'a':'e',k.slice(2)])?.key===k));}catch{return [];}}
+export function bookmarkPreference(storage:Storage|undefined,owner?:string){return read(storage).find(p=>p.owner===owner)??{owner:owner??'',privateSave:true,order:[]};}
+export function saveBookmarkPreference(storage:Storage|undefined,value:BookmarkPreference){const order:string[]=[];for(const key of value.order.slice(0,512)){if(new TextEncoder().encode(JSON.stringify([...order,key])).length>65536)break;order.push(key);}storage?.setItem(KEY,JSON.stringify([{...value,order},...read(storage).filter(p=>p.owner!==value.owner)].slice(0,3)));return order;}

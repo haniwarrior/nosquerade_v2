@@ -41,9 +41,9 @@ export const muteCipherHash=(content:string)=>bytesToHex(sha256(new TextEncoder(
 export function decryptedMuteCache(event:Note,tags:readonly (readonly string[])[]):DecryptedMuteCache{
  return {version:1,eventId:event.id,createdAt:event.created_at,cipherHash:muteCipherHash(event.content),tags:privateTags(JSON.stringify(tags))};
 }
-export function readDecryptedMuteCache(value:unknown,event:Note):string[][]{
+export function readDecryptedMuteCache(value:unknown,event:Note,kind=10000):string[][]{
  if(!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value)))throw new MuteDataError('invalid');
  const c=value as DecryptedMuteCache;
- if(Object.keys(c).sort().join(',')!=='cipherHash,createdAt,eventId,tags,version'||c.version!==1||event.kind!==10000||!event.content||c.eventId!==event.id||c.createdAt!==event.created_at||c.cipherHash!==muteCipherHash(event.content))throw new MuteDataError('invalid');
+ if(Object.keys(c).sort().join(',')!=='cipherHash,createdAt,eventId,tags,version'||c.version!==1||event.kind!==kind||!event.content||c.eventId!==event.id||c.createdAt!==event.created_at||c.cipherHash!==muteCipherHash(event.content))throw new MuteDataError('invalid');
  cipherScheme(event.content);return privateTags(JSON.stringify(c.tags));
 }

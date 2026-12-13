@@ -1,3 +1,6 @@
+import {BookmarkList} from './components/BookmarkList';
+import {bookmarkTarget} from './bookmarks/data';
+import type {BookmarkController} from './bookmarks/controller';
 import {repostTarget} from './post/repost';
 import {SongFloating} from './components/SongFloating';
 import {observeBottomViewport} from './compose/floating';
@@ -84,7 +87,7 @@ const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const noMuteSnapshot=()=>undefined;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:window.scrollY;store.setAtTop(y<=8);};}),[store]);
   const ratings=useMemo(()=>ratingStorage??new RatingDatabase(),[ratingStorage]);
   useEffect(()=>()=>{if(!ratingStorage&&ratings instanceof RatingDatabase)ratings.close();},[ratings,ratingStorage]);
@@ -162,7 +165,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
   const timelineScroll=useRef(0),muteScroll=useRef(0);
   function navigate(next:AccountPanelKind) {
-    if(panel==='mutes')muteScroll.current=window.scrollY;
+    if(panel==='mutes')muteScroll.current=window.scrollY;if(panel==='bookmarks'&&bookmarks)bookmarks.scroll=window.scrollY;
     setPollResult(undefined);zapController?.close();
     if(!panel&&!viewingPage&&next){timelineScroll.current=window.scrollY;replyAnchor.current=captureReplyAnchor();}
     if(next&&viewingPage&&!panel)route.savePosition();
@@ -171,7 +174,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
     setPanel(next);
   }
   useLayoutEffect(()=>{
-    if(panel||viewingPage){store.pause(true);if(viewingPage&&!panel){const frame=route.restorePosition();return ()=>cancelAnimationFrame(frame);}window.scrollTo({top:panel==='mutes'?muteScroll.current:0,behavior:'instant'});}
+    if(panel||viewingPage){store.pause(true);if(viewingPage&&!panel){const frame=route.restorePosition();return ()=>cancelAnimationFrame(frame);}window.scrollTo({top:panel==='mutes'?muteScroll.current:panel==='bookmarks'?bookmarks?.scroll??0:0,behavior:'instant'});}
     else {store.setAtTop(false);store.pause(true);window.scrollTo({top:timelineScroll.current,behavior:'instant'});let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{store.setAtTop(window.scrollY<=8);store.pause(false);});});return ()=>cancelAnimationFrame(frame);}
   },[panel,store,viewingPage,route.path]);
   const header=useRef<HTMLElement>(null);
@@ -181,7 +184,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
   useEffect(()=>{const pop=()=>{setPollResult(undefined);zapController?.close();setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail,zapController]);
   useEffect(()=>{if(route.edit&&accountState?.pubkey!==route.key)route.home();},[route.edit,route.key,accountState?.pubkey]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
-  const openUserPage=(key:string)=>{if(panel==='mutes')muteScroll.current=window.scrollY;setPollResult(undefined);zapController?.close();if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);};
+  const openUserPage=(key:string)=>{if(panel==='mutes')muteScroll.current=window.scrollY;if(panel==='bookmarks'&&bookmarks)bookmarks.scroll=window.scrollY;setPollResult(undefined);zapController?.close();if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);route.open(key);};
   const rateSwipe=async(color:'yellow'|'red')=>{
     const action=swipeAction,owner=account?.getSnapshot().pubkey;if(!action||action.mode!=='rate'||!owner||owner===action.note.pubkey)throw Error('この投稿は評価できません。');
     const result=color==='yellow'?await ratings.yellow(owner,action.note.pubkey,action.note.id):undefined;
@@ -250,6 +253,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main className={tabsVisible?'home-with-tabs':undefined}>
+      {bookmarks&&<BookmarkList controller={bookmarks} lookup={refsLookup} active={panel==='bookmarks'} back={()=>navigate('home')} notice={songNotice} open={token=>{if(bookmarks)bookmarks.scroll=scrollY;setPanel(undefined);route.openEvent(token);}}/>}
       {account&&<AccountArea profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
       {composer&&<ComposerSurface pollComposer={pollComposer} inlineHidden={viewingPage||!!panel} request={composeRequest} controller={composer} header={header} blocked={!!ratingWarning||!!swipeAction||viewingPage||!!panel||detailState.open||!!users||!!media||!!emoji||!!pollResult} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
@@ -275,7 +279,7 @@ export function App({ ratingStorage,muteUpdate,mutes,getEventPage, pollComposer,
     {media&&<MuteGate pubkey={media.author} fallback={null}><MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/></MuteGate>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-    {swipeAction&&<SwipeActionModal action={swipeAction} onClose={closeSwipeAction} onMove={moveSwipe} onCopied={setSwipeNotice} onRate={rateSwipe}/>}
+    {swipeAction&&<SwipeActionModal onBookmark={()=>{if(!bookmarks||!swipeAction)throw Error('ログインが必要です。');return bookmarks.add(bookmarkTarget(swipeAction.note,swipeAction.fixed));}} action={swipeAction} onClose={()=>{if(swipeAction.mode==='bookmark')bookmarks?.cancel();closeSwipeAction();}} onMove={moveSwipe} onCopied={setSwipeNotice} onRate={rateSwipe}/>}
     {ratingWarning&&account&&<RatingWarningModal warning={ratingWarning} lookup={getProfileInfo} account={account} follow={followController} mute={muteUpdate} mutes={mutes} storage={ratings} onClose={closeRatingWarning} onNotice={setSwipeNotice}/>}
     {swipeNotice&&!detailState.open&&<div className="swipe-action-notice" role="status">{swipeNotice}</div>}
   </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></ZapActionContext.Provider></ZapReceiptContext.Provider></ReferenceContext.Provider></PollContext.Provider></MuteContext.Provider></SwipeActionContext.Provider></RatingViewerContext.Provider></SongNoticeContext.Provider>;

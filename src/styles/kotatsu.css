@@ -19,6 +19,7 @@
 .kotatsu-background ~ main .composer__buttons::before { top: 0; }
 .kotatsu-background ~ main .composer__buttons::after { bottom: 0; }
 :root[data-kotatsu="on"] {
+ --color-switch-on: color-mix(in srgb, var(--kotatsu-canvas-color) 75%, var(--color-button-active));
  --kotatsu-canvas-color: #350d20;
  --color-card: #fff5f0;
  /* Three warm surfaces: card, standard header (~#fcece5), directed (~#f9d6bc). */

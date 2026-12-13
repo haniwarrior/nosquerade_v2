@@ -5,7 +5,7 @@ export interface MuteStorage {read(owner:string,signal:AbortSignal):Promise<unkn
 /** Independent bounded IDB: one signed original and optional bounded, account-bound plaintext cache. */
 export class MuteDatabase implements MuteStorage{
  private opening?:Promise<IDBDatabase>;private ended=false;
- constructor(private factory:()=>IDBFactory|undefined=()=>globalThis.indexedDB,private name='nosquerade-mutes',private timeoutMs=500){}
+ constructor(private factory:()=>IDBFactory|undefined=()=>globalThis.indexedDB,private name='nosquerade-mutes',private timeoutMs=500,private kind=10000){}
  private open(){return this.opening??=new Promise<IDBDatabase>((resolve,reject)=>{
   let done=false;const timer=setTimeout(()=>finish(undefined,Error('mute storage timeout')),this.timeoutMs);
   const finish=(db?:IDBDatabase,error?:Error)=>{if(done){db?.close();return;}done=true;clearTimeout(timer);if(db&&!this.ended)resolve(db);else{db?.close();reject(error??Error('mute storage unavailable'));}};
@@ -24,7 +24,7 @@ export class MuteDatabase implements MuteStorage{
  write=async(cache:MuteCache)=>{
   if(cache.version!==1||cache.owner!==cache.event?.pubkey||!Number.isFinite(cache.savedAt))throw Error('mute storage invalid');
   if(new TextEncoder().encode(JSON.stringify(cache.event)).length>MUTE_LIMITS.bytes||cache.event.tags.length>MUTE_LIMITS.tags||new TextEncoder().encode(JSON.stringify({...cache,decrypted:undefined})).length>MUTE_LIMITS.bytes+1024)throw Error('mute storage bounds');
-  if(cache.decrypted!==undefined)readDecryptedMuteCache(cache.decrypted,cache.event);
+  if(cache.decrypted!==undefined)readDecryptedMuteCache(cache.decrypted,cache.event,this.kind);
   if(new TextEncoder().encode(JSON.stringify(cache)).length>2*MUTE_LIMITS.bytes+2048)throw Error('mute storage bounds');
   await this.transaction<void>('readwrite',store=>{store.put(cache);let count=0;const r=store.index('savedAt').openKeyCursor(null,'prev');r.onsuccess=()=>{const c=r.result;if(!c)return;if(++count>MUTE_LIMITS.accounts)store.delete(c.primaryKey);c.continue();};});
  };

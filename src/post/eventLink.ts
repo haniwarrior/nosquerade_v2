@@ -4,10 +4,10 @@ import {safeRelayHint} from '../nostr/relayHint';
 export interface EventLink {id:string;relayHints:string[];expectedAuthor?:string;kindHint?:number}
 const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 /** Share a fixed event ID and its kind, without author or relay metadata. */
-export function encodeEventLink(event:{id:string;kind:number}):string{
- if(!/^[0-9a-f]{64}$/.test(event.id)||!Number.isInteger(event.kind)||event.kind<0||event.kind>0xffffffff)throw Error('Invalid event identifier');
- const id=Uint8Array.from(event.id.match(/../g)!,part=>parseInt(part,16)),kind=new Uint8Array(4);new DataView(kind.buffer).setUint32(0,event.kind);
- return bech32.encode('nevent',bech32.toWords(Uint8Array.from([3,4,...kind,0,32,...id])),5000);
+export function encodeEventLink(event:{id:string;kind?:number},relays:readonly string[]=[]):string{
+ if(!/^[0-9a-f]{64}$/.test(event.id)||event.kind!==undefined&&(!Number.isInteger(event.kind)||event.kind<0||event.kind>0xffffffff))throw Error('Invalid event identifier');
+ const id=Uint8Array.from(event.id.match(/../g)!,part=>parseInt(part,16)),kind=new Uint8Array(4);new DataView(kind.buffer).setUint32(0,event.kind??0);
+ return bech32.encode('nevent',bech32.toWords(Uint8Array.from([...(event.kind===undefined?[]:[3,4,...kind]),0,32,...id,...relays.slice(0,3).flatMap(value=>{const url=safeRelayHint(value),bytes=url?new TextEncoder().encode(url):[];return bytes.length&&bytes.length<=255?[1,bytes.length,...bytes]:[];})])),5000);
 }
 /** NIP-19 TLV decoder shared by page URLs and existing Quote/Reference parsing. */
 export function decodeEventLink(token:string):EventLink|undefined{

@@ -12,7 +12,7 @@ import type {Note} from '../timeline/store';
 import {LookupError,type Lookup} from '../nostr/repository';
 export type DetailReferenceType='reply'|'quote'|'repost'|'reaction'|'reference';
 export interface ReferenceItem {reference:DisplayReference;status:'idle'|'loading'|'ready'|'error';note?:Note;message?:string}
-export interface DetailState {pageKey?:string;articleMode?:import('../article/data').ArticleMode;referenceType?:DetailReferenceType;open:boolean;status:'loading'|'ready'|'error';note?:Note;message?:string;canBack:boolean;list?:{key:string;items:readonly ReferenceItem[];total:number}}
+export interface DetailState {fixedReference?:boolean;pageKey?:string;articleMode?:import('../article/data').ArticleMode;referenceType?:DetailReferenceType;open:boolean;status:'loading'|'ready'|'error';note?:Note;message?:string;canBack:boolean;list?:{key:string;items:readonly ReferenceItem[];total:number}}
 const initial:DetailState={open:false,status:'loading',canBack:false};
 type PostPage=DisplayReference&{mode:'post';referenceType:DetailReferenceType;resolved?:Note};
 type ListPage={mode:'list';key:string;origin:string;targets:DisplayReference[];items:ReferenceItem[]};
@@ -57,8 +57,8 @@ export class DetailController {
    else if(coordinateOf(page)&&!(isSfxSongEvent(note)&&page.referenceType==='reply')||(![1,7,20,21,22,1068,1111,30023].includes(note.kind)&&!isSfxSongEvent(note))||([20,21,22,30023].includes(note.kind)||isSfxSongEvent(note))&&page.referenceType!=='repost'&&!(isSfxSongEvent(note)&&['reply','reaction'].includes(page.referenceType))||!referenceMatches(page,note)||page.referenceType==='reaction'&&((![1,7,1068,1111].includes(note.kind)&&!isSfxSongEvent(note))||!page.expectedAuthor||note.pubkey!==page.expectedAuthor))throw new LookupError('invalid');
    return note;
   }).then(note=>{
-   if(revision!==this.revision||job.signal.aborted)return;if(coordinateOf(page))page.resolved=note;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,articleMode:page.articleMode??(note.kind===30023||isSfxSongEvent(note)?(coordinateOf(page)?'latest':'fixed'):undefined),canBack:this.trail.length>1});
-  },error=>{if(revision!==this.revision||job.signal.aborted)return;void unsupportedFromError(error,page,job.signal).then(note=>{if(revision!==this.revision||job.signal.aborted)return;if(note&&coordinateOf(page))page.resolved=note;this.publish(note?{open:true,referenceType:page.referenceType,status:'ready',note,pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,canBack:this.trail.length>1}:{open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});});
+   if(revision!==this.revision||job.signal.aborted)return;if(coordinateOf(page))page.resolved=note;this.publish({open:true,referenceType:page.referenceType,status:'ready',note,fixedReference:!coordinateOf(page),pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,articleMode:page.articleMode??(note.kind===30023||isSfxSongEvent(note)?(coordinateOf(page)?'latest':'fixed'):undefined),canBack:this.trail.length>1});
+  },error=>{if(revision!==this.revision||job.signal.aborted)return;void unsupportedFromError(error,page,job.signal).then(note=>{if(revision!==this.revision||job.signal.aborted)return;if(note&&coordinateOf(page))page.resolved=note;this.publish(note?{open:true,referenceType:page.referenceType,status:'ready',note,fixedReference:!coordinateOf(page),pageKey:coordinateOf(page)?referenceKey(page)+'@'+note.id:undefined,canBack:this.trail.length>1}:{open:true,referenceType:page.referenceType,status:'error',message:this.failure(error,page.referenceType),canBack:this.trail.length>1});});});
  }
  private loadList(page:ListPage){
   const job=new AbortController();this.abort=job;const revision=++this.revision;this.listRunning=page;
