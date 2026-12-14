@@ -10,7 +10,7 @@
 
 `resolveComposeTarget`をReply／Quoteと共有し、kind:6では元kind:1のみを対象とする。既存リポジトリの検証済み埋め込み、保持イベント、共有LRU、ID指定検索を再利用する。ID・署名・kind・期限の検証に失敗した場合は送信しない。取得用の新しい常時購読はない。
 
-[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)のeタグとそのリレーURLはMUST、著者pタグと通常投稿の署名済みJSON埋め込みは推奨。`repostPayload`はe（元ID、安全なhint）とp（元著者）を作り、通常投稿は元イベント全体をJSON文字列化してcontentにする。受信元を保持するeventSourceを優先し、不明なら既存参照のsafeRelayHintで検証したヒントを使用。URL不明なら空や架空URLで補わずエラーにする。対象イベントは改変しない。
+[NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md)のeタグとそのリレーURLはMUST、著者pタグと通常投稿の署名済みJSON埋め込みは推奨。`repostPayload`はe（元ID、安全なhint）とp（元著者）を作り、設定「kind:6のcontentを空にする」がON（初期値）なら `content: ""`、OFFなら署名済み元kind:1全体をJSON文字列化して格納する。kind:6カードからの再リポストにも適用し、kind:16には適用しない。設定は切替時にlocalStorageの `nosquerade:empty-repost-content:<hex pubkey>` へbooleanで自動保存する。未保存・不正値はON。ブロードキャストとは独立し、空でも元投稿を再送できる（保護時を除く）。受信元を保持するeventSourceを優先し、不明なら既存参照のsafeRelayHintで検証したヒントを使用。URL不明なら空や架空URLで補わずエラーにする。対象イベントは改変しない。
 
 [NIP-70](https://github.com/nostr-protocol/nips/blob/master/70.md)では保護イベントの埋め込みは禁止（MUST NOT）。要素が1つだけの`["-"]`を保護タグと判定する。`["-", "anything"]`は仕様上の保護タグとみなさない。保護元へのkind:6は送信可能だがcontentは空、元イベントのブロードキャストは設定にかかわらず行わない。省略の通知は出さず、設定値も変えない。
 
@@ -22,7 +22,7 @@
 
 初期値はオフ。`nosquerade:repost-broadcast:<hex pubkey>`にbooleanを独立保存し、既存の画像・リレー設定キーを変更しない。切替時は保存を先に行い、例外時はUIの値を変更せず保存エラーを表示する。ログアウトはオフ、別アカウントではそのアカウントの保存値を復元する。
 
-操作開始時のアカウント・write先・ブロードキャスト設定をスナップショットにする。kind:6をNIP-07で署名し、既存のrx-nostr送信機構でwriteリレーだけに送る。1件以上の肯定OKで成功、全失敗はエラー。同じアカウント・対象・content・タグの明示的再試行は署名済みkind:6を再利用する。別対象・アカウント・write設定変更時には再利用しない。
+操作開始時のアカウント・write先・content設定・ブロードキャスト設定をスナップショットにする。kind:6をNIP-07で署名し、既存のrx-nostr送信機構でwriteリレーだけに送る。1件以上の肯定OKで成功、全失敗はエラー。同じアカウント・対象・content・タグの明示的再試行は署名済みkind:6を再利用する。設定変更でcontentが変われば新たに署名する。別対象・アカウント・write設定変更時には再利用しない。
 
 ブロードキャストがオンなら、kind:6成功後にのみ、元kind:1を同じwrite先へ元のID/pubkey/created_at/kind/tags/content/sigのまま送る。元イベントにNIP-07の再署名をしない。補助送信の拒否・例外・タイムアウトはリポスト成功を取り消さず、UI警告・通常コンソール出力もない。テスト・診断から`lastBroadcastResult`を参照できる。両送信とも既存の8秒・肯定OK判定・一時接続解放を使用し、再試行ループ・タイムライン再購読・人工的挿入を行わない。
 

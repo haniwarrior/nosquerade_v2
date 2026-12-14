@@ -41,6 +41,30 @@ async function setup(){
  const events:string[]=[];const log=(e:Event)=>{events.push(e.type+':'+(e.target as HTMLElement)?.tagName);if(events.length>12)events.shift();if(e.type==='cancel'&&(e.target as HTMLElement)?.tagName==='INPUT')requestAnimationFrame(()=>{const out=document.getElementById('picker-log');if(out)out.textContent=events.slice(-6).join(' / ')+' → overlay='+!!overlay()+' mode='+composer.getSnapshot().target?.mode+' uploads='+uploads+' draft='+composer.getSnapshot().draft;});const out=document.getElementById('picker-log');if(out)out.textContent=events.slice(-12).join(' / ');};document.addEventListener('cancel',log,true);document.addEventListener('change',log,true);
  const root=createRoot(document.getElementById('root')!);root.render(<StrictMode><App store={store} account={account} composer={composer} getEvent={async ref=>map.get(ref.id!)!} getQuote={async ref=>map.get(ref.id!)!} getKnownEvent={id=>map.get(id)} getProfileInfo={async()=>({name:'sample',displayName:'表示名'})}/><aside style={{position:'fixed',bottom:0,left:0,right:60,zIndex:40,background:'white',fontSize:11}}><button onClick={()=>void test()}>返信・引用UI検証</button><output id="picker-log"/><button onClick={()=>{composer.setDraft("キャンセル確認の本文");composer.setTarget({mode:"reply",event:quote});window.scrollTo(0,700);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>(".compose-floating")!.click());}}>ファイル選択検証</button><span id="result">外部送信なし・模擬署名</span><output id="focus-probe"/></aside></StrictMode>);
  const probe=()=>requestAnimationFrame(()=>{const el=document.activeElement as HTMLElement,node=document.getElementById('focus-probe');if(node)node.textContent=` / ${document.documentElement.dataset.inputModality} ${el.getAttribute('aria-label')??el.textContent?.slice(0,12)} ${getComputedStyle(el).outlineStyle}`;});document.addEventListener('keydown',probe,true);document.addEventListener('pointerdown',probe,true);
- if(location.search.includes('run'))setTimeout(()=>void test(),500);if(import.meta.hot)import.meta.hot.dispose(()=>{root.unmount();composer.dispose();account.dispose();document.removeEventListener('cancel',log,true);document.removeEventListener('change',log,true);document.removeEventListener('keydown',probe,true);document.removeEventListener('pointerdown',probe,true);});
+ async function testEmptyContent(){
+  const out=document.getElementById('result')!;
+  try{
+   click(document.querySelector<HTMLButtonElement>('.header-controls [aria-label="設定"]')!);
+   const control=(name:string)=>document.querySelector<HTMLButtonElement>(`[role=switch][aria-labelledby="${name}-label"]`)!;
+   await wait(()=>control('empty-repost-content'));
+   for(const theme of ['off','on']){
+    if(theme==='on')click(control('kotatsu'));
+    await wait(()=>document.documentElement.dataset.kotatsu===theme);
+    await frame();
+    const toggle=control('empty-repost-content'),rect=toggle.getBoundingClientRect();
+    check(rect.width===44&&rect.height===26&&getComputedStyle(toggle).visibility==='visible','switch size and visibility');
+    check(control('client-tag').getBoundingClientRect().top<rect.top&&rect.top<control('broadcast').getBoundingClientRect().top,'order');
+    check(toggle.getAttribute('aria-checked')==='true','default on');
+    for(const value of [false,true]){
+     click(toggle);await frame();
+     check(toggle.getAttribute('aria-checked')===String(value)&&preferences.emptyRepostContent(owner)===value,'saved');
+     check(control('broadcast').getAttribute('aria-checked')==='false','independent');
+    }
+   }
+   out.textContent='PASS normal + kotatsu';
+  }catch(error){out.textContent='FAIL '+String(error);}
+ }
+ if(location.search.includes('empty-content'))setTimeout(()=>void testEmptyContent(),500);
+ else if(location.search.includes('run'))setTimeout(()=>void test(),500);if(import.meta.hot)import.meta.hot.dispose(()=>{root.unmount();composer.dispose();account.dispose();document.removeEventListener('cancel',log,true);document.removeEventListener('change',log,true);document.removeEventListener('keydown',probe,true);document.removeEventListener('pointerdown',probe,true);});
 }
 void setup();
