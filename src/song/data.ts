@@ -1,8 +1,9 @@
+import {forkTags,type ForkTags} from './forkTags';
 /** Card-format compatibility only. No event mutation, rendering, transport or audio. */
 export type SongWave='square'|'triangle'|'sine'|'sawtooth'|'noise';
 export interface SongTrack {readonly wave:SongWave;readonly volume:number;readonly steps:readonly (readonly [number,number])[];readonly beats:number}
 export interface SongScore {readonly version:1;readonly bpm:number;readonly loop:boolean;readonly tracks:readonly SongTrack[];readonly beats:number;readonly durationSec:number}
-export type SongData={readonly title:string}&({readonly status:'playable';readonly score:SongScore}|{readonly status:'withdrawn'|'invalid'|'unsupported-version'});
+export type SongData={readonly title:string;readonly fork?:ForkTags|null;readonly legacy?:boolean;readonly lyricBeat?:number}&({readonly status:'playable';readonly score:SongScore}|{readonly status:'lyrics'|'withdrawn'|'invalid'|'unsupported-version'});
 export function songIdentifier(event:{kind:number;tags:readonly (readonly string[])[]}):string|undefined{
  if(event.kind!==30078)return;
  const value=event.tags.find(t=>t[0]==='d')?.[1];
@@ -49,8 +50,26 @@ export function normalizeSong(value:unknown,fallback=''):SongData{
  const bpm=Math.round(clamp(finite(value.bpm)?value.bpm:120,40,300)*10)/10,beats=Math.max(...tracks.map(t=>t.beats));
  return Object.freeze({title,status:'playable',score:Object.freeze({version:1,bpm,loop:value.loop===true,tracks:Object.freeze(tracks),beats,durationSec:beats*60/bpm})});
 }
-export function parseSong(content:string,fallback=''):SongData{
- try{if(content.length>65536||new TextEncoder().encode(content).length>65536)return normalizeSong(undefined,fallback);return normalizeSong(JSON.parse(content),fallback);}
+// Only the earliest usable lyric cue is needed to check the duration.
+function firstCue(rows:unknown){
+ if(!Array.isArray(rows))return;
+ const cues=new Map<number,boolean>();
+ for(const row of rows){
+  if(!Array.isArray(row)||row.length!==2||!finite(row[0])||row[0]<0||typeof row[1]!=='string')continue;
+  cues.set(row[0],!!row[1].replace(/[\u0000-\u001f\u007f]/g,'').trim());
+ }
+ return [...cues.keys()].sort((a,b)=>a-b).slice(0,500).find(beat=>cues.get(beat));
+}
+export function parseSong(content:string,fallback='',tags:readonly (readonly string[])[]=[]):SongData{
+ try{if(content.length>65536||new TextEncoder().encode(content).length>65536)return normalizeSong(undefined,fallback);const raw=JSON.parse(content),data=normalizeSong(raw,fallback);
+  if(!object(raw))return data;
+  const fork=forkTags(tags),legacy=Object.hasOwn(raw,'parent');
+  if(fork===undefined&&!legacy)return data;
+  if(data.status==='withdrawn'&&fork&&!legacy&&(raw.version===undefined||raw.version===1)){
+   const lyricBeat=firstCue(raw.lyrics);
+   if(lyricBeat!==undefined)return Object.freeze({title:data.title,status:'lyrics',fork,lyricBeat});
+  }
+  return Object.freeze({...data,fork,legacy});}
  catch{return normalizeSong(undefined,fallback);}
 }
 export function songDuration(seconds:number){const total=Math.max(0,Math.round(seconds));return `${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`;}

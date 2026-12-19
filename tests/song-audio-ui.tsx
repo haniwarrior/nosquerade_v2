@@ -7,6 +7,12 @@ function check(value:unknown,message:string):asserts value {if(!value)throw Erro
 const rms=(samples:Float32Array,start:number,end:number)=>{let sum=0;for(let i=start;i<end;i++)sum+=samples[i]**2;return Math.sqrt(sum/(end-start));};
 async function offline(){
  const results:string[]=[];
+ const mix=new OfflineAudioContext(1,12000,48000),layered=new SongSynth(mix,()=>.75);
+ for(let i=0;i<8;i++)layered.schedule({wave:i<4?'square':'noise',frequency:440,volume:.3,at:0,duration:.12},.02);
+ const output=(await mix.startRendering()).getChannelData(0);
+ check(rms(output,0,800)===0&&rms(output,1200,2400)>.1&&rms(output,10000,12000)===0,'eight-track timing');
+ check(Math.max(...output)<=.98001&&Math.min(...output)>=-.98001,'eight-track peak');
+ layered.dispose();check(layered.active===0,'eight-track release');results.push('JP04 mix');
  for(const wave of ['sine','square','triangle','sawtooth','noise'] as const){const context=new OfflineAudioContext(1,48000,48000),synth=new SongSynth(context);synth.schedule({wave,frequency:440,volume:.15,at:.1,duration:.5},.1);const audio=await context.startRendering(),samples=audio.getChannelData(0);check(rms(samples,0,4000)<1e-6,wave+' silence');check(rms(samples,6000,9000)>rms(samples,20000,23000)*1.5,wave+' decay');check(rms(samples,32000,40000)<1e-6,wave+' end');check(Math.max(...samples)<1&&Math.min(...samples)>-1,wave+' bounded');if(wave==='sine'){let crossings=0;for(let i=6000;i<18000;i++)if(samples[i]<=0&&samples[i+1]>0)crossings++;check(Math.abs(crossings/.25-440)<8,'sine frequency');}synth.dispose();results.push(wave);}
  const context=new OfflineAudioContext(1,4800,48000),synth=new SongSynth(context);for(let i=0;i<32;i++)synth.schedule({wave:'square',frequency:440,volume:.3,at:0,duration:.1},0);const clipped=(await context.startRendering()).getChannelData(0);check(Math.max(...clipped)<=.98001&&Math.min(...clipped)>=-.98001,'peak ceiling');synth.dispose();return results.join('/');
 }

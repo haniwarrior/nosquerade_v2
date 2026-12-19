@@ -11,8 +11,46 @@ async function run(){let step='setup';try{
  const self=seckeySigner('1'.repeat(64)),author=seckeySigner('2'.repeat(64)),owner=await self.getPublicKey(),pubkey=await author.getPublicKey(),memory=new Map<string,string>(),preferences=new Preferences({getItem:k=>memory.get(k)??null,setItem:(k,v)=>{memory.set(k,v);},removeItem:k=>{memory.delete(k);}}),follow=await self.signEvent({kind:3,created_at:1,content:'',tags:[['p',pubkey]]}),extension={getPublicKey:async()=>owner,signEvent:self.signEvent,getRelays:async()=>({'wss://fixture.invalid':{read:true,write:true}})},account=new AccountController({preferences,provider:()=>extension,setRelays:()=>{},query:async()=>({event:follow,complete:true,responded:1,total:1})});await account.login();
  const store=new TimelineStore(0,[]);store.reset(false,owner);const composer=new ComposerController(account,()=>extension,async()=>{throw Error('no publishing');},{preferences});composer.setKotatsu(q.has('kotatsu'));const map=new Map<string,Note>();for(let i=0;i<30;i++){const n=await author.signEvent({kind:1,created_at:10+i,tags:[],content:'timeline '+i+'\n'+ 'text\n'.repeat(5)});map.set(n.id,n);store.receive(n);}
  const data=normalizeSong({title:'music',loop:true,tracks:[{steps:[[440,4]]}]}),short=normalizeSong({tracks:[{steps:[[440,.1]]}]});if(data.status!=='playable'||short.status!=='playable')throw Error('score');const song=await author.signEvent({kind:30078,created_at:1,tags:[['d','sfx-song/test']],content:JSON.stringify({title:'music',loop:true,tracks:[{steps:[[440,4]]}]})});map.set(song.id,song);
- const lookup=async(ref:any)=>map.get(ref.id)??song,go=(path:string)=>{history.pushState({},'',path);dispatchEvent(new PopStateEvent('popstate'));};history.replaceState(null,'','/');createRoot(document.getElementById('root')!).render(<><App store={store} account={account} composer={composer} getEventPage={lookup} getEvent={lookup} getQuote={lookup} getKnownEvent={id=>map.get(id)}/><output id="result">running</output></>);
+ let parentId='',requests=0,cancels=0,missing=false;
+ const lookup=async(ref:any,signal:AbortSignal)=>{
+  if(ref.id===parentId&&parentId){
+   requests++;
+   if(requests===1)await new Promise<void>((_,reject)=>signal.addEventListener('abort',()=>{cancels++;reject(signal.reason);},{once:true}));
+   if(missing)throw Error('offline');
+  }
+  return map.get(ref.id)??song;
+ },go=(path:string)=>{history.pushState({},'',path);dispatchEvent(new PopStateEvent('popstate'));};history.replaceState(null,'','/');createRoot(document.getElementById('root')!).render(<><App store={store} account={account} composer={composer} getEventPage={lookup} getEvent={lookup} getQuote={lookup} getKnownEvent={id=>map.get(id)}/><output id="result">running</output></>);
  const music=()=>document.querySelector<HTMLButtonElement>('.song-floating'),tabs=()=>document.querySelector<HTMLElement>('.feed-tabs')!,pen=()=>document.querySelector<HTMLButtonElement>('.compose-floating')!,tab=()=>document.querySelector<HTMLButtonElement>('.feed-tabs [aria-selected="true"]')!;
+ if(q.has('fork')){
+  step='fork';
+  const tracks=Array.from({length:4},(_,i)=>({steps:[[220+i*50,8]]}));
+  const original=await self.signEvent({kind:30078,created_at:2,tags:[['d','sfx-song/original']],content:JSON.stringify({bpm:120,loop:true,collab:true,tracks})});
+  parentId=original.id;map.set(parentId,original);
+  const leaf=await author.signEvent({kind:30078,created_at:3,tags:[['d','sfx-song/layer'],['e',parentId,'','root'],['e',parentId,'','parent']],content:JSON.stringify({title:'星を重ねて',bpm:120,loop:false,tracks})});
+  map.set(leaf.id,leaf);
+  await wait(tabs);go('/'+encodeEventLink(leaf));
+  const card=()=>document.querySelector<HTMLElement>('.song-card')!,button=()=>card()?.querySelector<HTMLButtonElement>('.song-playback__button')!;
+  await wait(button);await frame();
+  check(requests===0&&card().textContent?.includes('フォーク曲')&&!card().textContent?.includes('トラック'),'deferred');
+  const stop=()=>music()!.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'Enter',shiftKey:true}));
+  button().click();await wait(()=>requests===1&&music()?.textContent==='…','pending');stop();
+  await wait(()=>cancels===1&&!music(),'abort');
+  button().click();await wait(()=>card().textContent?.includes('8トラック'),'eight tracks');
+  check(card().textContent?.includes('0:04')&&card().textContent?.includes('ループあり'),'root duration');
+  check(card().scrollWidth<=card().clientWidth+1&&document.documentElement.scrollWidth<=innerWidth,'fits');
+  iconGeometry(button(),'pause');iconGeometry(music()!,'pause');
+  music()!.click();await wait(()=>button().getAttribute('aria-label')?.startsWith('再開'),'pause');
+  button().click();await wait(()=>music()?.getAttribute('aria-label')?.startsWith('一時停止'),'resume');
+  check(requests===2,'resume without fetch');
+  if(!q.has('manual')){
+   stop();await wait(()=>!music());missing=true;button().click();
+   await wait(()=>card().textContent?.includes('この曲のみ'),'fallback');
+   check(card().textContent?.includes('4トラック')&&card().textContent?.includes('ループなし'),'own score');
+   stop();await wait(()=>!music());
+  }
+  document.getElementById('result')!.textContent='PASS JP04 '+innerWidth+' '+document.documentElement.dataset.kotatsu;
+  return;
+ }
  await wait(tabs);await frame();check(!music(),'stopped absent');const before=tabs().getBoundingClientRect();step='start';await songPlayer.play(song.id,pubkey,data.score);await wait(music);await frame();const m=music()!.getBoundingClientRect(),t=tabs().getBoundingClientRect(),p=pen().getBoundingClientRect();check(Math.abs(t.left-before.left)<.1&&Math.abs((t.left+t.right)/2-innerWidth/2)<1,'stable centered tabs');check(m.right<t.left&&p.left>t.right&&Math.abs(m.bottom-p.bottom)<1&&Math.abs(m.bottom-t.bottom)<1,'three independent aligned slots');check(Math.abs(t.left-m.right-16)<.1&&Math.abs(p.left-t.right-16)<.1&&Math.abs(p.right-m.left-260)<.1,'260px standard group with 16px gaps');const rootStyle=document.documentElement.style;rootStyle.setProperty('--bottom-safe-left',`${innerWidth/2-120}px`);rootStyle.setProperty('--bottom-safe-right',`${innerWidth/2-120}px`);await frame();const narrowM=music()!.getBoundingClientRect(),narrowT=tabs().getBoundingClientRect(),narrowP=pen().getBoundingClientRect();check(narrowM.left>=innerWidth/2-120-.1&&narrowP.right<=innerWidth/2+120+.1&&narrowM.right<=narrowT.left&&narrowP.left>=narrowT.right,'240px effective area adapts safely');check(Math.abs(narrowT.left-t.left)<.1,'safe area keeps tab center');rootStyle.removeProperty('--bottom-safe-left');rootStyle.removeProperty('--bottom-safe-right');await frame();check(getComputedStyle(music()!).backdropFilter===getComputedStyle(tab()).backdropFilter,'glass');
  if(q.has('manual')){window.scrollTo(0,700);await frame();document.getElementById('result')!.textContent='manual floating controls';return;}
  iconGeometry(music()!,'pause');step='progress';const button=music();let mutations=0;const observer=new MutationObserver(()=>mutations++);observer.observe(button!,{attributes:true,childList:true,subtree:true});await delay(350);check(mutations===0&&music()===button,'progress produces no button DOM updates');observer.disconnect();music()!.click();await wait(()=>songPlayer.getSnapshot().status==='paused');check(!!music()!.querySelector('[data-song-icon="play"]'),'paused icon');music()!.click();await wait(()=>songPlayer.getSnapshot().status==='playing');

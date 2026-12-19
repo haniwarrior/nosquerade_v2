@@ -55,3 +55,58 @@ test('repeated session switches and a thirty-minute mock loop retain one timer a
  for(let tick=1;tick<=72000;tick++){const now=tick*.025;for(const node of c.nodes)if(node.starts.length&&node.stops[0]<=now)node.onended?.();h.advance(now);c.nodes=c.nodes.filter(n=>!n.disconnected);peak=Math.max(peak,c.nodes.length);assert.ok(h.pending.size<=1);}
  assert.equal(h.player.getSnapshot().status,'playing');assert.ok(peak<30,'live nodes must not grow with elapsed time');assert.equal(c.buffers,1);h.player.stop();assert.equal(h.pending.size,0);assert.equal(c.closed,1);assert.equal(c.onstatechange,null);assert.ok(c.nodes.every(n=>n.disconnected));assert.ok(h.contexts.every(context=>context.closed===1));
 });
+
+test('JP04 eight voices start together with one shared noise buffer and bounded cleanup',async()=>{
+ const h=harness(),base=score(Array.from({length:4},()=>({wave:'noise',steps:[[1,2]]})));
+ const layered={...base,tracks:[...base.tracks,...base.tracks]};
+ await h.player.play('fork','leaf',async()=>({score:layered,fallback:false}));
+ const c=h.contexts[0],sources=c.nodes.filter(n=>n.starts.length);
+ assert.equal(sources.length,8);assert.ok(sources.every(n=>n.starts[0][0]===.05));assert.equal(c.buffers,1);
+ await h.player.pause();assert.equal(h.player.getSnapshot().fork?.score,layered);
+ await h.player.resume();assert.equal(h.contexts.length,1);h.player.stop();
+ assert.equal(h.pending.size,0);assert.equal(c.closed,1);assert.ok(c.nodes.every(n=>n.disconnected));
+ assert.throws(()=>songNotes({...base,tracks:[...layered.tracks,base.tracks[0]]}));
+});
+test('JP04 late preparation after explicit stop or another song cannot create voices',async()=>{
+ const h=harness(),s=score([{steps:[[330,4]]}]);
+ for(const change of [false,true]){
+  let finish!:()=>void,signal!:AbortSignal;
+  const pending=h.player.play('fork','leaf',async job=>{signal=job;await new Promise<void>(r=>finish=r);return {score:s,fallback:false};});
+  const c=h.contexts.at(-1)!;
+  assert.equal(h.player.getSnapshot().status,'starting');
+  if(change)await h.player.play('new','user',s);else assert.equal(h.player.stopEvent('fork'),true);
+  assert.ok(signal.aborted);finish();await pending;
+  assert.equal(c.closed,1);assert.equal(c.nodes.length,0);assert.equal(h.player.getSnapshot().id,change?'new':undefined);
+  h.player.stop();
+ }
+});
+
+test('JP04 lifecycle aborts preparation on logout, account change, parent mute or pagehide, including paused parents',async()=>{
+ const descriptors=['window','document'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const);
+ const win=new EventTarget(),doc=Object.assign(new EventTarget(),{hidden:false});
+ Object.defineProperty(globalThis,'window',{configurable:true,value:win});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:doc});
+ const h=harness(),s=score([{steps:[[440,4]]}]);
+ let owner:string|undefined='initial',muted=false,change!:()=>void,refresh!:()=>void;
+ const off=watchSongLifecycle({
+  account:{getSnapshot:()=>({pubkey:owner}),subscribe:fn=>{change=fn;return ()=>{};}},
+  mutes:{display:key=>key==='parent'&&muted?'muted':'show',subscribe:fn=>{refresh=fn;return ()=>{};}}
+ },h.player);
+ try{
+  for(const cancel of [()=>{owner=undefined;change();},()=>{owner='different';change();},()=>win.dispatchEvent(new Event('pagehide')),()=>{muted=true;refresh();}]){
+   let signal!:AbortSignal;
+   const pending=h.player.play('fork','leaf',async(job,watch)=>{
+    watch('parent');signal=job;
+    await new Promise<void>(resolve=>job.addEventListener('abort',()=>resolve(),{once:true}));
+    return {score:s,fallback:false};
+   });
+   cancel();assert.equal(signal.aborted,true);await pending;assert.equal(h.player.getSnapshot().status,'stopped');
+  }
+  muted=false;
+  await h.player.play('fork','leaf',async(_,watch)=>{watch('parent');return {score:s,fallback:false};});
+  await h.player.pause();muted=true;refresh();
+  assert.equal(h.player.getSnapshot().status,'stopped');assert.ok(h.contexts.every(c=>c.closed===1));
+ }finally{
+  off();for(const [key,value]of descriptors){if(value)Object.defineProperty(globalThis,key,value);else Reflect.deleteProperty(globalThis,key);}
+ }
+});

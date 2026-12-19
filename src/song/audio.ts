@@ -1,10 +1,10 @@
 import type {SongScore,SongWave} from './data';
-export const AUDIO_LIMITS=Object.freeze({ahead:0.15,tickMs:25,lead:0.05,maxSources:256,maxWork:512,maxStartsPerWindow:64,window:0.1});
+export const AUDIO_LIMITS=Object.freeze({tracks:8,ahead:0.15,tickMs:25,lead:0.05,maxSources:256,maxWork:512,maxStartsPerWindow:64,window:0.1});
 export interface VoiceNote {at:number;duration:number;frequency:number;volume:number;wave:SongWave}
 /** Bounded immutable session index; rests advance time without creating sources. */
 export function songNotes(score:SongScore):readonly VoiceNote[]{
  const notes:VoiceNote[]=[];
- if(!Number.isFinite(score.durationSec)||score.durationSec<=0||score.tracks.length>4)throw Error('演奏データを再生できません。');
+ if(!Number.isFinite(score.durationSec)||score.durationSec<=0||score.tracks.length>AUDIO_LIMITS.tracks)throw Error('演奏データを再生できません。');
  for(const track of score.tracks){let at=0;if(track.steps.length>8192)throw Error('演奏データの上限を超えています。');for(const [frequency,beats] of track.steps){const duration=beats*60/score.bpm;if(frequency>0)notes.push({at,duration,frequency,volume:track.volume,wave:track.wave});at+=duration;}}
  notes.sort((a,b)=>a.at-b.at);
  // Count the loop seam too, including extremely short cycles, before allocating audio nodes.

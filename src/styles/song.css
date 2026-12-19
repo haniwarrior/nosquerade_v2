@@ -3,6 +3,7 @@
 .song-card { display: block; min-width: 0; max-width: 100%; margin: 8px 0; color: var(--color-body); white-space: normal; overflow-wrap: anywhere; }
 .song-card > span { display: block; min-width: 0; max-width: 100%; }
 .song-card__label, .song-card__meta, .song-card__status, .song-card__author { font-size: 12px; color: var(--color-muted); line-height: 1.5; }
+.song-card__loop { white-space: nowrap; }
 .song-card__title { font-size: 18px; font-weight: 600; margin: 3px 0; }
 .song-card__author button { max-width: 100%; min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 .song-card--compact { margin: 3px 0; }
