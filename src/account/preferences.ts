@@ -13,6 +13,7 @@ export const RELAY_PREFIX='nosquerade:relays:';
 export const validKey=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 export class Preferences {
  customEmojiEvents=(owner:string):unknown=>{try{const raw=this.storage.getItem('nosquerade:custom-emoji:'+owner)??'[]';return new TextEncoder().encode(raw).length<=262144?JSON.parse(raw):[];}catch{return [];}};
+ clearCustomEmojiEvents=(owner:string)=>{if(!validKey(owner))throw Error('account');this.storage.removeItem('nosquerade:custom-emoji:'+owner);};
  saveCustomEmojiEvents=(owner:string,events:readonly unknown[])=>{if(!validKey(owner))throw Error('account');const raw=JSON.stringify(events);if(new TextEncoder().encode(raw).length>262144)throw Error('絵文字キャッシュ容量上限');this.storage.setItem('nosquerade:custom-emoji:'+owner,raw);let old:string[]=[];try{const keys=JSON.parse(this.storage.getItem('nosquerade:custom-emoji-accounts')??'[]');if(Array.isArray(keys))old=keys.filter(validKey).slice(0,32);}catch{}const accounts=[owner,...old.filter(k=>k!==owner)];this.storage.setItem('nosquerade:custom-emoji-accounts',JSON.stringify(accounts.slice(0,3)));for(const key of accounts.slice(3))this.storage.removeItem('nosquerade:custom-emoji:'+key);};
 
   constructor(private storage:PreferencesStorage){}

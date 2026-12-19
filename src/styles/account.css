@@ -96,3 +96,6 @@ button.button-neutral:not(:disabled):active { background: var(--color-button-act
 .settings-field > .repost-settings { margin: 0; }
 .settings-field > .fine-print { margin: 4px 0 0; }
 .settings-input { min-height: 44px; color: var(--color-text); box-sizing: border-box; box-shadow: var(--shadow-input); }
+.preference-sync { margin-bottom: 16px; }
+.preference-sync button { flex: 1 0 auto; }
+.preference-sync[aria-busy="true"] button { opacity: .6; cursor: progress; }

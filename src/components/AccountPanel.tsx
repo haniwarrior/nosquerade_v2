@@ -23,11 +23,11 @@ export function AccountHomeLogin({controller}:{controller:AccountController}){
     {state.busy&&<><span className="fine-print" role="status">{state.pendingMethod==='nosskey'?'NossKeyで確認中…':'NIP-07で確認中…'}</span><button type="button" onClick={controller.logout}>中止</button></>}
   </div>;
 }
-export function AccountArea({controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
+export function AccountArea({syncControls,controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{syncControls?:React.ReactNode;profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
-  return <AccountContent key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state} profileLookup={profileLookup}/>;
+  return <AccountContent syncControls={syncControls} key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state} profileLookup={profileLookup}/>;
 }
-function AccountContent({controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer,profileLookup}:{profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
+function AccountContent({syncControls,controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer,profileLookup}:{syncControls?:React.ReactNode;profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
   // This account-keyed component stays mounted across screens; drafts never apply on navigation.
   const [page,setPage]=useState(0);
   useEffect(()=>setPage(0),[state.follow.keys]);
@@ -41,6 +41,7 @@ function AccountContent({controller,panel,openPanel,close,connections,reports,re
         {([{panel:'settings',label:'リレー設定'},{panel:'follows',label:'フォローリスト'},{panel:'mutes',label:'ミュートリスト'},{panel:'bookmarks',label:'ブックマークリスト'}] as const).map(item=><button key={item.panel} disabled={!state.pubkey} onClick={()=>openPanel(item.panel)}><span>{item.label}</span><span aria-hidden="true">›</span></button>)}
       </nav>
       {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer} group="posting"/>{composer.customEmojis&&<CustomEmojiSettings store={composer.customEmojis}/>}<hr/><RepostSettings controller={composer} group="replies"/><hr/><ImageSettingsPanel controller={composer}/></>}
+      {state.pubkey&&syncControls}
       {state.pubkey&&<div className="panel-actions account-logout"><button type="button" onClick={controller.logout}>ログアウト</button></div>}
     </section>}
     {state.pubkey&&<><section hidden={panel!=='settings'} className="account-panel" aria-label="リレー設定">

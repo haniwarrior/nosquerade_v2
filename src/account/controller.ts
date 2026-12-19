@@ -102,6 +102,33 @@ export class AccountController {
   /** Legacy API delegates to the same local-only save path. */
   saveRelays=async(value:RelaySetting[])=>{const ok=await this.saveRelaySettings('app',value);if(!ok&&this.state.relaySaveError)this.publish({error:this.state.relaySaveError});};
   cancelRelayEditing=()=>{if(this.state.busy)return;this.relayRetry=undefined;this.serverAbort?.abort();this.publish({relaySaveError:undefined,relaySaveResult:undefined,server:{...this.state.server,status:this.state.server.event?'ready':'idle'}});};
+  // Sync changes the local source only. Never publish or edit the NIP-65 list.
+  restoreRelaySettings=async(key:string,mode:RelayMode,app:RelaySetting[],signal:AbortSignal)=>{
+    const current=()=>!signal.aborted&&this.state.pubkey===key&&this.state.followWriting&&!this.state.busy;
+    if(!current())return false;
+    let event=await validRelayEvent(this.state.server.event,key);
+    if(!current())return false;
+    if(mode==='nip65'&&this.state.relayMode!=='nip65'){
+      try{
+        const result=await this.ports.query(key,10002,signal);
+        const remote=await validRelayEvent(result.event,key);
+        if(remote)event=latestEvent(event,remote,key,10002);
+      }catch{/* A verified local NIP-65 list can still be used. */}
+    }
+    if(!current())return false;
+    const missing=mode==='nip65'&&!event;
+    if(missing&&JSON.stringify(app)===JSON.stringify(this.state.appRelays))return false;
+    const source=missing?this.state.relayMode??'app':mode;
+    const relays=source==='app'?app:event?serverRelays(event).relays:this.state.relays;
+    this.commitRelaySettings(key,source,app,relays,event);
+    return !missing;
+  };
+  private commitRelaySettings(key:string,mode:RelayMode,app:RelaySetting[],relays:RelaySetting[],event?:Note){
+      this.ports.preferences.saveRelayPolicy(key,{version:1,mode,app,event});
+      const changed=relayFingerprint(relays)!==relayFingerprint(this.state.relays),changedRead=readRelayFingerprint(relays)!==readRelayFingerprint(this.state.relays);if(changedRead)this.followAbort?.abort();if(changed)this.ports.setRelays(relays);
+      this.publish({relays:changed?relays:this.state.relays,appRelays:app,relayMode:mode,source:mode==='nip65'?'nip65':'manual',server:event?{status:'ready',event,...serverRelays(event)}:this.state.server,relaySaveError:undefined,relaySaved:(this.state.relaySaved??0)+1,notice:undefined});
+      this.relayRetry=undefined;if(changedRead)void this.reloadFollows(false);return true;
+  }
   saveRelaySettings=async(mode:RelayMode,value:RelaySetting[]):Promise<boolean>=>{
     if(this.state.followWriting){this.publish({relaySaveError:'フォロー更新の署名・送信処理の終了後に保存してください。'});return false;}
     const key=this.state.pubkey;if(!key||this.state.busy||this.state.followWriting||!['app','nip65'].includes(mode))return false;if(this.ports.canConfigureRelays&&!this.ports.canConfigureRelays()){this.publish({relaySaveError:'投稿・アップロード・署名処理の終了を待ってから保存してください。'});return false;}
@@ -127,10 +154,7 @@ export class AccountController {
         }
       }
       phase='storage';const app=mode==='app'?relays:this.state.appRelays??this.state.relays;
-      this.ports.preferences.saveRelayPolicy(key,{version:1,mode,app,event});if(!current())return false;
-      const changed=relayFingerprint(relays)!==relayFingerprint(this.state.relays),changedRead=readRelayFingerprint(relays)!==readRelayFingerprint(this.state.relays);if(changedRead)this.followAbort?.abort();if(changed)this.ports.setRelays(relays);
-      this.publish({relays:changed?relays:this.state.relays,appRelays:app,relayMode:mode,source:mode==='nip65'?'nip65':'manual',server:event?{status:'ready',event,...serverRelays(event)}:this.state.server,relaySaveError:undefined,relaySaved:(this.state.relaySaved??0)+1,notice:undefined});
-      this.relayRetry=undefined;if(changedRead)void this.reloadFollows(false);return true;
+      return this.commitRelaySettings(key,mode,app,relays,event);
     }catch(error){if(current()){const label=phase==='validation'?'入力内容':phase==='auth'?'本人確認':phase==='sign'?'署名':phase==='publish'?'公開':'ローカル設定保存';this.publish({relaySaveError:`${label}に失敗しました。${phase==='publish'?'すでに公開されている可能性があります。同じ内容で再試行できます。':phase==='storage'&&this.relayRetry?.result?.accepted?'公開済みですが、このブラウザーへの設定保存に失敗しました。再試行で署名・公開を繰り返しません。':error instanceof Error?error.message:''}`});}return false;}
     finally{if(current())this.publish({busy:false});}
   };
