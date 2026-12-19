@@ -89,3 +89,17 @@ for(const enabled of [true,false])test(`kind1111 signed retry keeps complete eve
 test('kind1111 stripped client tag is rejected before publish and retains reply draft',async()=>{
  const f=await fixture();try{f.controller.setReplyWithComment(true);f.controller.setDraft('retained');f.controller.setTarget({mode:'reply',event:await source()});f.extension.signEvent=async base=>signer.signEvent({...base,tags:base.tags.filter(t=>t[0]!=='client')});await f.controller.send();assert.equal(f.sent.length,0);assert.match(f.controller.getSnapshot().error!,/署名/);assert.equal(f.controller.getSnapshot().draft,'retained');}finally{f.controller.dispose();}
 });
+
+test('mention + uploaded media + custom emoji survive boundary edits and rejected delivery',async()=>{
+ const f=await fixture(),c=f.controller,key='e'.repeat(64);
+ try{
+  c.insertMention(key,{name:'test'},{start:0,end:0},'',f.owner);
+  c.setDraft('A@test',{start:0,end:0});c.setDraft('A@testB',{start:6,end:6});
+  c.insertEmoji({shortcode:'cat',url:'https://cdn.example/cat.png'},7,7,'A@testB');
+  await c.uploadFiles([new File(['image'],'photo.jpg',{type:'image/jpeg'})]);
+  f.accept(false);await c.send();
+  assert.ok(c.getSnapshot().draft.startsWith('A @test B:cat:'));
+  assert.ok(f.sent[0].content.startsWith('A nostr:'+npub(key)+' B:cat:'));
+  assert.deepEqual(f.sent[0].tags.map(t=>t[0]),['p','imeta','emoji','client']);
+ }finally{c.dispose();}
+});

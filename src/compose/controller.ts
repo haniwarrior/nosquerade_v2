@@ -1,3 +1,6 @@
+import {insertAt,separateMentions,trackMentions,wireDraft,extraMentionTags,type DraftMention,type Range} from './mentions';
+import {validKey} from '../account/preferences';
+import type {ProfileInfo} from '../profile/data';
 import {isSfxSongEvent} from '../song/data';
 import {attachmentTags,signMediaAuth,uploadDraftFiles} from '../upload/draft';
 import {draftEmojiTags,customEmoji,emojiKey,type CustomEmoji} from '../emoji/data';
@@ -28,9 +31,9 @@ import type {Publish,PublishResult} from '../nostr/publish';
 import {MAX_EVENT_BYTES} from '../nostr/config';
 type ReactionPhase='pointer-down'|'click'|'click-suppressed'|'picker-open'|'default'|'start'|'blocked'|'same'|'sign'|'signed'|'publish'|'accepted'|'failure'|'cancelled';
 export interface DraftEvent {kind:1|1111;created_at:number;tags:string[][];content:string}
-export interface ComposerState {mentionFilter:ReplyFilterSettings;mentionFilterError?:string;replyFilter:ReplyFilterSettings;replyFilterError?:string;replyWithComment:boolean;replySettingError?:string;writeReady?:boolean;includeClientTag:boolean;clientTagError?:string;kotatsu:boolean;kotatsuError?:string;defaultReaction:ReactionSelection|null;reactionAccepted?:boolean;reacting?:string;reactionOrigin?:string;reactionError?:string;emptyRepostContent:boolean;emptyRepostContentError?:string;broadcast:boolean;reposting?:string;repostOrigin?:string;repostError?:string;contentWarning?:string;target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
+export interface ComposerState {mentions:readonly DraftMention[];mentionFilter:ReplyFilterSettings;mentionFilterError?:string;replyFilter:ReplyFilterSettings;replyFilterError?:string;replyWithComment:boolean;replySettingError?:string;writeReady?:boolean;includeClientTag:boolean;clientTagError?:string;kotatsu:boolean;kotatsuError?:string;defaultReaction:ReactionSelection|null;reactionAccepted?:boolean;reacting?:string;reactionOrigin?:string;reactionError?:string;emptyRepostContent:boolean;emptyRepostContentError?:string;broadcast:boolean;reposting?:string;repostOrigin?:string;repostError?:string;contentWarning?:string;target?:ComposeTarget;images:ImageSettings;uploading?:{current:number;total:number};uploadErrors?:readonly string[];owner?:string;draft:string;busy:boolean;error?:string;completed:number}
 export class ComposerController{
- private state:ComposerState={mentionFilter:replyFilterSettings(null),replyFilter:replyFilterSettings(null),replyWithComment:false,includeClientTag:true,kotatsu:false,defaultReaction:DEFAULT_REACTION,emptyRepostContent:true,broadcast:false,draft:'',busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
+ private state:ComposerState={mentionFilter:replyFilterSettings(null),replyFilter:replyFilterSettings(null),replyWithComment:false,includeClientTag:true,kotatsu:false,defaultReaction:DEFAULT_REACTION,emptyRepostContent:true,broadcast:false,draft:'',mentions:[],busy:false,completed:0,images:{...DEFAULT_IMAGES}};private listeners=new Set<()=>void>();private job?:AbortController;private generation=0;private ended=false;private sending=false;private signing=false;
  readonly ownReactions:OwnReactionStore;
  private reactionCache?:{owner:string;target:string;content:string;tags:string;event:Note};
  private repostCache?:{owner:string;target:string;kind:number;content:string;tags:string;event:Note};
@@ -44,15 +47,27 @@ export class ComposerController{
  getSnapshot=()=>this.state;subscribe=(fn:()=>void)=>{this.listeners.add(fn);return ()=>{this.listeners.delete(fn);};};
  private update(value:Partial<ComposerState>){this.state={...this.state,...value};this.listeners.forEach(fn=>fn());}
  private urls=()=>this.account.getSnapshot().relays.filter(r=>r.write).map(r=>r.url).sort();
- private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.account.getSnapshot().method,this.urls(),this.account.getSnapshot().relaysReady!==false]);this.ownReactions.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url).sort()));this.customEmojis?.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url)));if(config===this.config){const ready=!!owner&&this.account.getSnapshot().relaysReady!==false&&!this.account.getSnapshot().busy&&!this.account.getSnapshot().followWriting;if(this.state.writeReady!==ready)this.update({writeReady:ready});return;}this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();this.selectedEmojis.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.reactionCache=undefined;this.lastDeletionResult=undefined;this.repostCache=undefined;this.lastBroadcastResult=undefined;this.update({writeReady:!!owner&&this.account.getSnapshot().relaysReady!==false&&!this.account.getSnapshot().busy&&!this.account.getSnapshot().followWriting,reactionAccepted:undefined,reacting:undefined,reactionOrigin:undefined,reactionError:undefined,reposting:undefined,repostOrigin:undefined,repostError:undefined,owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{contentWarning:undefined,target:undefined,mentionFilter:owner?this.imagePorts.preferences?.mentionFilter?.(owner)??replyFilterSettings(null):replyFilterSettings(null),mentionFilterError:undefined,replyFilter:owner?this.imagePorts.preferences?.replyFilter?.(owner)??replyFilterSettings(null):replyFilterSettings(null),replyFilterError:undefined,replyWithComment:owner?this.imagePorts.preferences?.replyWithComment?.(owner)??false:false,replySettingError:undefined,includeClientTag:owner?this.imagePorts.preferences?.includeClientTag?.(owner)??true:true,clientTagError:undefined,kotatsu:owner?this.imagePorts.preferences?.kotatsu?.(owner)??false:false,kotatsuError:undefined,defaultReaction:owner?(this.imagePorts.preferences?.defaultReaction?this.imagePorts.preferences.defaultReaction(owner):DEFAULT_REACTION):DEFAULT_REACTION,emptyRepostContent:owner?this.imagePorts.preferences?.emptyRepostContent?.(owner)??true:true,emptyRepostContentError:undefined,broadcast:owner?this.imagePorts.preferences?.broadcast?.(owner)??false:false}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed&&!this.state.reactionAccepted?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
- setDraft=(draft:string)=>{if(!this.state.busy&&!this.ended){if(draft!==this.state.draft)this.cached=undefined;for(const code of this.selectedEmojis.keys())if(!draft.includes(':'+code+':'))this.selectedEmojis.delete(code);const urls=new Set(bodyUrlOccurrences(draft));for(const url of this.attachments.keys())if(!urls.has(url))this.attachments.delete(url);this.update({draft,error:undefined});}};
+ private sync(){const owner=this.account.getSnapshot().pubkey,config=JSON.stringify([owner,this.account.getSnapshot().method,this.urls(),this.account.getSnapshot().relaysReady!==false]);this.ownReactions.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url).sort()));this.customEmojis?.configure(owner,JSON.stringify(this.account.getSnapshot().relays.filter(r=>r.read).map(r=>r.url)));if(config===this.config){const ready=!!owner&&this.account.getSnapshot().relaysReady!==false&&!this.account.getSnapshot().busy&&!this.account.getSnapshot().followWriting;if(this.state.writeReady!==ready)this.update({writeReady:ready});return;}this.config=config;const changed=owner!==this.state.owner;if(changed){this.uploadJob?.abort();this.attachments.clear();this.selectedEmojis.clear();}this.generation++;this.job?.abort();this.job=undefined;this.cached=undefined;this.reactionCache=undefined;this.lastDeletionResult=undefined;this.repostCache=undefined;this.lastBroadcastResult=undefined;this.update({writeReady:!!owner&&this.account.getSnapshot().relaysReady!==false&&!this.account.getSnapshot().busy&&!this.account.getSnapshot().followWriting,reactionAccepted:undefined,reacting:undefined,reactionOrigin:undefined,reactionError:undefined,reposting:undefined,repostOrigin:undefined,repostError:undefined,owner,...(changed?{images:owner?this.imagePorts.preferences?.images(owner)??{...DEFAULT_IMAGES}:{...DEFAULT_IMAGES},uploading:undefined,uploadErrors:undefined}:{}),...(changed?{mentions:[],contentWarning:undefined,target:undefined,mentionFilter:owner?this.imagePorts.preferences?.mentionFilter?.(owner)??replyFilterSettings(null):replyFilterSettings(null),mentionFilterError:undefined,replyFilter:owner?this.imagePorts.preferences?.replyFilter?.(owner)??replyFilterSettings(null):replyFilterSettings(null),replyFilterError:undefined,replyWithComment:owner?this.imagePorts.preferences?.replyWithComment?.(owner)??false:false,replySettingError:undefined,includeClientTag:owner?this.imagePorts.preferences?.includeClientTag?.(owner)??true:true,clientTagError:undefined,kotatsu:owner?this.imagePorts.preferences?.kotatsu?.(owner)??false:false,kotatsuError:undefined,defaultReaction:owner?(this.imagePorts.preferences?.defaultReaction?this.imagePorts.preferences.defaultReaction(owner):DEFAULT_REACTION):DEFAULT_REACTION,emptyRepostContent:owner?this.imagePorts.preferences?.emptyRepostContent?.(owner)??true:true,emptyRepostContentError:undefined,broadcast:owner?this.imagePorts.preferences?.broadcast?.(owner)??false:false}:{}),draft:changed?'':this.state.draft,busy:false,error:this.state.busy&&!changed&&!this.state.reactionAccepted?(this.sending?'設定が変更されました。投稿が届いている可能性があります。':'設定が変更されたため投稿を中止しました。'):undefined});}
+ private nextMention=0;
+ insertMention=(pubkey:string,info:ProfileInfo|undefined,range:Range,expected:string,owner:string)=>{
+  if(this.ended||this.state.busy||this.state.owner!==owner||this.state.draft!==expected||!validKey(pubkey)||range.start<0||range.end<range.start||range.end>expected.length)return;
+  const {draft,mentions,caret}=insertAt(expected,this.state.mentions,range,++this.nextMention,pubkey,info);
+  this.commitDraft(draft,mentions);
+  return caret;
+ };
+ removeMention=(id:number)=>{
+  const {draft,mentions}=this.state,m=mentions.find(item=>item.id===id);
+  if(m)this.setDraft(draft.slice(0,m.start)+draft.slice(m.end),m);
+ };
+ setDraft=(draft:string,range?:Range)=>this.commitDraft(draft,trackMentions(this.state.draft,draft,this.state.mentions,range));
+ private commitDraft(draft:string,mentions:readonly DraftMention[]){if(!this.state.busy&&!this.ended){if(draft!==this.state.draft||mentions!==this.state.mentions)this.cached=undefined;for(const code of this.selectedEmojis.keys())if(!draft.includes(':'+code+':'))this.selectedEmojis.delete(code);const urls=new Set(bodyUrlOccurrences(draft));for(const url of this.attachments.keys())if(!urls.has(url))this.attachments.delete(url);this.update({draft,mentions,error:undefined});}}
  insertEmoji=(value:ReactionSelection,start:number,end:number,expected:string):number|undefined=>{
   if(this.state.busy||this.ended||this.state.draft!==expected)return;
   const selected=typeof value==='string'?undefined:customEmoji(value);if(typeof value!=='string'&&!selected)return;
   if(selected){const code=selected.shortcode,current=this.selectedEmojis.get(code),remaining=expected.slice(0,start)+expected.slice(end),options=this.customEmojis?.available().filter(e=>e.shortcode===code)??[];
    if(remaining.includes(':'+code+':')&&(current?emojiKey(current)!==emojiKey(selected):options.length!==1||emojiKey(options[0])!==emojiKey(selected))){this.update({error:'同じ本文で同名の異なる絵文字は使えません。既存のショートコードを削除してから選択してください。'});return;}
   }
-  const text=selected?':'+selected.shortcode+':':value as string;if(!selected&&!unicodeEmoji(text))return;start=Math.max(0,Math.min(expected.length,start));end=Math.max(start,Math.min(expected.length,end));this.setDraft(expected.slice(0,start)+text+expected.slice(end));if(selected)this.selectedEmojis.set(selected.shortcode,selected);return start+text.length;
+  const text=selected?':'+selected.shortcode+':':value as string;if(!selected&&!unicodeEmoji(text))return;start=Math.max(0,Math.min(expected.length,start));end=Math.max(start,Math.min(expected.length,end));this.setDraft(expected.slice(0,start)+text+expected.slice(end),{start,end});if(selected)this.selectedEmojis.set(selected.shortcode,selected);return start+text.length;
  };
  setContentWarning=(reason?:string)=>{if(this.state.busy||this.ended)return;if(reason===this.state.contentWarning)return;this.cached=undefined;this.update({contentWarning:reason,error:undefined});};
  clearTarget=()=>{if(!this.ended){this.cached=undefined;this.update({target:undefined});}};
@@ -61,7 +76,9 @@ export class ComposerController{
  send=async()=>{
   if(this.state.busy||this.state.uploading||this.ended)return;
   if(this.account.getSnapshot().relaysReady===false||this.account.getSnapshot().busy||this.account.getSnapshot().followWriting){this.update({error:'リレー設定を確認しています。準備完了後に送信してください。'});return;}
-  const owner=this.state.owner,draft=this.state.draft,target=this.state.target,warning=this.state.contentWarning,urls=this.urls(),generation=this.generation;
+  const {draft,mentions}=separateMentions(this.state.draft,this.state.mentions);
+  if(draft!==this.state.draft)this.commitDraft(draft,mentions);
+  const owner=this.state.owner,target=this.state.target,warning=this.state.contentWarning,urls=this.urls(),generation=this.generation;
   // Snapshot preference now; neither pending signing nor a signed retry changes format.
   const useComment=target?.mode==='reply'&&(target.event.kind===1111||target.event.kind===7||target.event.kind===1068||isSfxSongEvent(target.event)||this.state.replyWithComment),includeClient=this.state.includeClientTag;
   if(!owner){this.update({error:'投稿にはログインが必要です。'});return;}if(!draft.trim()){this.update({error:'本文を入力してください。'});return;}if(!urls.length){this.update({error:'write有効リレーがありません。'});return;}
@@ -74,9 +91,11 @@ export class ComposerController{
    if(!signed){
     if(target&&isSfxSongEvent(target.event)&&!await verifiedEvent(target.event))throw Error('演奏イベントを検証できませんでした。');
     if(!current())return;
-    const payload=useComment&&target?await commentPayload(draft,target,this.imagePorts.lookup,signal):{kind:1 as const,...composePayload(draft,owner,target)};
+    const content=wireDraft(draft,mentions);
+    if(content===undefined)throw Error('メンションの前後にスペースを入れてください。');
+    const payload=useComment&&target?await commentPayload(content,target,this.imagePorts.lookup,signal):{kind:1 as const,...composePayload(content,owner,target)};
     if(!current())return;
-    const tags=[...payload.tags,...this.attachmentTags(draft),...draftEmojiTags(payload.content,this.customEmojis?.available()??[],this.selectedEmojis)];
+    const tags=[...payload.tags,...extraMentionTags(payload.tags,mentions),...this.attachmentTags(content),...draftEmojiTags(payload.content,this.customEmojis?.available()??[],this.selectedEmojis)];
     // Both posting formats share attribution before signing; signed retries bypass this.
     const eventTags=postClientTags(warning===undefined?tags:[...tags,['content-warning',warning]],includeClient);
     const base:DraftEvent={kind:payload.kind,created_at:Math.floor(Date.now()/1000),tags:eventTags,content:payload.content};
@@ -90,7 +109,7 @@ export class ComposerController{
    const key=await signerCall(extension,()=>extension.getPublicKey(),signal);if(!current())return;if(key!==owner||this.provider()!==extension)throw Error('拡張のアカウントが変更されました。ログインし直してください。');
    this.sending=true;const result=await this.publish(signed,urls,signal);if(!current())return;this.lastResult=result;
    if(!result.accepted)throw Error('すべてのwriteリレーで投稿の受理を確認できませんでした。届いている可能性もあります。同じ投稿を再試行できます。');
-   this.cached=undefined;this.attachments.clear();this.selectedEmojis.clear();this.update({draft:'',contentWarning:undefined,target:undefined,completed:this.state.completed+1});
+   this.cached=undefined;this.attachments.clear();this.selectedEmojis.clear();this.update({draft:'',mentions:[],contentWarning:undefined,target:undefined,completed:this.state.completed+1});
   }catch(error){if(current())this.update({error:error instanceof Error?error.message:'投稿できませんでした。'});}
   finally{if(this.job===controller){if(current())this.update({busy:false});this.job=undefined;this.sending=false;}}
  };

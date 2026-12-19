@@ -1,3 +1,7 @@
+import type {Note} from '../src/timeline/store';
+import {wireDraft} from '../src/compose/mentions';
+import {shortNpub} from '../src/post/body';
+import {npub} from '../src/account/nip07';
 import {NOSQUERADE_CLIENT_TAG} from '../src/compose/clientTag';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,4 +59,87 @@ test('CW edit invalidates signed retry; refusal preserves warning and reply mode
 test('CW on kind1111 is signed with NIP22 tags and is not changed by in-flight edits',async()=>{
  let signedTags:string[][]|undefined;const f=await fixture(async e=>{assert.equal(e.kind,1111);assert.deepEqual(e.tags.find(t=>t[0]==='content-warning'),['content-warning','cw']);return {accepted:true,relays:[]};});
  const target=await f.signer.signEvent({kind:1,created_at:1,content:'root',tags:[]});f.composer.setReplyWithComment(true);f.composer.setTarget({mode:'reply',event:target});f.composer.setDraft('comment');f.composer.setContentWarning('cw');const sign=f.extension.signEvent!;f.extension.signEvent=async e=>{signedTags=structuredClone(e.tags);f.composer.setContentWarning('in flight');return sign(e);};await f.composer.send();assert.deepEqual(signedTags?.find(t=>t[0]==='content-warning'),['content-warning','cw']);assert.ok(signedTags?.some(t=>t[0]==='E'));f.composer.dispose();
+});
+
+
+const alice='a'.repeat(64),bob='b'.repeat(64);
+test('mention spans distinguish same names, manual text, duplicate users and selection edits',async()=>{
+ const {composer:c,signer,change}=await fixture(),owner=await signer.getPublicKey();
+ const add=(key:string,start:number,end=start)=>c.insertMention(key,{displayName:'花'}, {start,end},c.getSnapshot().draft,owner);
+ const read=()=>c.getSnapshot(),wire=()=>wireDraft(read().draft,read().mentions);
+ c.setDraft('🍊@花\n後');
+ add(alice,0);add(bob,4);add(alice,read().draft.length);
+ assert.equal(wire(),'nostr:'+npub(alice)+'🍊nostr:'+npub(bob)+'@花\n後nostr:'+npub(alice));
+ c.setDraft('前'+read().draft,{start:0,end:0});
+ const [,second,third]=read().mentions;
+ c.removeMention(second.id);
+ assert.equal(wire(),'前nostr:'+npub(alice)+'🍊@花\n後nostr:'+npub(alice));
+ c.setDraft(read().draft.replace('前@花','前@人'),{start:2,end:3});
+ assert.deepEqual(read().mentions.map(m=>m.id),[third.id]);
+ c.setDraft(read().draft,read().mentions[0]);
+ assert.equal(read().mentions.length,0);
+ add(alice,0,2);change({pubkey:bob});
+ assert.equal(read().draft,'');assert.deepEqual(read().mentions,[]);
+ assert.equal(c.insertMention(alice,undefined,{start:0,end:0},'',owner),undefined);
+ c.dispose();
+});
+test('mention boundaries, npub fallback, emoji insertion and ambiguous history',async()=>{
+ const {composer:c,signer}=await fixture(),owner=await signer.getPublicKey();
+ c.setDraft('aXb');
+ const caret=c.insertMention(alice,undefined,{start:1,end:2},'aXb',owner)!;
+ const text='a '+shortNpub(alice)+' b';
+ assert.equal(c.getSnapshot().draft,text);assert.equal(caret,text.length-1);
+ c.insertEmoji('🍊',0,0,text);
+ assert.equal(c.getSnapshot().mentions[0].start,4);
+ c.setDraft('日本語'+c.getSnapshot().draft);
+ assert.equal(c.getSnapshot().mentions[0].start,7);
+ c.setDraft('');c.insertMention(alice,{name:'花'},{start:0,end:0},'',owner);
+ c.insertMention(bob,{name:'花'},{start:2,end:2},'@花',owner);
+ assert.equal(c.getSnapshot().draft,'@花 @花');
+ c.setDraft('@花');assert.deepEqual(c.getSnapshot().mentions,[]);
+ c.setDraft('@花 @花');assert.deepEqual(c.getSnapshot().mentions,[]);
+ c.dispose();
+});
+for(const method of ['nip07','nosskey'] as const)for(const mode of ['reply','quote','comment'] as const)
+test('selected mentions preserve parent and CW tags, deduplicate p and retry '+method+' '+mode,async()=>{
+ const events:Note[]=[];
+ const {composer:c,signer,signs,change,extension}=await fixture(async event=>{events.push(event);return {accepted:events.length===2,relays:[]};});
+ extension.method=method;change({method});
+ const owner=await signer.getPublicKey(),parent=await seckeySigner('4'.repeat(64)).signEvent({kind:1,content:'root',tags:[],created_at:100});
+ c.setTarget({mode:mode==='quote'?'quote':'reply',event:parent});
+ c.setReplyWithComment(mode==='comment');c.setContentWarning('注意');
+ c.setDraft('@花\n');
+ for(const key of [parent.pubkey,alice,alice]){
+  const {draft}=c.getSnapshot();
+  c.insertMention(key,{name:'花'},{start:draft.length,end:draft.length},draft,owner);
+ }
+ const visible=c.getSnapshot().draft;
+ const sign=extension.signEvent;extension.signEvent=async()=>{throw Error('拒否');};
+ await c.send();assert.equal(c.getSnapshot().mentions.length,3);assert.equal(events.length,0);
+ extension.signEvent=sign;
+ await Promise.all([c.send(),c.send()]);
+ assert.equal(c.getSnapshot().draft,visible);assert.equal(c.getSnapshot().mentions.length,3);
+ await c.send();assert.equal(signs(),1);assert.equal(events.length,2);assert.equal(events[0].id,events[1].id);
+ const {content,tags,kind}=events[0];
+ assert.equal(kind,mode==='comment'?1111:1);
+ assert.equal(content.split('\nnostr:note')[0],'@花\nnostr:'+npub(parent.pubkey)+' nostr:'+npub(alice)+' nostr:'+npub(alice));
+ assert.deepEqual(tags.filter(t=>t[0]==='p'),[['p',parent.pubkey],['p',alice]]);
+ assert.equal(tags[0][0],mode==='comment'?'E':mode==='reply'?'e':'q');
+ assert.equal(tags[0][1],parent.id);
+ if(mode==='comment')assert.ok(tags.some(t=>t[0]==='P'&&t[1]===parent.pubkey));
+ assert.ok(tags.some(t=>t[0]==='content-warning'&&t[1]==='注意'));
+ assert.deepEqual(tags.at(-1),NOSQUERADE_CLIENT_TAG);
+ assert.deepEqual(c.getSnapshot().mentions,[]);c.dispose();
+});
+test('same visible draft with replaced recipient invalidates failed signature',async()=>{
+ const events:Note[]=[];
+ const {composer:c,signer,signs}=await fixture(async event=>{events.push(event);return {accepted:false,relays:[]};});
+ const owner=await signer.getPublicKey();
+ for(const key of [alice,bob]){
+  const {draft}=c.getSnapshot();
+  c.insertMention(key,{name:'a'},{start:0,end:draft.length},draft,owner);await c.send();
+ }
+ c.setDraft('@a',{start:0,end:2});await c.send();
+ assert.equal(signs(),3);assert.deepEqual(events.map(e=>e.content),['nostr:'+npub(alice),'nostr:'+npub(bob),'@a']);
+ assert.ok(!events[2].tags.some(t=>t[0]==='p'));c.dispose();
 });

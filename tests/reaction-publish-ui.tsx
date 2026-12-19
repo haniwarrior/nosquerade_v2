@@ -24,7 +24,7 @@ async function setup(){
  const cards=()=>Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="タイムライン"] .post-swipe__surface > .post-card')),card=(id:string)=>cards().find(e=>e.dataset.eventId===id)!,like=(id:string)=>card(id).querySelector<HTMLButtonElement>('[data-post-action="like"]')!,picker=()=>document.querySelector<HTMLDialogElement>('.emoji-modal[open]')!;
  if(location.search.includes('unicode')){
  composer.setKotatsu(location.search.includes('kotatsu'));composer.setDraft('前後');await frame();const input=document.querySelector<HTMLTextAreaElement>('[aria-label="投稿本文"]')!;input.focus();input.setSelectionRange(1,1);
- click(document.querySelector<HTMLButtonElement>('[aria-label="投稿メニューを開く"]')!);await frame();click(button('😀 絵文字を挿入'));await wait(()=>picker()?.querySelector('emoji-picker'),'unicode picker');
+ click(document.querySelector<HTMLButtonElement>('[aria-label="投稿メニューを開く"]')!);await frame();click(button('😀絵文字を挿入'));await wait(()=>picker()?.querySelector('emoji-picker'),'unicode picker');
  const element=picker().querySelector('emoji-picker') as unknown as HTMLElement&{emojiVersion:number;database:{ready:()=>Promise<void>}};await element.database.ready();await frame();check(element.emojiVersion===17,'Emoji 17 fixed');
  const rect=picker().getBoundingClientRect();check(rect.left>=0&&rect.right<=innerWidth,'picker fits viewport');check(document.documentElement.scrollWidth<=innerWidth,'no page overflow');check(element.shadowRoot?.querySelector('button'),'real Unicode picker rendered');
  element.dispatchEvent(new CustomEvent('emoji-click',{detail:{unicode:'😐️'}}));await wait(()=>!picker());check(composer.getSnapshot().draft==='前😐️後','VS16 exact form insertion');
