@@ -109,3 +109,7 @@ note/neventなどプロフィール以外の本文識別子の名前置換、本
 ## Reference／Mention改良（2026-11-13）
 
 現在の名前優先順位はdisplay_name→displayName→name→username。本文のnpub／nprofileは既存ユーザー情報モーダルを開く。note／neventのReference表示とabout対応、取得上限・検証記録は [references.md](references.md) を参照。過去の表示専用・名前優先順位の記録はこの変更で更新された。
+
+## ハッシュタグリンク
+
+[ハッシュタグ](hashtags.md)は既存トークンのうち本文テキストを分割して表示する。tタグの有無を表示条件にしない。記事のコードや既存リンクはプレビューを含めて除外する。

@@ -5,7 +5,7 @@ import {bech32} from '@scure/base';
 import {safeRelayHint} from '../nostr/relayHint';
 import {npub} from '../account/nip07';
 export interface ProfileReference {pubkey:string;relayHint?:string}
-export type BodyToken={type:'event';reference:DisplayReference;raw:string;linkOnly?:boolean}|{type:'text';text:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
+export type BodyToken={type:'event';reference:DisplayReference;raw:string;linkOnly?:boolean}|{type:'text';text:string;hashtag?:string}|{type:'profile';reference:ProfileReference;fallback:string}|{type:'url';url:string;text:string;category:'web'|'image'|'video'}|{type:'emoji';shortcode:string;url:string};
 export const MAX_BODY_TOKENS=128,MAX_BODY_EMOJI=48,MAX_BODY_PROFILES=16;
 export function decodeProfile(uri:string):ProfileReference|undefined{
   try{

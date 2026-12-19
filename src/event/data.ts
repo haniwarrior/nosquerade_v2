@@ -1,8 +1,9 @@
-import {isSfxSongEvent} from '../song/data';
+import {isSfxSongEvent,SONG_KIND} from '../song/data';
 import {decodeEventLink,decodeAddressReference,type EventLink} from '../post/eventLink';
 import type {DisplayReference} from '../post/coordinate';
 type PageAddress=Extract<DisplayReference,{coordinate:unknown}> & {kindHint?:never};
 export const EVENT_PAGE_KINDS=[1,6,7,16,20,21,22,1068,1111,30023] as const;
+export const DISPLAY_KINDS=[...EVENT_PAGE_KINDS,SONG_KIND];
 export const eventPageKind=(kind:number)=>EVENT_PAGE_KINDS.some(k=>k===kind);
 /** Rendering capability only; does not parse a score or grant publishing rights. */
 export const eventDisplaySupported=(event:{kind:number;tags:readonly (readonly string[])[]})=>eventPageKind(event.kind)||isSfxSongEvent(event);

@@ -40,3 +40,7 @@ test('deadline is checked again after signing, and account logout discards a pen
  const deadline=newPollDraft();f.controller.setDeadline({date:deadline.date,hour:deadline.hour,minute:deadline.minute});const pending=f.controller.send();await tick();f.change({pubkey:undefined});await pending;await f.release();await tick();assert.equal(f.posted.length,0);assert.equal(f.controller.getSnapshot().draft.content,'');
  }finally{t.mock.restoreAll();f.controller.dispose();}
 });
+test('poll tags come from the question only',()=>{
+ const d=draft();d.content='#質問 #Test #test';d.options[0].label='#option';
+ assert.deepEqual(pollPayload(d,['wss://write.example']).tags.filter(t=>t[0]==='t'),[['t','質問'],['t','test']]);
+});

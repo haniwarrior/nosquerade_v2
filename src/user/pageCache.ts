@@ -11,7 +11,7 @@ const bytes=(state:UserPageState)=>new TextEncoder().encode(JSON.stringify(state
 export function readUserPage(cache:Map<string,UserPageState>,key:string,now=Date.now()){
  for(const [id,state] of cache)if(!state.cachedAt||now-state.cachedAt>USER_CACHE_AGE)cache.delete(id);
  const state=cache.get(key);if(!state)return;cache.delete(key);cache.set(key,state);
- return {...state,notes:mergeUserPosts(key,state.notes)};
+ return {...state,notes:key.startsWith('#')?state.notes.filter(n=>!isExpired(n)):mergeUserPosts(key,state.notes)};
 }
 export function saveUserPage(cache:Map<string,UserPageState>,key:string,state:UserPageState){
  cache.delete(key);if(state.notes.length>USER_CACHE_NOTES||bytes(state)>USER_CACHE_BYTES)return;

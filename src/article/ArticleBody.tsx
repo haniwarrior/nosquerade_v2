@@ -1,3 +1,5 @@
+import {Hashtag} from '../components/Hashtag';
+import {hashtagTokens} from '../post/hashtag';
 import {ReferenceLink} from '../components/ReferenceLink';
 import {articleReferences} from './references';
 import {ProfileMention,useProfileNames} from '../components/PostBody';
@@ -14,7 +16,7 @@ export default function ArticleBody({note,enabled=true}:{note:Note;enabled?:bool
  type Piece={body:ReactNode;block?:boolean};
  // Lift Reference blocks out of phrasing containers (p/headings/emphasis).
  // Wrapping each text run keeps Markdown semantics without invalid div-in-p markup.
- function tokens(values:readonly BodyToken[]):Piece[]{return values.map((t,i)=>({block:t.type==='event'&&!!referenceUI&&!t.linkOnly,body:t.type==='profile'?<ProfileMention key={i} token={t} enabled={enabled} known={names[t.reference.pubkey]} request={request}/>:t.type==='event'?referenceUI&&!t.linkOnly?<div className="article-reference"><div className="post-reference-block article-reference__surface"><QuotePreview compact reference={t.reference} lookup={referenceUI.lookup} enabled={enabled} label="参照先"/></div></div>:<ReferenceLink reference={t.reference} origin={note.id}/>:t.type==='text'?t.text:t.type==='url'?t.url:t.type==='emoji'?':'+t.shortcode+':':''}));}
+ function tokens(values:readonly BodyToken[]):Piece[]{return hashtagTokens(values).map((t,i)=>({block:t.type==='event'&&!!referenceUI&&!t.linkOnly,body:t.type==='profile'?<ProfileMention key={i} token={t} enabled={enabled} known={names[t.reference.pubkey]} request={request}/>:t.type==='event'?referenceUI&&!t.linkOnly?<div className="article-reference"><div className="post-reference-block article-reference__surface"><QuotePreview compact reference={t.reference} lookup={referenceUI.lookup} enabled={enabled} label="参照先"/></div></div>:<ReferenceLink reference={t.reference} origin={note.id}/>:t.type==='text'?t.hashtag?<Hashtag tag={t.hashtag} text={t.text}/>:t.text:t.type==='url'?t.url:t.type==='emoji'?':'+t.shortcode+':':''}));}
  function phrasing(nodes:MarkdownNode[],depth:number,nostr:boolean):Piece[]{if(depth>40)return [];return nodes.flatMap(n=>{
   if(['strong','em','del'].includes(n.type))return wrap(n.type,phrasing(n.tokens??[],depth+1,nostr));
   if(n.type==='link'){const refs=nostr?parsed.nodes.get(n):undefined,url=articleUrl(n.href);return refs?tokens(refs):url?[{body:<a href={url} target="_blank" rel="noopener noreferrer">{elements(phrasing(n.tokens??[],depth+1,false))}</a>}]:phrasing(n.tokens??[],depth+1,false);}

@@ -1,3 +1,4 @@
+import {hashtagTags} from '../post/hashtag';
 import type {UnsignedEvent} from '../account/signer';
 import {safeRelayHint} from '../nostr/relayHint';
 import {MAX_EVENT_BYTES} from '../nostr/config';
@@ -25,7 +26,7 @@ export function pollPayload(draft:PollDraft,writeUrls:readonly string[],imeta:st
  if(!draft.content.trim())throw Error('質問文を入力してください。');
  if(draft.options.length<2||draft.options.length>64||draft.options.some(o=>!o.label.trim()))throw Error('2〜64件の空欄でない選択肢を入力してください。');
  const endsAt=pollDeadline(draft);if(endsAt<=now)throw Error('現在より未来の締切日時を選択してください。');
- const event:UnsignedEvent={kind:1068,created_at:now,content:draft.content,tags:[...draft.options.map(o=>['option',o.id,o.label]),...relays.map(url=>['relay',url]),['polltype',draft.multiple?'multiplechoice':'singlechoice'],['endsAt',String(endsAt)],...structuredClone(imeta)]};
+ const event:UnsignedEvent={kind:1068,created_at:now,content:draft.content,tags:[...draft.options.map(o=>['option',o.id,o.label]),...relays.map(url=>['relay',url]),['polltype',draft.multiple?'multiplechoice':'singlechoice'],['endsAt',String(endsAt)],...structuredClone(imeta),...hashtagTags(draft.content)]};
  if(parsePoll(event as Note).error)throw Error('アンケートの選択肢・締切・投票先を確認してください。');
  if(new TextEncoder().encode(JSON.stringify(event)).length>MAX_EVENT_BYTES-1024)throw Error('アンケートが投稿サイズの上限を超えています。');return event;
 }

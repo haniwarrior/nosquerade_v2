@@ -1,8 +1,9 @@
+import {DISPLAY_KINDS,eventDisplaySupported} from '../event/data';
 import {GenericRepostResolver} from '../nostr/genericReposts';
 import {EventRepository} from '../nostr/repository';
 import {eventLookup} from '../nostr/lookup';
 import {supportedPost} from '../post/comment';
-import {createRxBackwardReq,createRxNostr,isExpired,type RxNostr} from 'rx-nostr';
+import {Nip11Registry,createRxBackwardReq,createRxNostr,isExpired,type RxNostr} from 'rx-nostr';
 import {Subscription} from 'rxjs';
 import {verifiedEvent} from '../nostr/validation';
 import {DEFAULT_RELAYS,LIST_BYTES} from '../nostr/config';
@@ -26,21 +27,8 @@ export class UserPageQuery{
   this.events=new EventRepository(()=>undefined,eventLookup(this.rx,this.timeoutMs));this.generic=new GenericRepostResolver(this.events.getPreview,this.events.peek);
  }
  dispose(){this.discovery?.controller.abort();this.generic.dispose();this.events.dispose();this.rx.dispose();}
- private query(kinds:number[],limit:number,until:number,signal:AbortSignal,urls=this.urls,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
-  return new Promise((resolve,reject)=>{
-   if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
-   const id='u'+(++sequence),eose=new Set<string>(),req=createRxBackwardReq(id),group=new Subscription(),events=new Map<string,Note>();let done=false,bytes=0;
-   const finish=(error?:Error)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();error&&(error.name==='AbortError'||!tolerateMissing&&!events.size)?reject(error):resolve({events:[...events.values()],complete:!error&&urls.every(url=>eose.has(new URL(url).href))});};
-   const abort=()=>finish(new DOMException('Aborted','AbortError')),timer=setTimeout(()=>finish(Error('取得が時間内に完了しませんでした。再試行してください。')),this.timeoutMs);
-   signal.addEventListener('abort',abort,{once:true});
-   group.add(this.rx.createAllMessageObservable().subscribe(packet=>{if(packet.type==='EOSE'&&packet.subId.startsWith(id+':'))eose.add(new URL(packet.from).href);}));
-   group.add(this.rx.use(req,{on:{relays:urls}}).subscribe({next:({event})=>{
-    if(event.pubkey!==this.key||!kinds.includes(event.kind)||event.created_at>until||isExpired(event)||events.has(event.id))return;
-    bytes+=new TextEncoder().encode(JSON.stringify(event)).length;
-    if(bytes>LIST_BYTES||events.size>=limit*urls.length){finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);
-   },complete:()=>queueMicrotask(()=>finish(urls.every(url=>eose.has(new URL(url).href))?undefined:Error('リレーの応答が完了しませんでした。再試行してください。'))),error:()=>finish(Error('投稿を取得できませんでした。'))}));
-   req.emit({authors:[this.key],kinds,limit,until});req.over();
-  });
+ private query(kinds:number[],limit:number,until:number,signal:AbortSignal,urls=this.urls,tolerateMissing=false){
+  return finitePage(this.rx,urls,this.timeoutMs,{authors:[this.key]},kinds,limit,until,signal,tolerateMissing);
  }
  async discover(signal:AbortSignal){
   if(signal.aborted)throw new DOMException('Aborted','AbortError');if(this.discovered)return;
@@ -55,16 +43,95 @@ export class UserPageQuery{
  async info(signal:AbortSignal):Promise<ProfileInfo|undefined>{const result=await this.profile(signal);return result.event?profileInfo(result.event):undefined;}
  async posts(until:number,seen:ReadonlySet<string>,signal:AbortSignal):Promise<UserPostsPage>{
   await this.discover(signal);
-  // Inclusive until: enlarge the bounded overlap instead of subtracting a second.
-  for(let limit=60;limit<=MAX_PAGE_LIMIT;limit*=2){
+  return collectPage(60,until,async limit=>{
    const {events,complete}=await this.query([1,6,1111,16],limit,until,signal);
    const admission=AbortSignal.any([signal,AbortSignal.timeout(this.timeoutMs)]);
    await Promise.all(events.filter(e=>e.kind===16&&!seen.has(e.id)).map(e=>this.generic.resolve(e,admission)));signal.throwIfAborted();
    const notes=pageSelection(events.filter(e=>supportedPost(e,id=>events.find(n=>n.id===id))),seen);
+   return {events,complete,notes};
+  });
+ }
+}
+
+function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]},kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
+  const matches=(event:Note)=>'authors' in filter?event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
+  return new Promise((resolve,reject)=>{
+   if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
+   const id='u'+(++sequence),eose=new Set<string>(),req=createRxBackwardReq(id),group=new Subscription(),events=new Map<string,Note>();let done=false,bytes=0;
+   const finish=(error?:Error)=>{
+    if(done)return;
+    done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();
+    const empty=!events.size&&!('#t' in filter&&eose.size);
+    if(error&&(error.name==='AbortError'||!tolerateMissing&&empty))reject(error);
+    else resolve({events:[...events.values()],complete:!error&&urls.every(url=>eose.has(new URL(url).href))});
+   };
+   const abort=()=>finish(new DOMException('Aborted','AbortError')),timer=setTimeout(()=>finish(Error('取得が時間内に完了しませんでした。再試行してください。')),timeoutMs);
+   signal.addEventListener('abort',abort,{once:true});
+   group.add(rx.createAllMessageObservable().subscribe(packet=>{if(packet.type==='EOSE'&&packet.subId.startsWith(id+':'))eose.add(new URL(packet.from).href);}));
+   group.add(rx.use(req,{on:{relays:urls}}).subscribe({next:({event})=>{
+    if(!matches(event)||!kinds.includes(event.kind)||event.created_at>until||isExpired(event)||events.has(event.id))return;
+    bytes+=new TextEncoder().encode(JSON.stringify(event)).length;
+    if(bytes>LIST_BYTES||events.size>=limit*urls.length){finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);
+   },complete:()=>queueMicrotask(()=>finish(urls.every(url=>eose.has(new URL(url).href))?undefined:Error('リレーの応答が完了しませんでした。再試行してください。'))),error:()=>finish(Error('投稿を取得できませんでした。'))}));
+   req.emit({...filter,kinds,limit,until});req.over();
+  });
+ }
+
+export type TagQuery=(tag:string,until:number,seen:ReadonlySet<string>,signal:AbortSignal)=>Promise<UserPostsPage>;
+async function tagLimits(url:string){
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{
+  const info=Nip11Registry.get(url)??await Promise.race([
+   Nip11Registry.getOrFetch(url),new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),1500);})
+  ]);
+  return info?.limitation??{};
+ }catch{return {};}finally{clearTimeout(timer);}
+}
+export function tagQuery(rx:RxNostr,read:()=>string[],timeoutMs=8000):TagQuery{
+ return async(tag,until,seen,signal)=>{
+  signal.throwIfAborted();
+  const urls=read();
+  if(!urls.length)throw Error('読み込み先のリレーがありません。');
+  const limits=await Promise.all(urls.map(tagLimits));
+  const filter={'#t':[tag]};
+  return collectPage(PAGE_SIZE,until,async limit=>{
+   signal.throwIfAborted();
+   const groups=new Map<number,string[]>();
+   let complete=true;
+   for(const [i,url] of urls.entries()){
+    const caps=limits[i],size=Math.min(limit,Math.floor(caps.max_limit??limit));
+    const id='u'+(sequence+urls.length)+':0';
+    const bytes=new TextEncoder().encode(JSON.stringify(['REQ',id,{...filter,kinds:DISPLAY_KINDS,limit:size,until}])).length;
+    if(!(size>0)||caps.max_subscriptions===0||id.length>(caps.max_subid_length??Infinity)||bytes>(caps.max_message_length??Infinity)){
+     complete=false;continue;
+    }
+    const group=groups.get(size)??[];group.push(url);groups.set(size,group);
+   }
+   const results=await Promise.allSettled([...groups].map(async([size,relays])=>{
+    const page=await finitePage(rx,relays,timeoutMs,filter,DISPLAY_KINDS,size,until,signal);
+    if(!page.complete||size<limit&&page.events.length>=size)complete=false;
+    return page.events;
+   }));
+   signal.throwIfAborted();
+   const merged=new Map<string,Note>();
+   if(!results.some(r=>r.status==='fulfilled'))throw Error('投稿を取得できませんでした。');
+   for(const result of results){
+    if(result.status==='rejected'){complete=false;continue;}
+    for(const note of result.value)merged.set(note.id,note);
+   }
+   const events=[...merged.values()];
+   return {events,complete,notes:pageSelection(events.filter(eventDisplaySupported),seen)};
+  });
+ };
+}
+
+async function collectPage(initial:number,until:number,fetchPage:(limit:number)=>Promise<{events:Note[];complete:boolean;notes:Note[]}>):Promise<UserPostsPage>{
+  // Inclusive until: enlarge the bounded overlap instead of subtracting a second.
+  for(let limit=initial;limit<=MAX_PAGE_LIMIT;limit*=2){
+   const {events,complete,notes}=await fetchPage(limit);
    const warning=complete?undefined:'一部のリレーの応答が未完了です。再試行時も同じ取得境界を使用します。';
    if(notes.length===PAGE_SIZE)return {notes,more:true,warning,nextUntil:complete?notes.at(-1)!.created_at:until};
-   if(events.length<limit)return {notes,more:!complete,warning,nextUntil:complete?notes.at(-1)?.created_at??until:until};
+   if(events.length<limit||initial===PAGE_SIZE&&!complete&&notes.length>0)return {notes,more:!complete,warning,nextUntil:complete?notes.at(-1)?.created_at??until:until};
   }
   throw Error('同じ時刻の投稿が取得上限に達しました。境界を飛ばさず停止しました。');
  }
-}

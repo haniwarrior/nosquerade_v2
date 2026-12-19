@@ -108,7 +108,7 @@ test('selected mentions preserve parent and CW tags, deduplicate p and retry '+m
  const owner=await signer.getPublicKey(),parent=await seckeySigner('4'.repeat(64)).signEvent({kind:1,content:'root',tags:[],created_at:100});
  c.setTarget({mode:mode==='quote'?'quote':'reply',event:parent});
  c.setReplyWithComment(mode==='comment');c.setContentWarning('注意');
- c.setDraft('@花\n');
+ c.setDraft('@花 #雪\n');
  for(const key of [parent.pubkey,alice,alice]){
   const {draft}=c.getSnapshot();
   c.insertMention(key,{name:'花'},{start:draft.length,end:draft.length},draft,owner);
@@ -121,8 +121,9 @@ test('selected mentions preserve parent and CW tags, deduplicate p and retry '+m
  assert.equal(c.getSnapshot().draft,visible);assert.equal(c.getSnapshot().mentions.length,3);
  await c.send();assert.equal(signs(),1);assert.equal(events.length,2);assert.equal(events[0].id,events[1].id);
  const {content,tags,kind}=events[0];
+ assert.deepEqual(tags.filter(t=>t[0]==='t'),[['t','雪']]);
  assert.equal(kind,mode==='comment'?1111:1);
- assert.equal(content.split('\nnostr:note')[0],'@花\nnostr:'+npub(parent.pubkey)+' nostr:'+npub(alice)+' nostr:'+npub(alice));
+ assert.equal(content.split('\nnostr:note')[0],'@花 #雪\nnostr:'+npub(parent.pubkey)+' nostr:'+npub(alice)+' nostr:'+npub(alice));
  assert.deepEqual(tags.filter(t=>t[0]==='p'),[['p',parent.pubkey],['p',alice]]);
  assert.equal(tags[0][0],mode==='comment'?'E':mode==='reply'?'e':'q');
  assert.equal(tags[0][1],parent.id);
@@ -142,4 +143,13 @@ test('same visible draft with replaced recipient invalidates failed signature',a
  c.setDraft('@a',{start:0,end:2});await c.send();
  assert.equal(signs(),3);assert.deepEqual(events.map(e=>e.content),['nostr:'+npub(alice),'nostr:'+npub(bob),'@a']);
  assert.ok(!events[2].tags.some(t=>t[0]==='p'));c.dispose();
+});
+test('hashtag content unchanged across refusal and retry',async()=>{
+ const events:Note[]=[];
+ const {composer:c,extension,signs}=await fixture(async e=>{events.push(e);return {accepted:events.length===2,relays:[]};});
+ const content=' #秋田\n#Test #test ',sign=extension.signEvent;
+ extension.signEvent=async()=>{throw Error('refused');};c.setDraft(content);await c.send();
+ assert.equal(c.getSnapshot().draft,content);extension.signEvent=sign;
+ await c.send();await c.send();assert.equal(signs(),1);assert.equal(events[0].id,events[1].id);
+ assert.equal(events[0].content,content);assert.deepEqual(events[0].tags.filter(t=>t[0]==='t'),[['t','秋田'],['t','test']]);c.dispose();
 });

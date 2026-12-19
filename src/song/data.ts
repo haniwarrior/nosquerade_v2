@@ -1,3 +1,4 @@
+export const SONG_KIND=30078;
 import {forkTags,type ForkTags} from './forkTags';
 /** Card-format compatibility only. No event mutation, rendering, transport or audio. */
 export type SongWave='square'|'triangle'|'sine'|'sawtooth'|'noise';
@@ -5,7 +6,7 @@ export interface SongTrack {readonly wave:SongWave;readonly volume:number;readon
 export interface SongScore {readonly version:1;readonly bpm:number;readonly loop:boolean;readonly tracks:readonly SongTrack[];readonly beats:number;readonly durationSec:number}
 export type SongData={readonly title:string;readonly fork?:ForkTags|null;readonly legacy?:boolean;readonly lyricBeat?:number}&({readonly status:'playable';readonly score:SongScore}|{readonly status:'lyrics'|'withdrawn'|'invalid'|'unsupported-version'});
 export function songIdentifier(event:{kind:number;tags:readonly (readonly string[])[]}):string|undefined{
- if(event.kind!==30078)return;
+ if(event.kind!==SONG_KIND)return;
  const value=event.tags.find(t=>t[0]==='d')?.[1];
  return typeof value==='string'&&value.startsWith('sfx-song/')&&value.slice(9).trim()?value:undefined;
 }

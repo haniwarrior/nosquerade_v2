@@ -1,3 +1,4 @@
+import {hashtagTags} from '../post/hashtag';
 import {insertAt,separateMentions,trackMentions,wireDraft,extraMentionTags,type DraftMention,type Range} from './mentions';
 import {validKey} from '../account/preferences';
 import type {ProfileInfo} from '../profile/data';
@@ -95,7 +96,7 @@ export class ComposerController{
     if(content===undefined)throw Error('メンションの前後にスペースを入れてください。');
     const payload=useComment&&target?await commentPayload(content,target,this.imagePorts.lookup,signal):{kind:1 as const,...composePayload(content,owner,target)};
     if(!current())return;
-    const tags=[...payload.tags,...extraMentionTags(payload.tags,mentions),...this.attachmentTags(content),...draftEmojiTags(payload.content,this.customEmojis?.available()??[],this.selectedEmojis)];
+    const tags=[...payload.tags,...hashtagTags(payload.content),...extraMentionTags(payload.tags,mentions),...this.attachmentTags(content),...draftEmojiTags(payload.content,this.customEmojis?.available()??[],this.selectedEmojis)];
     // Both posting formats share attribution before signing; signed retries bypass this.
     const eventTags=postClientTags(warning===undefined?tags:[...tags,['content-warning',warning]],includeClient);
     const base:DraftEvent={kind:payload.kind,created_at:Math.floor(Date.now()/1000),tags:eventTags,content:payload.content};

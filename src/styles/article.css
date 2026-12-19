@@ -19,3 +19,4 @@
 .article-table:has(.article-reference) { overflow: visible; }
 
 .article-body .article-table__reference-cell { padding: 0; border: 0; font-weight: 400; }
+:root[data-kotatsu="on"] .article-body { --color-link: var(--color-switch-on); }
