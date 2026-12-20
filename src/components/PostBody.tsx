@@ -1,7 +1,6 @@
 import {articleTagMask} from '../article/markdown';
 import {Hashtag} from '../components/Hashtag';
 import {hashtagTokens} from '../post/hashtag';
-import {coordinateOf,referenceKey} from '../post/coordinate';
 import {ReferenceLink} from './ReferenceLink';
 import {ReferenceContext} from '../reference/context';
 import {referenceTokens} from '../post/reference';
@@ -51,19 +50,24 @@ export function useProfileNames(enabled:boolean){
   useEffect(()=>()=>{for(const controller of pending.current.values())controller.abort();pending.current.clear();},[lookup,enabled]);
   return {names,request};
 }
-interface FoldLayout {head:BodyCut;tail:BodyCut;max:number;headHeight:number;tailHeight:number}
+interface FoldLayout {head:BodyCut;tail:BodyCut;tailEnd?:BodyCut;max:number;headHeight:number;tailHeight:number}
 /** One live token tree; measurement replaces it briefly, never keeps a hidden full copy. */
-export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true,references=true,singleLine=false,inline=false}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean;references?:boolean;singleLine?:boolean;inline?:boolean}){
-  const openMedia=useContext(MediaContext),referenceUI=useContext(ReferenceContext);
-  const {names,request}=useProfileNames(enabled);
+export const PostBody=memo(function PostBody({note,content=note.content,enabled=true,truncate=true,references=true,inline=false}:{note:Note;content?:string;enabled?:boolean;truncate?:boolean;references?:boolean;inline?:boolean}){
+  const referenceUI=useContext(ReferenceContext);
   const kotatsu=useContext(KotatsuContext)&&([1,20,21,22,1068,1111].includes(note.kind));
   const sourceTokens=useMemo(()=>hashtagTokens(referenceTokens(note,content),
     note.kind===30023&&content.includes('#')?{plain:content,mask:articleTagMask(note)}:undefined),[note,content]);
   const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
-  const tokens=lines?.tokens??sourceTokens,root=useRef<HTMLDivElement & HTMLSpanElement>(null),measure=useRef<HTMLDivElement>(null);
-  const [referenceNotes,setReferenceNotes]=useState<Record<string,Note>>({});
-  const resolvedReference=useCallback((event:Note,key=event.id)=>setReferenceNotes(old=>old[key]?.id===event.id?old:{...old,[key]:event}),[]);
-  const hiddenReference=useCallback((id:string)=>setReferenceNotes(old=>{if(!old[id])return old;const next={...old};delete next[id];return next;}),[]);
+  const tokens=lines?.tokens??sourceTokens;
+  const {names,request}=useProfileNames(enabled);
+  const lookup=references?referenceUI?.lookup:undefined;
+  const embedded=!!referenceUI&&references&&tokens.some(t=>t.type==='event'&&!t.linkOnly);
+  // A hidden card keeps only its measured height. Its preview is never mounted
+  // just to measure the parent, and visible cards retain their React keys.
+  const heights=useMemo(()=>new Map<number,number>(),[tokens]);
+  const mounted=useRef(new Set<number>());
+  const openMedia=useContext(MediaContext);
+  const root=useRef<HTMLDivElement & HTMLSpanElement>(null),measure=useRef<HTMLDivElement>(null);
   const [images,setImages]=useState<Record<string,ImageState>>({});
   const [layout,setLayout]=useState<FoldLayout>(),[expanded,setExpanded]=useState(false),[measuring,setMeasuring]=useState(()=>truncate&&typeof window!=='undefined'),[revision,setRevision]=useState(0);
   const lastHeight=useRef(0);
@@ -71,13 +75,48 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
   // Measurement and folding may move token components. Keep their in-flight work
   // attached to the body, so these display-only changes never cancel/restart it.
   const changed=useCallback((url:string,value:ImageState)=>setImages(old=>old[url]?.phase===value.phase&&old[url]?.width===value.width?old:{...old,[url]:value}),[]);
-  useLayoutEffect(()=>{if(truncate&&!expanded)setMeasuring(true);},[truncate,expanded,tokens,names,images,referenceNotes,revision]);
+  useLayoutEffect(()=>{if(truncate&&!expanded)setMeasuring(true);},[truncate,expanded,tokens,names,images,embedded,revision]);
   useLayoutEffect(()=>{
-    if(!truncate||expanded||!measuring||!measure.current||!root.current||root.current.getBoundingClientRect().width<1)return;
-    const element=measure.current,rect=element.getBoundingClientRect(),budget=foldBudget(rect.height,viewportHeight());
-    setLayout(budget?{head:lineCut(element,tokens,rect.top+budget.head),tail:lineCut(element,tokens,rect.bottom-budget.tail,true),max:budget.max,headHeight:budget.head,tailHeight:budget.tail}:undefined);
+    if(!truncate||expanded||!measuring||!root.current||root.current.getBoundingClientRect().width<1)return;
+    const element=embedded?root.current:measure.current!;
+    const rect=element.getBoundingClientRect(),budget=foldBudget(rect.height,viewportHeight());
+    if(!budget)setLayout(undefined);
+    else {
+      const head=lineCut(element,tokens,rect.top+budget.head);
+      let tail=lineCut(element,tokens,rect.bottom-budget.tail,true);
+      let tailEnd:BodyCut|undefined;
+      // A final oversized card followed only by whitespace would leave a
+      // blank tail. Take the last lines before that card, without splitting it.
+      if(embedded&&bodyPieces(tokens,tail).every(p=>p.token.type==='text'&&!p.text?.trim())){
+        const last=Array.from(element.querySelectorAll<HTMLElement>(':scope > .post-reference-block')).at(-1);
+        if(last&&last.getBoundingClientRect().top>rect.top+budget.head+budget.tail){
+          tailEnd={index:Number(last.dataset.bodyToken),offset:0};
+          tail=lineCut(element,tokens,last.getBoundingClientRect().top-budget.tail,true);
+        }
+      }
+      setLayout({head,tail,tailEnd,max:budget.max,headHeight:budget.head,tailHeight:budget.tail});
+    }
     setMeasuring(false);
-  },[truncate,expanded,measuring,tokens,names,images,referenceNotes,revision]);
+  },[truncate,expanded,measuring,tokens,names,images,embedded,revision]);
+  useLayoutEffect(()=>{
+    if(!embedded||!truncate||expanded||measuring||!root.current)return;
+    const cards=root.current.querySelectorAll<HTMLElement>(':scope > .post-reference-block');
+    mounted.current=new Set(Array.from(cards,card=>Number(card.dataset.bodyToken)));
+    if(!cards.length||typeof ResizeObserver==='undefined')return;
+    const observer=new ResizeObserver(entries=>{
+      let dirty=false;
+      for(const {target,contentRect} of entries){
+        if(!target.isConnected||!contentRect.width||!contentRect.height)continue;
+        const index=Number((target as HTMLElement).dataset.bodyToken);
+        if(Math.abs((heights.get(index)??0)-contentRect.height)>.5){
+          heights.set(index,contentRect.height);dirty=true;
+        }
+      }
+      if(dirty)setRevision(v=>v+1);
+    });
+    cards.forEach(card=>observer.observe(card));
+    return ()=>observer.disconnect();
+  },[embedded,truncate,expanded,measuring,heights,layout]);
   useEffect(()=>{
     if(!truncate||!root.current)return;const changed=()=>setRevision(v=>v+1),endWidth=observeBodyWidth(root.current,changed),endViewport=observeViewport(changed);
     return ()=>{endWidth();endViewport();};
@@ -87,16 +126,39 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
     lastHeight.current=root.current?.getBoundingClientRect().height??0;
   });
   const measuringNow=truncate&&!expanded&&measuring,folded=!!layout&&!expanded&&truncate;
-  const EventTag=inline?'span':'div';
-  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=><Fragment key={index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<EventTag className={references&&referenceUI&&!token.linkOnly?'post-reference-block':undefined} data-body-token={index}>{references&&referenceUI&&!token.linkOnly?<QuotePreview reference={token.reference} lookup={referenceUI.lookup} enabled={enabled&&!measuringNow} compact label="参照先" known={referenceNotes[referenceKey(token.reference)]} onResolved={coordinateOf(token.reference)?event=>resolvedReference(event,referenceKey(token.reference)):resolvedReference} onHidden={hiddenReference}/>:<ReferenceLink reference={token.reference} origin={note.id}/>}</EventTag>:<span data-body-token={index} key={index}>{token.type==='text'?token.hashtag?<Hashtag tag={token.hashtag} text={token.text}/>:text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({author:note.pubkey,url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>);
   const Root=inline?'span':'div';
+  const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=>{
+    if(embedded&&token.type==='event'&&!token.linkOnly){
+      const line=lines?.prefixes.get(index);
+      const placeholder=measuringNow&&!mounted.current.has(index);
+      const height=placeholder?heights.get(index):undefined;
+      return <Root key={index} className="post-reference-block" data-body-token={index} style={height===undefined?undefined:{height}}>
+        {height===undefined&&<>
+          {line!==undefined&&<span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,line)+' '}/>}
+          {placeholder?<div className="quote-card"><span className="quote-card__status">参照先を読み込んでいます…</span></div>:
+            <QuotePreview reference={token.reference} lookup={lookup} enabled={enabled} compact label="参照先"/>}
+        </>}
+      </Root>;
+    }
+    return <Fragment key={index===cut.index&&cut.offset?index+'-tail':index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<Root data-body-token={index}><ReferenceLink reference={token.reference} origin={note.id}/></Root>:<span data-body-token={index} key={index}>{token.type==='text'?token.hashtag?<Hashtag tag={token.hashtag} text={token.text}/>:text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({author:note.pubkey,url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>;
+  });
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
+  const toggle=<button key="expand" type="button" className="post-body__toggle" aria-expanded={false} aria-label="全文を表示" onClick={()=>{setMeasuring(false);setExpanded(true);}}><strong>全文を表示</strong></button>;
+  const mode=measuringNow?'measuring':folded?'collapsed':expanded&&truncate?'expanded':'full';
+  if(embedded){
+    // No overflow clip around a live card. ResizeObserver updates the cuts
+    // when a loading placeholder becomes a resolved or expanded preview.
+    const pieces=folded&&!measuringNow
+      ? [...render(bodyPieces(tokens,start,layout.head)),toggle,...render(bodyPieces(tokens,layout.tail,layout.tailEnd??end),layout.tail)]
+      : render(bodyPieces(tokens));
+    return <Root ref={root} className="post-body" data-body-mode={mode}>{pieces}</Root>;
+  }
   const style=measuringNow?{height:lastHeight.current,position:'relative'} as CSSProperties:undefined;
-  return <Root ref={root} className={singleLine?"post-body post-body--single-line":"post-body"} data-body-mode={measuringNow?'measuring':folded?'collapsed':expanded&&truncate?'expanded':'full'} style={style}>
-    {measuringNow?<div ref={measure} className="post-body__measure">{render(bodyPieces(tokens))}</div>:folded?<div className="post-body__fold" style={{'--fold-max':`${layout.max}px`,'--fold-head':`${layout.headHeight}px`,'--fold-tail':`${layout.tailHeight}px`} as CSSProperties}>
+  return <Root ref={root} className="post-body" data-body-mode={mode} style={style}>
+    {measuringNow?<div ref={measure} className="post-body__measure">{render(bodyPieces(tokens,start,end))}</div>:folded?<div className="post-body__fold" style={{'--fold-max':`${layout.max}px`,'--fold-head':`${layout.headHeight}px`,'--fold-tail':`${layout.tailHeight}px`} as CSSProperties}>
       <div className="post-body__head">{render(bodyPieces(tokens,start,layout.head))}</div>
-      <button type="button" className="post-body__toggle" aria-expanded={false} aria-label="全文を表示" onClick={()=>{setMeasuring(false);setExpanded(true);}}><strong>全文を表示</strong></button>
+      {toggle}
       <div className="post-body__tail">{render(bodyPieces(tokens,layout.tail,end),layout.tail)}</div>
-    </div>:render(bodyPieces(tokens))}
+    </div>:render(bodyPieces(tokens,start,end))}
   </Root>;
 });

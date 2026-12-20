@@ -25,3 +25,15 @@ test('unmeasured SSR and detail-mode rendering keep safe full text; no measureme
   const note:Note={id:'a'.repeat(64),pubkey:'b'.repeat(64),kind:1,created_at:1,content:'<script>本文</script>\n'+ '長文🙂'.repeat(500),tags:[],sig:'c'.repeat(128)};
   const html=renderToStaticMarkup(createElement(PostBody,{note,truncate:false}));assert.match(html,/data-body-mode="full"/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/post-body__measure|post-body__toggle/);assert.equal((html.match(/長文🙂/g)??[]).length,500);
 });
+
+test('hotpostrank fixture has ten unique automatic references in the original signed event',async()=>{
+ const {default:event}=await import('./fixtures/hotpostrank.json',{with:{type:'json'}});
+ const {verifier,getEventHash}=await import('@rx-nostr/crypto');
+ const {referenceTokens}=await import('../src/post/reference');
+ assert.equal(getEventHash(event),event.id);
+ assert.equal(await verifier(event),true);
+ const tokens=referenceTokens(event);
+ const refs=tokens.flatMap(t=>t.type==='event'&&!t.linkOnly?[t.raw]:[]);
+ assert.equal(new Set(refs).size,10);
+ assert.deepEqual(refs,event.content.match(/nostr:note1\w+/g));
+});

@@ -104,7 +104,7 @@ ArticleBodyはmarkedのASTをReactへ変換していたが、末端textをその
 ### 修正と共通化
 
 - `article/references.ts`でASTの通常text/escape葉、またはNostr参照そのものをhrefとするMarkdownリンクだけを走査。bodyTokensのNIP-19デコーダーを再利用する。Markdownをplain化してから詳細を再解析する処理は行わない。AST／計画はイベント単位WeakMapで保持。
-- 見出し・段落・強調・リスト・引用・表内のイベント参照は既存QuotePreviewのcompact表示（日時＋先頭1行）を使う。元の位置・順序を保ち、重複出現も同じ位置に表示する。同じIDの参照情報を統合し、著者/kindが矛盾する場合はすべて原文へ戻す。
+- 見出し・段落・強調・リスト・引用・表内のイベント参照は既存QuotePreviewの埋め込み表示（日時・複数行本文・長文の中間省略）を使う。元の位置・順序を保ち、重複出現も同じ位置に表示する。同じIDの参照情報を統合し、著者/kindが矛盾する場合はすべて原文へ戻す。
 - 記事全体でイベント参照IDは既存MAX_REFERENCES=32、ユーザー参照はMAX_BODY_PROFILES=16、Nostr変換トークン数はMAX_BODY_TOKENS=128に制限する。上限を超える識別子は変換・取得しない（ユーザー参照は短縮fallback）。自己参照も取得しない。
 - ProfileMentionと名前取得の既存ライフサイクルをPostBodyからexportして共有。display_name→displayName→name→usernameの名前ルール、共有キャッシュ、同時取得制限、visible時取得、失敗fallback、カスタム絵文字、ユーザー情報モーダルを維持。同じ公開鍵は記事内でpending要求を共有する。
 - QuotePreview／PostBodyには明示的なinlineオプションだけ追加し、段落・見出しの中へdivを入れない。通常kind1/1111は既存のDOM・描画・省略を維持する。
@@ -144,7 +144,7 @@ npm test **563/563成功**、npm run build成功（既存チャンク/動的impo
 - PostCardでkind30023の`articleReferences(note)`を利用し、既存`.post-top > .post-badges`内の同じReference／Mentionボタンへ渡す。日時は左、バッジは右。どちらも対象が1件以上なら1個だけ表示する。kind16外側カードへは渡さない。
 - 記事のAST解析結果に`mentions`を追加し、本文に採用したユーザー参照を出現順に共有する。pubkey重複排除・ヒントの補完は既存mentionReferencesの処理を`uniqueMentionReferences`へ抽出して共用。通常kind1/1111の判定条件・一覧順序は変更しない。
 - ヘッダーReferenceは既存ReferenceContext.openで一覧へ、Mentionは既存UserInfoContextで宛先一覧へ進む。Referenceの重複排除・最大32件・5件ずつの一覧取得、記事側の既存16ユーザー参照上限、既存プロフィールキュー・名前順序を維持する。バッジのための再解析・新規取得は追加しない。
-- ArticleBodyの各Referenceは日時＋本文先頭1行のQuotePreviewのみ。個別バッジ、onClick、tabIndexを削除した。カードにbutton/role=buttonを付けず、選択を禁止するCSSやホバー操作表現も追加しない。プレビュー内の共通Webリンク／ユーザー名の独立操作は維持する。
+- ArticleBodyの各Referenceは共通のQuotePreviewと本文展開ボタンを使用。個別バッジ、onClick、tabIndexを削除した。カードにbutton/role=buttonを付けず、選択を禁止するCSSやホバー操作表現も追加しない。プレビュー内の共通Webリンク／ユーザー名の独立操作は維持する。
 - 本文内Mentionは従来のProfileMentionで、クリックした1人のユーザー情報を開く。ヘッダーMentionはAST由来の重複排除済み一覧を開く。コード／通常Markdownリンクの除外、参照位置・順序、HTML安全性、content/tags不変は維持。
 - 記事の最新版/固定版解決、kind16送信、Repostバッジ、TLプレーン表示、通信上限、モーダル構造・テーマには変更しない。既存ヘッダーのflex-wrapを再利用するため、新しい位置調整CSSは不要。
 

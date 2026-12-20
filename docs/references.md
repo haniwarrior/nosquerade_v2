@@ -10,7 +10,8 @@
 - 表示名の優先順位はdisplay_name→displayName→name→username。制御文字検査・128コードポイント上限・短縮npubフォールバックを維持。プロフィールの独立した@username行は従来の役割を維持する。
 - note／neventはReference。既存のqタグおよびPrimal互換Quoteに対応するIDを先に除外する。Reply／Repost判定を変更しない。naddr、不正なURIは原文を保持する。
 - 参照は登場順・ID重複排除。32件まで（既存本文の128トークン等の上限も適用）。上限を超える新しい参照は原文テキストとして残す。元イベントは変更しない。
-- 本文の参照位置にQuotePreviewを再利用し、日時＋先頭1行を表示。CSSのnowrap／text-overflowで幅に応じて省略し、改行後にも文章がある場合は先頭行に…を加える。短文には付けない。内側では参照カードを再帰生成しない。
+- 本文の参照位置にQuote・Repostと同じQuotePreviewを表示する。日時と複数行の本文を表示し、長文はPostBodyで中間を省略して「全文を表示」で開く。URL・メディアリンク・Mention・ハッシュタグ・絵文字・CWを共通描画する。内側の参照はリンクに留める。
+- compact指定は画面外での取得中止・解放と識別用のクラスに使う。sfx-songは引き続き専用カードで表示し、JP-04の親取得は再生操作時に限る。表示する行が増えると表示範囲内のプロフィールや絵文字画像の読み込みが増える場合がある。参照取得の上限と共有キャッシュは維持する。
 - aboutは同じ抽出・重複排除を使い、通常の埋め込みカードで本文を表示する。Referenceバッジは付けない。
 
 ## モーダルと取得
@@ -25,7 +26,7 @@
 
 - 単体：分類、Quote除外、ヒント、重複、上限、表示名、about、5件追加、失敗位置、戻る、循環、キャンセル、kindフォールバック。
 - ローカルWebSocket：実REQのids／kinds／limit、初回5件・追加5件、共有接続1本、有限同時購読、キャッシュ再利用、CLOSE、TL非挿入を検証。公開リレーへ投稿しない。
-- Safari：tests/references.html（1025px）とtests/references-mobile.html（320px、こたつ配色）の両方でPASS。本文Mentionの復号先、1行表示、短文／改行後の省略、5→10→12件、共通フッター、全文、一覧スクロール、横はみ出しなし、終了後の位置復元を確認。
+- Safari：tests/references.html（1025px）とtests/references-mobile.html（320px、こたつ配色）の両方でPASS。本文Mentionの復号先、当時の1行表示（現在は複数行）、5→10→12件、共通フッター、全文、一覧スクロール、横はみ出しなし、終了後の位置復元を確認。
 - iPhone実機・PWA、外部署名拡張を伴うReference内の全操作の実送信は未確認。UIページはモック取得／Contextであり、実サービス通信・支払いは行わない。既存送信系の模擬Signer／リレー回帰テストは全体テストで確認する。
 
 最終確認：npm testは522/522成功、npm run build成功、git diff --check成功。並列実行時に既存のReplyResolver（20ms待機）と公開Zap（有限待機）のテストが各1回タイムアウト／待機不足となったが、最終の全体再実行は成功。対象の本体処理や待機値は変更していない。ビルドの既存チャンクサイズ・動的import警告は残る。
@@ -48,7 +49,7 @@ Quoteのqタグの著者、同一IDのneventの著者・kindを統合して取�
 
 `external-comment.test.ts`でスコープ・不正データ・署名・ID・著者・kind・キャッシュ隔離・操作制限・既存返信範囲を検証。`external-comment-network.test.ts`はローカルWSで実際のREQ、未指定時の[1]→[1111]、署名不正の拒否、共有接続とLRU、CLOSEとキャンセル、TL非挿入を検証する。既存のReference追加5件／順序／失敗位置テストも実行する。
 
-Safariの`tests/external-comments.html`（1025px）と`external-comments-mobile.html`（320px・こたつ配色）でPASS。実イベントのQuote埋め込み・詳細、nevent除去、Referenceの1行省略・全文一覧、Reply／Quoteの無効化、横はみ出しなしを確認。ブラウザーの取得は模擬Repositoryであり、公開リレーへの自動投稿・送金は行わない。iPhone実機・PWAは未確認。
+Safariの`tests/external-comments.html`（1025px）と`external-comments-mobile.html`（320px・こたつ配色）でPASS。実イベントのQuote埋め込み・詳細、nevent除去、当時のReferenceの1行省略（現在は複数行）・全文一覧、Reply／Quoteの無効化、横はみ出しなしを確認。ブラウザーの取得は模擬Repositoryであり、公開リレーへの自動投稿・送金は行わない。iPhone実機・PWAは未確認。
 
 同一IDへの未指定kind検索と明示1111検索が同時に走る場合、kind:1の未発見結果を1111の取得へ流用しないよう、共有中の要求キーをID＋要求kind（1111は表示／通常用途も区別）にした。同じkind・同じ用途は共有し、LRUは引き続きID共通。previewの1並列／待機32とforegroundの既存枠は維持する。この競合についても回帰テストを追加した。
 
@@ -288,3 +289,7 @@ CoordinateReadiness、PreviewQueue、Repository、mainの復元バインド、cl
 ## naddrページとの共有（2026-12-07）
 
 本文と単独ページはdecodeAddressReference/DisplayReference・同一座標キー・Repository・eventLookupを共有する。getPageの入口で有効座標を許可し、ID未設定を理由に拒否しない。新しい検証/取得経路は増設しない。認証復元待ち・直近応答元選択・世代管理・部分応答・TTLと通信予算を維持する。固定IDのnevent/noteは座標へ変換しない。naddr単独ページは取得後もアドレスURLを保持し、カード操作には実イベント原本を渡す。[単独ページ記録](event-pages.md)参照。
+
+## 埋め込みカードの配置
+
+前後の本文と埋め込みカードを原文順に配置し、全体で省略を判定する。親の省略境界にかかるカードはブロックごと省略し、取得後の高さ変化も反映する。カード内の長文は独立して展開できる。高さ計測と回帰テストは[本文の中間省略](body-fold-and-modal.md)を参照。

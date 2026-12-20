@@ -1,0 +1,9 @@
+{
+  "content": "最近のホットな話題をお知らせします。 #hotpostrank\nNo1: 2 reposts 8 reactions\n  nostr:note1wkhcgqfls3k8wx4r7czadj0yr296ds3evlpf492vzedt7xpmlefskzlcge\nNo2: 8 reactions\n  nostr:note1d0y5r2wwqsu7vc5r25wxuxptwq98nmy0up0k8p29ltue70whf07sw5xwew\nNo3: 7 reactions\n  nostr:note12fu3z5x5es7hm9pkgdr09mxrf2206gafwsgh6rrsthugt2hv4qxqr5eal6\nNo4: 6 reactions\n  nostr:note12hqe0pvqq8p98882f70tfec25mna6vd8c9gu77de5yxvuz2zh2pq88fy5e\nNo5: 6 reactions\n  nostr:note1pe43k0z5l66tzm3k300yc3m9pj989fx562fr8tw9j07nw2g79cdq8vjmu8\nNo6: 5 reactions\n  nostr:note1dla7vsgsqzvua3fg5zltwfp2ajy40tn0e3ys7naxwnejnlgp88gsn2jals\nNo7: 1 reposts 4 reactions\n  nostr:note1faudrdrtrpnj0pqefzul0pzqwm93cdzrcnq2r55dzyetxt4qrztsum47ys\nNo8: 4 reactions\n  nostr:note10gl3xsfrflqadupygt70dvarwz6rklztmzym9l8eyc8dtesygatsjcjfu0\nNo9: 4 reactions\n  nostr:note1c72eqp8jyt8p3q8dgrjsf4sv5j9mwck3sva2hmkkwayzh84ld86sxvkdsd\nNo10: 1 reposts 2 reactions\n  nostr:note1lyz2t64hwsg36vzgzlt32r2yp8z6hdpwyeyw29zneu23304t6s2skj2css\n",
+  "created_at": 1797735614,
+  "id": "7e08128bd72937ed829face1c22396cc5cddf5886c8ff23362311e80e15b67a0",
+  "kind": 1,
+  "pubkey": "774c67bfd51e3c1fb52e88a6ece8909062f4e6e0ee1b8f9314dfa827f487459e",
+  "sig": "3d1c42ee014016964f87e96b9cf734ad710703b16cab556287d5d59d68c8306984e0d580f57f15277c5007d0345f704835997a7368a8964c71ce9e0e9a2fbacc",
+  "tags": [["t","hotpostrank"]]
+}

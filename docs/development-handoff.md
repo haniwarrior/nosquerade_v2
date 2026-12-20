@@ -179,7 +179,8 @@ npm test 919件成功・失敗0。ビルドと git diff --check 成功。模擬A
 - テキスト入力は`--shadow-input`の**内側の影**、ボタンは`--shadow-button`の**外側の影**。意図的な除外（透明edge・switch・本文リンク等）は維持。個別の色・影の複製や!importantで競合を隠さない。
 - `button-neutral`、共有トークン、通常／こたつ、hover／active／disabled／focus、`prefers-reduced-motion`を使う。設定の汎用button装飾をスワイプ用部品へ戻さない。
 - `modal-titlebar`は14px・weight400・上下8px、左右28pxの同幅トラックで中央配置。native dialogのtop layer、下スワイプ・Escape・背景クリック・フォーカス復元・body固定の既存処理を再利用する。ただし低評価警告は選択必須の例外。
-- 本文「全文を表示」・CW「内容を表示」は本文幅約2/3・中央。長文の先頭／末尾省略、展開後ボタン消去、スクロール保持を維持。
+- 本文「全文を表示」とCWの展開ボタンは本文幅約2/3・中央。CWは警告理由をボタン内だけに表示し、理由が空なら「内容を表示」。長い理由は折り返す。
+- ReferenceはQuotePreviewの表示範囲による取得制御を保ち、Quote・Repostと同じ複数行本文と長文の中間省略を使用する。親本文はReferenceを含む全体高で中間省略する。境界をまたぐカードは単位ごと除外し、区間別に省略しない。10件の実投稿は `tests/references.html?rank` で確認する。子参照はリンクに留め、曲は専用カードを維持する。長文の先頭／末尾省略、展開後ボタン消去、スクロール保持を維持。
 - モバイル編集欄は`--font-input-size`によるcomputed 16px以上。ユーザーのズームは無効化しない。visualViewport監視・キーボード非表示制御は共通処理を使う。
 - 通常メニューは他者4ボタン224px／自分3ボタン172px／未ログイン2ボタン120px。44px・gap8px、PC12px・touch28px、260ms・overshoot8px。複数同時openは禁止、旧closeと新openは同時進行。
 - TL更新保留は`holdUpdates`の既存リース。受信は止めず、最後の閉じアニメーション終了まで保持。独立した新着バッファを追加しない。

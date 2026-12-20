@@ -20,8 +20,6 @@ button.post-url--media:focus-visible { outline: 2px solid #94a3b8; outline-offse
 
 .post-profile button.about-profile { font: inherit; color: inherit; }
 .post-profile button.about-profile:not(:disabled) { cursor: pointer; }
-.post-body.post-body--single-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.post-body--single-line [data-body-token] { white-space: nowrap; }
 
 a.hashtag, .article-body a.hashtag { color: var(--color-button-primary); text-decoration: none; }
 :root[data-kotatsu="on"] a.hashtag { color: var(--color-switch-on); }

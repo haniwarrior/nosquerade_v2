@@ -50,12 +50,15 @@ async function run(){
       document.querySelector<HTMLButtonElement>('.post-modal__close')!.click();await wait(()=>!document.querySelector('dialog[open]'));
       const q=document.querySelector(`[data-event-id="${outerQuote.id}"]`)!;q.scrollIntoView();
       await wait(()=>q.querySelector('.quote-card .post-body'));
-      check(q.querySelector('.quote-card .post-body')!.textContent==='1行目\n\n2行目','inner quote formatting');
+      check(q.querySelector('.quote-card .post-body')!.textContent==='1行目\n\n2行目\n参照イベントを表示\n\n','inner quote formatting with nested link');
       q.querySelector<HTMLElement>('.quote-card')!.click();check(!document.querySelector('dialog[open]'),'quote inner must not open modal');
+      // Let the previous modal's deferred feed restoration finish before recording the new anchor.
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      q.scrollIntoView({block:'center',behavior:'instant'});
       const saved=window.scrollY;q.querySelector<HTMLButtonElement>('.quote-badge')!.click();await wait(()=>document.querySelector('dialog .post-body')?.textContent===quotePresentation(quoted).content);
-      document.querySelector<HTMLButtonElement>('.post-modal__close')!.click();await wait(()=>!document.querySelector('dialog[open]'));check(Math.abs(window.scrollY-saved)<2,'scroll restored');
+      document.querySelector<HTMLButtonElement>('.post-modal__close')!.click();await wait(()=>!document.querySelector('dialog[open]'));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));check(Math.abs(window.scrollY-saved)<2,'scroll restored '+saved+' to '+window.scrollY);
       const n=document.querySelector(`[data-event-id="${nested.id}"]`)!;n.scrollIntoView();await wait(()=>n.querySelector('.quote-card .post-body'));check(n.querySelectorAll('.quote-card').length===1,'no recursive preview');
-      const fail=document.querySelector(`[data-event-id="${missing.id}"]`)!;fail.scrollIntoView();await wait(()=>fail.textContent?.includes('元投稿を取得できませんでした'));
+      const fail=document.querySelector(`[data-event-id="${missing.id}"]`)!;fail.scrollIntoView();await wait(()=>fail.textContent?.includes('元投稿の投稿が見つかりませんでした。'));
       const l=document.querySelector(`[data-event-id="${longRepost.id}"]`)!;l.scrollIntoView();await wait(()=>l.querySelector('.quote-card .post-body'));const longBody=l.querySelector<HTMLElement>('.post-body')!;if(longBody.dataset.bodyMode==='collapsed'){longBody.querySelector<HTMLButtonElement>('button')!.click();await wait(()=>longBody.dataset.bodyMode==='expanded');}check([...longBody.querySelectorAll('[data-body-token]')].map(n=>n.textContent).join('')===long.content,'long body intact');
       status.textContent='UI検証成功：バッジ・表示専用カード・文字選択・埋め込みREQなし・Reply/戻る・Quote整形・1段表示・失敗状態・長文・スクロール復元';
       window.scrollTo(0,0);
