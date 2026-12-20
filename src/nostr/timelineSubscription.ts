@@ -9,7 +9,7 @@ import type {Diagnostic} from '../diagnostics';
 import {planTimeline,reqBytes,timelineFilters} from './timelinePlan';
 let sequence=0;
 /** A bounded group on each configured read relay. No polling or retry on CLOSED. */
-export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonly string[],urls:readonly string[],diagnostic?:Diagnostic,lookup?:Lookup,known=store.findEvent){
+export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonly string[],urls:readonly string[],diagnostic?:Diagnostic,lookup?:Lookup,known=store.findEvent,unfiltered=false){
   const generic=lookup?new GenericRepostResolver(lookup,known):undefined;
   const admission=new AbortController();
   const all=new Subscription(),allowed=new Set(authors);let ended=false;
@@ -25,13 +25,13 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
       const info=cached??await Promise.race([Nip11Registry.getOrFetch(url),new Promise<undefined>(r=>{timer=setTimeout(()=>r(undefined),1500);all.add(()=>clearTimeout(timer));})]);
       clearTimeout(timer);if(ended)return;
       diagnostic?.('timeline.nip11.end',{relay:url,available:!!info});
-      const plan=planTimeline(authors,info?.limitation);
+      const plan=planTimeline(authors,info?.limitation,unfiltered);
       diagnostic?.('timeline.plan',{relay:url,authors:authors.length,parts:plan.parts.length,maxBytes:plan.maxBytes,capacity:plan.capacity,nip11:!!info});
       if(plan.error){report.error=plan.error;report.failedAuthors=authors.length;report.waitingAuthors=0;publish();return;}
       const parts=plan.parts.map(part=>({part,id:`f${(++sequence).toString(36)}`,state:'queued' as 'queued'|'sent'|'live'|'closed',group:new Subscription(),reason:''}));
       const short=info?.limitation?.max_subid_length;
       if(parts.some(p=>(typeof short==='number'&&`${p.id}:0`.length>short)||reqBytes(`${p.id}:0`,p.part)>plan.maxBytes)){
-        report.error=`リレーのREQサイズまたは購読ID長の制約に適合しません。全${authors.length}人がこのリレーでは未購読です。`;report.failedAuthors=authors.length;report.waitingAuthors=0;publish();return;
+        report.error=unfiltered?"闇鍋のREQサイズまたは購読ID長が上限を超えます。":`リレーのREQサイズまたは購読ID長の制約に適合しません。全${authors.length}人がこのリレーでは未購読です。`;report.failedAuthors=authors.length;report.waitingAuthors=0;publish();return;
       }
       report.parts=parts.length;
       let delayed=false,connectionIssue:string|undefined;
@@ -41,7 +41,8 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
         report.failedAuthors=parts.filter(p=>p.state==='closed').reduce((n,p)=>n+p.part.authors.length,0);
         report.waitingAuthors=parts.filter(p=>p.state==='queued').reduce((n,p)=>n+p.part.authors.length,0);
         const rejected=parts.filter(p=>p.state==='closed');
-        report.error=connectionIssue?`${connectionIssue} 全${authors.length}人がこのリレーでは接続回復まで受信できません。`:rejected.length?`${rejected.length}/${parts.length}分割が拒否・終了し、${report.failedAuthors}/${authors.length}人がこのリレーでは未購読です。${[...new Set(rejected.map(p=>p.reason))].join(' / ').slice(0,240)}`:delayed&&(report.waitingAuthors||report.confirmed<parts.length)?`購読開始待ち${report.waitingAuthors}人、EOSE確認${report.confirmed}/${parts.length}分割です。接続・NIP-11待機やリレー応答を確認してください。`:undefined;
+        if(unfiltered)report.error=(connectionIssue??(rejected.length?'闇鍋の購読が拒否・終了されました。':delayed&&!report.confirmed?'闇鍋の購読開始を確認中です。':undefined));
+        else report.error=connectionIssue?`${connectionIssue} 全${authors.length}人がこのリレーでは接続回復まで受信できません。`:rejected.length?`${rejected.length}/${parts.length}分割が拒否・終了し、${report.failedAuthors}/${authors.length}人がこのリレーでは未購読です。${[...new Set(rejected.map(p=>p.reason))].join(' / ').slice(0,240)}`:delayed&&(report.waitingAuthors||report.confirmed<parts.length)?`購読開始待ち${report.waitingAuthors}人、EOSE確認${report.confirmed}/${parts.length}分割です。接続・NIP-11待機やリレー応答を確認してください。`:undefined;
         publish();
       };
       all.add(rx.createConnectionStateObservable().subscribe(({from,state})=>{
@@ -70,7 +71,7 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
         all.add(part.group);
         const req=createRxForwardReq(part.id);
         part.group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{
-          if(ended||part.state==='closed'||!allowed.has(event.pubkey))return;
+          if(ended||part.state==='closed'||(!unfiltered&&!allowed.has(event.pubkey)))return;
           if(event.kind===16){void generic?.resolve(event,admission.signal).then(valid=>{if(valid&&!ended&&part.state!=='closed'){recordEventSource(event,url);store.receive(event);}});}
           else if(supportedPost(event,store.findEvent)){recordEventSource(event,url);store.receive(event);}
         }));
@@ -78,7 +79,7 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
       }
       update();
     };
-    void begin().catch(()=>{if(ended)return;report.error=`購読計画を開始できません。全${authors.length}人がこのリレーでは未購読です。`;report.failedAuthors=authors.length;report.waitingAuthors=0;publish();});
+    void begin().catch(()=>{if(ended)return;report.error=unfiltered?"闇鍋の購読計画を開始できません。":`購読計画を開始できません。全${authors.length}人がこのリレーでは未購読です。`;report.failedAuthors=authors.length;report.waitingAuthors=0;publish();});
   }
   publish();
   return ()=>{ended=true;admission.abort();generic?.dispose();all.unsubscribe();store.setTimelineReports([]);};

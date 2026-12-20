@@ -12,6 +12,7 @@ export type RelayView = { url: string; state: ConnectionState; closed: boolean }
 export interface TimelineReport {url:string;totalAuthors:number;parts:number;sent:number;confirmed:number;failedAuthors:number;waitingAuthors:number;error?:string}
 export interface ReactionReport {url:string;status:'planning'|'sent'|'live'|'skipped'|'closed'|'error';message?:string}
 export interface TimelineSnapshot {
+  yaminabe?:boolean;
   inboxNotes?:readonly Note[];inboxPendingCount?:number;
   visibleNotes?:readonly Note[];visiblePendingCount?:number;
   owner?:string; restoration?:{token:number;position?:ScrollPosition};
@@ -55,17 +56,18 @@ export class TimelineStore {
     const valid=notes.filter(n=>[1,1111].includes(n.kind)&&!isExpired(n)&&supportedPost(n,this.knownEvent)&&(directOwn(n,owner,this.knownEvent)||ownMention(n,owner)));
     this.inboxPending=bounded([...new Map([...valid,...this.inboxPending].map(n=>[n.id,n])).values()].filter(n=>!this.inboxShown.some(e=>e.id===n.id)),100,2*1024*1024);this.publish({});
   };
-  retainedEvents=()=>[...new Map([...this.snapshot.notes,...this.pending,...this.inboxShown,...this.inboxPending].map(n=>[n.id,n])).values()];
+  private inboxSource=(n:Note)=>!this.snapshot.yaminabe||this.filter?.authors.has(n.pubkey);
+  retainedEvents=()=>[...new Map([...[...this.snapshot.notes,...this.pending].filter(this.inboxSource),...this.inboxShown,...this.inboxPending].map(n=>[n.id,n])).values()];
   setReplyFilter=(owner:string|undefined,authors:readonly string[],settings:ReplyFilterSettings,known?:Known,mentions:ReplyFilterSettings=replyFilterSettings(null))=>{this.filter={owner,authors:new Set(authors),settings,mentions,known};this.refreshReplyView();};
   rememberReplyParent=(event:Note)=>{this.parents.delete(event.id);this.parents.set(event.id,event);let size=[...this.parents.values()].reduce((n,e)=>n+bytes(e),0);while(this.parents.size>PARENT_COUNT+INBOX_PARENT_COUNT||size>PARENT_BYTES+INBOX_PARENT_BYTES){const id=this.parents.keys().next().value!;size-=bytes(this.parents.get(id)!);this.parents.delete(id);}this.refreshReplyView();};
-  private visible=(notes:readonly Note[])=>notes.filter(n=>this.showMute(n)&&(!this.filter||showHome(n,this.filter.owner,this.filter.authors,this.filter.settings,this.filter.mentions,this.knownEvent)));
+  private visible=(notes:readonly Note[])=>notes.filter(n=>this.showMute(n)&&(this.snapshot.yaminabe||!this.filter||showHome(n,this.filter.owner,this.filter.authors,this.filter.settings,this.filter.mentions,this.knownEvent)));
   refreshReplyView=()=>{
-    for(const n of [...this.snapshot.notes,...this.pending])this.addInbox(n);
+    for(const n of [...this.snapshot.notes,...this.pending])if(this.inboxSource(n))this.addInbox(n);
     const notes=this.visible(this.snapshot.notes),pending=this.visible(this.pending).length,inbox=this.inboxVisible(this.inboxShown),inboxPending=this.inboxVisible(this.inboxPending).length;
     if(this.snapshot.visibleNotes?.length===notes.length&&this.snapshot.visibleNotes.every((n,i)=>n===notes[i])&&this.snapshot.visiblePendingCount===pending&&this.snapshot.inboxPendingCount===inboxPending&&this.snapshot.inboxNotes?.length===inbox.length&&this.snapshot.inboxNotes.every((n,i)=>n===inbox[i]))return;
     this.publish({visibleNotes:notes,visiblePendingCount:pending});
   };
-  private foreign=(n:Note)=>!!this.filter&&n.kind!==7&&n.pubkey!==this.filter.owner&&!this.filter.authors.has(n.pubkey);
+  private foreign=(n:Note)=>!this.snapshot.yaminabe&&!!this.filter&&n.kind!==7&&n.pubkey!==this.filter.owner&&!this.filter.authors.has(n.pubkey);
   private atTop = true;
   private updateHolds=new Set<symbol>();
   /** Additional UI reasons share the existing pending buffers; pause(false) cannot release them. */
@@ -98,8 +100,22 @@ export class TimelineStore {
     const notes=this.snapshot.notes.filter(valid),pending=this.pending.filter(valid);
     if(notes.length!==this.snapshot.notes.length||pending.length!==this.pending.length){this.pending=pending;this.publish({notes,pendingCount:pending.length,pendingOverflow:pending.length>0&&this.snapshot.pendingOverflow});}
   };
+  // Only the normal home can enter IndexedDB. Keep at most one cache-sized slice
+  // while the open feed is active; inbox and personal reactions stay live.
+  private normalHome:readonly Note[]=[];
+  cacheNotes=()=>this.snapshot.yaminabe?[...this.normalHome,...this.snapshot.notes.filter(n=>n.kind===7)]:this.snapshot.notes;
+  setYaminabe=(value:boolean)=>{
+    if(!!this.snapshot.yaminabe===value)return;
+    this.restoring=false;
+    if(value)this.normalHome=bounded(this.snapshot.notes.filter(n=>n.kind!==7),HISTORY_LIMIT);
+    const notes=this.select([...this.snapshot.notes.filter(n=>n.kind===7),...(value?[]:this.normalHome.filter(n=>!isExpired(n)))],VISIBLE_LIMIT);
+    if(!value)this.normalHome=[];
+    this.pending=this.pending.filter(n=>n.kind===7);
+    this.seen=new Set([...notes,...this.pending].map(n=>n.id));
+    this.publish({yaminabe:value,notes,pendingCount:this.pending.length,pendingOverflow:false,restoration:undefined});
+  };
   reset = (keepReactions=false,owner=this.snapshot.owner) => {
-    this.restoring=false;this.parents.clear();this.inboxShown=[];this.inboxPending=[];this.inboxVisited=false;this.inboxAtTop=false;this.feedTab='home';
+    this.normalHome=[];this.restoring=false;this.parents.clear();this.inboxShown=[];this.inboxPending=[];this.inboxVisited=false;this.inboxAtTop=false;this.feedTab='home';
     this.pending=keepReactions?this.pending.filter(n=>n.kind===7):[];this.seen.clear();
     const notes=keepReactions?this.snapshot.notes.filter(n=>n.kind===7):[];
     for(const n of [...notes,...this.pending])this.seen.add(n.id);
@@ -114,6 +130,10 @@ export class TimelineStore {
   restore=(notes:readonly Note[],position?:ScrollPosition,parents:readonly Note[]=[])=>{
     for(const parent of parents)this.rememberReplyParent(parent);
     notes=notes.filter(n=>n.kind===7||supportedPost(n,id=>notes.find(e=>e.id===id)));
+    if(this.snapshot.yaminabe){
+      this.normalHome=bounded(notes.filter(n=>n.kind!==7),HISTORY_LIMIT);
+      notes=notes.filter(n=>n.kind===7);position=undefined;
+    }
     if(!notes.length)return;
     this.restoring=true;this.atTop=false;
     const known=new Map([...this.snapshot.notes,...notes].map(n=>[n.id,n]));
@@ -139,7 +159,7 @@ export class TimelineStore {
   private inboxVisible=(notes:readonly Note[])=>this.filter?notes.filter(n=>this.showMute(n)&&!isExpired(n)&&showInbox(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.filter!.mentions,this.knownEvent)):[];
   private publish(update: Partial<TimelineSnapshot>) {
     this.snapshot = { ...this.snapshot, ...update };
-    for(const n of [...this.snapshot.notes,...this.pending])this.addInbox(n);
+    for(const n of [...this.snapshot.notes,...this.pending])if(this.inboxSource(n))this.addInbox(n);
     const inbox=this.inboxVisible(this.inboxShown),previous=this.snapshot.inboxNotes;this.snapshot={...this.snapshot,inboxNotes:previous?.length===inbox.length&&previous.every((n,i)=>n===inbox[i])?previous:inbox,inboxPendingCount:this.inboxVisible(this.inboxPending).length};
     if(this.filter||this.mute){const visible=this.visible(this.snapshot.notes);const old=this.snapshot.visibleNotes;this.snapshot={...this.snapshot,visibleNotes:old?.length===visible.length&&old.every((n,i)=>n===visible[i])?old:visible,visiblePendingCount:this.visible(this.pending).length};}
     this.listeners.forEach(listener => listener());
@@ -157,7 +177,7 @@ export class TimelineStore {
     return bounded([...history,...notes.filter(n=>n.created_at>this.startedAt)],count);
   }
   receive = (event: Note) => {
-    this.addInbox(event);
+    if(this.inboxSource(event))this.addInbox(event);
     if (isExpired(event) || (!supportedPost(event,this.knownReactionTarget??this.findEvent) && event.kind!==7) || this.seen.has(event.id) ||
         this.snapshot.notes.some(n => n.id === event.id) || this.pending.some(n => n.id === event.id)) return;
     if(event.kind===7&&!reactionTarget(event,this.reactionOwner,this.knownReactionTarget??this.findEvent))return;

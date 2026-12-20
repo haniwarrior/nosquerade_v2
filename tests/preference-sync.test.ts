@@ -8,7 +8,7 @@ import {seckeySigner} from '@rx-nostr/crypto';
 const custom={shortcode:'cat',url:'https://example.org/cat.png',coordinate:'30030:'+'2'.repeat(64)+':cats'};
 for(const noss of [false,true])test('public allowlist and account signer '+(noss?'NossKey':'NIP-07'),async()=>{
  const f=await fixture(noss);
- f.composer.setKotatsu(true);f.composer.setDraft('secret');f.composer.setDefaultReaction({...custom,title:'secret'} as any);
+ f.account.setYaminabe(true);f.composer.setKotatsu(true);f.composer.setDraft('secret');f.composer.setDefaultReaction({...custom,title:'secret'} as any);
  f.memory.set('low-rating','secret');f.memory.set('private-bookmarks','secret');
  assert.ok(!f.calls.includes(30078));assert.equal(f.flags.signs,0);
  assert.equal(await f.sync.run('save'),'設定を保存しました');

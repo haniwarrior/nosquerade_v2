@@ -2,6 +2,12 @@
 
 確認日：2026-12-20（日本時間）。この文書は実装指示ではなく、現在のコード・README・関連docsを基にした現行状態の要約。過去の段階別記録と異なる場合は、本書の現行仕様と実コードを優先する。
 
+## 闇鍋モードの保守
+
+「闇鍋にする」はこたつ直下の共通スイッチ。初期OFF、localStorageの `nosquerade:yaminabe:<pubkey>` に保存し、kind:30078の許可リストに加えない。AccountController → watchFollowTimeline → setTimeline の明示フラグだけでホームのauthors省略を許可する。空のフォロー集合を闇鍋の判定に使わない。自分宛て・Reactionには元のフォロー集合を渡す。
+
+[ホーム購読](follow-timeline.md)と[キャッシュ境界](timeline-persistence.md)を参照。変更時は tests/follow-timeline.test.ts のローカルリレーで旧購読終了・遅延イベント・高流速・保存分離を確認し、設定の表示順、両テーマ、同期対象外も検証する。
+
 ## 1. 最初に確認すること
 
 - 実リポジトリ：`/Users/haniwar/nosquerade_v2`（`~/nosquerade_v2/`）。チャット用のDocuments配下のcwdと混同せず、Git・npmはこのリポジトリで実行する。

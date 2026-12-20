@@ -108,3 +108,49 @@ test('account binding never requests a global feed: waits for list, retains on f
     account.logout();release!();await settle();assert.equal(r.requests.length,3);assert.equal(store.getSnapshot().notes.length,0);
   }finally{binding.unsubscribe();account.dispose();client();await r.close();}
 });
+
+test('闇鍋 is account-local and starts without kind 3; mode changes replace only home',async()=>{
+  const r=await relay(),store=new TimelineStore(0,[r.url]),client=createTimelineClient(store,{relays:[r.url],websocketCtor:WebSocket});
+  const memory=new Map<string,string>(),preferences=new Preferences({getItem:k=>memory.get(k)??null,setItem:(k,v)=>{memory.set(k,v);},removeItem:k=>{memory.delete(k);}});
+  const account=new AccountController({preferences,provider:()=>({getPublicKey:async()=>a}),setRelays:()=>{},query:async()=>({complete:false,responded:0,total:1})});
+  const binding=watchFollowTimeline(account,client.setTimeline);
+  try{
+    await account.login();await wait(()=>account.getSnapshot().follow.status==='error');
+    assert.equal(account.getSnapshot().yaminabe,false);assert.equal(r.requests.length,0);
+    account.setYaminabe(true);assert.equal(preferences.yaminabe(b),false);assert.equal(preferences.kotatsu(a),false);
+    await wait(()=>r.requests.length===1);const first=r.requests[0];
+    assert.deepEqual(first.message.slice(2),[{kinds:[1,6,1111,1068],limit:90},{kinds:[16],limit:10}]);
+    const signer=seckeySigner('7'.repeat(64)),created_at=Math.floor(Date.now()/1000);
+    const one=await signer.signEvent({kind:1,created_at,content:'outside',tags:[]});
+    const reply=await signer.signEvent({kind:1,created_at,content:'reply',tags:[['e',one.id,'','reply']]});
+    const mention=await signer.signEvent({kind:1,created_at,content:'#[0]',tags:[['p',a],['content-warning','CW']]});
+    const none={scope:'none' as const,includeOwn:false};
+    client.setReplyFilter(a,none,none);
+    for(const event of [one,reply,mention,one])send(first,event);
+    await wait(()=>store.getSnapshot().visibleNotes?.length===3);
+    assert.equal(store.inboxEvents().length,0);assert.equal(store.cacheNotes().length,0);
+    assert.deepEqual(store.findEvent(mention.id)?.tags,mention.tags);
+    store.setMuteFilter(a,k=>k!==one.pubkey);assert.equal(store.getSnapshot().visibleNotes?.length,0);
+    store.setMuteFilter(a);client.setTimeline(a,[b],true,true);await settle();assert.equal(r.requests.length,1);
+    client.setTimeline(a,[b]);await wait(()=>r.requests.length===2);
+    assert.deepEqual(r.requests[1].message[2].authors,[b]);
+    assert.ok(r.closes.includes(first.message[1])||first.ws.readyState!==1);
+    if(first.ws.readyState===1)send(first,one);await settle();assert.equal(store.getSnapshot().notes.length,0);
+    account.logout();await account.login();await wait(()=>r.requests.length===3);
+    assert.equal(account.getSnapshot().yaminabe,true);assert.ok(!('authors' in r.requests[2].message[2]));
+    account.setYaminabe(false);await wait(()=>r.wss.clients.size===0);assert.equal(preferences.yaminabe(a),false);
+  }finally{binding.unsubscribe();account.logout();client();await r.close();}
+});
+
+test('闇鍋 keeps normal cache isolated, restores scopes and bounds high traffic',()=>{
+  const store=new TimelineStore(0,[]),none={scope:'none' as const,includeOwn:false};
+  store.reset(false,a);store.setReplyFilter(a,[b],none,undefined,none);
+  const normal={...sample(b,1),content:'#[0]',tags:[['p',a]]};
+  store.setYaminabe(true);store.restore([normal]);assert.equal(store.getSnapshot().notes.length,0);
+  const flood=(offset:number)=>{for(let i=1;i<=220;i++)store.receive({...sample('e'.repeat(64),1),id:(i+offset).toString(16).padStart(64,'0'),created_at:i+offset});};
+  flood(0);assert.equal(store.getSnapshot().visibleNotes?.length,200);
+  store.pause(true);flood(220);assert.equal(store.getSnapshot().pendingCount,200);assert.ok(store.getSnapshot().pendingOverflow);
+  assert.deepEqual(store.cacheNotes(),[normal]);store.setYaminabe(false);
+  assert.equal(store.getSnapshot().pendingCount,0);assert.deepEqual(store.getSnapshot().notes,[normal]);
+  assert.equal(store.getSnapshot().visibleNotes?.length,0);
+});

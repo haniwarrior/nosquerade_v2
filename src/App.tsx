@@ -158,7 +158,7 @@ export function App({ queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate
   useEffect(()=>{if(mutes&&zapAuthor.current&&mutes.display(zapAuthor.current,accountState?.pubkey??null)!=='show')zapController?.close();},[mutes,muteState,accountState?.pubkey,zapController]);
   useLayoutEffect(()=>{if(!mutes)return;const sync=()=>store.setMuteFilter(accountState?.pubkey,key=>mutes.display(key,accountState?.pubkey??null)==='show');const off=mutes.subscribe(sync);sync();return ()=>{off();store.setMuteFilter(undefined);};},[mutes,store,accountState?.pubkey]);
 
-  const feed=accountState?followTimeline(accountState):undefined;
+  const feed=accountState?.yaminabe?undefined:accountState?followTimeline(accountState):undefined;
   const [users,setUsers]=useState<readonly ProfileReference[]>();
   const userOpener=useRef<HTMLElement|null>(null),userKeyboard=useRef(true),userOrigin=useRef<UserInfoOrigin>('mention');
   const openUsers=useCallback((references:readonly ProfileReference[],opener:HTMLElement,keyboard=true,origin:UserInfoOrigin='mention')=>{userOrigin.current=origin;userKeyboard.current=keyboard;store.pause(true);userOpener.current=opener;setMedia(undefined);setUsers(references);},[store]);
@@ -223,6 +223,10 @@ export function App({ queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate
   const subscribeHome=useCallback((notify:()=>void)=>store.subscribe(()=>{const snapshot=store.getSnapshot(),next=homeTabRef.current==='inbox'?snapshot.inboxNotes:snapshot.visibleNotes;if(!switchingTab.current&&next!==lastProjection.current){const anchor=captureReplyAnchor();if(anchor.length)replyAnchor.current=anchor;lastProjection.current=next;}notify();}),[store]);
   const {notes, inboxNotes, inboxPendingCount, visibleNotes, visiblePendingCount, pendingCount, relays, owner:timelineOwner, revision, restoration, timelineReports, reactionReports} = useSyncExternalStore(subscribeHome, store.getSnapshot);
   const homeNotes=homeTab==='inbox'?inboxNotes??[]:visibleNotes??notes,homePending=homeTab==='inbox'?inboxPendingCount??0:visiblePendingCount??pendingCount;
+  useLayoutEffect(()=>{
+    tabPositions.current.home={y:0,anchors:[]};
+    if(homeTabRef.current==='home'){timelineScroll.current=0;replyAnchor.current=[];}
+  },[accountState?.yaminabe]);
   const active=(!feed||!!accountState?.pubkey)&&(timelineOwner===undefined||timelineOwner===accountState?.pubkey);
   useReactionVisibility(composer,useMemo(()=>({notes:homeNotes,detail:detailState.note?.id,referenceItems:detailState.list?.items,open:detailState.open,panel,page:route.path,pageRevision,owner:accountState?.pubkey}),[homeNotes,detailState.note?.id,detailState.list?.items,detailState.open,panel,route.path,pageRevision,accountState?.pubkey]),accountState?.relaysReady!==false);
   useLayoutEffect(()=>{
@@ -242,7 +246,7 @@ export function App({ queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate
   useLayoutEffect(()=>{setSwipeAction(undefined);setRatingWarning(undefined);pendingSwipeMove.current?.();pendingSwipeMove.current=undefined;},[route.path,panel,accountState?.pubkey,detailState.pageKey,detailState.list?.key,detailState.open,homeTab]);
   const tabsVisible=!!accountState?.pubkey&&!panel&&!viewingPage;
   useLayoutEffect(()=>{document.documentElement.style.setProperty('--home-tabs-space',tabsVisible?'56px':'0px');return ()=>{document.documentElement.style.removeProperty('--home-tabs-space');};},[tabsVisible]);
-  const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.failedAuthors>=r.totalAuthors));
+  const failed = (relays.length > 0 && relays.every(r => r.closed || ['error', 'rejected', 'terminated'].includes(r.state))) || (timelineReports.length>0&&timelineReports.every(r=>r.totalAuthors?r.failedAuthors>=r.totalAuthors:!!r.error));
   useEffect(() => {
     const scroll = () => {if(!panel&&!viewingPage&&!switchingTab.current)store.setAtTop(window.scrollY <= 8);};
     scroll();
@@ -275,7 +279,7 @@ export function App({ queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate
         <button className="new-posts__button" onClick={reveal}>新着 {homePending}件を表示</button>}</div>
       {homeTab==='home'&&feed&&feed.status!=='guest'&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}
       {account&&!panel&&!viewingPage&&<><AccountHomeLogin controller={account}/>{!accountState?.pubkey&&<HomeAbout lookup={getProfileInfo}/>}</>}
-      {active&&(homeTab==='inbox'||notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{homeTab==='inbox'?'自分宛ての投稿はありません。':notes.length>0?'現在の表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':'フォロー対象の投稿を待っています…'}</p>}
+      {active&&(homeTab==='inbox'||notes.length>0||!feed||feed.status==='ready')&&homeNotes.length===0&&<p className="empty">{homeTab==='inbox'?'自分宛ての投稿はありません。':notes.length>0?'現在の表示条件に合う投稿はありません。':!relays.length?'readリレーが0件です。設定で受信先を指定してください。':failed?'投稿を取得できませんでした。':accountState?.yaminabe?'投稿を待っています…':'フォロー対象の投稿を待っています…'}</p>}
       <section id="home-feed" data-feed={homeTab} aria-label="タイムライン">{active && homeNotes.map(note => <SwipeMenuCard key={note.id} id={note.id} note={note} controller={swipeMenus}><PostCard note={note} viewer={accountState?.pubkey} getKnownEvent={getKnownEvent??store.findEvent} onReply={openReply} onReaction={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'reaction');}} onQuote={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'quote');}} onRepost={(reference,origin,opener)=>{detailOpener.current=opener;store.pause(true);detail.open(reference,origin,'repost');}} getQuote={getQuote} profileLookup={getProfileInfo} prefetchAuthor={!viewingPage&&!panel&&!detailState.open&&!users&&!media&&!emoji&&accountState?.relaysReady!==false} quoteEnabled={!viewingPage&&!panel&&!detailState.open&&accountState?.relaysReady!==false}/></SwipeMenuCard>)}</section>
       </div>
     </main>

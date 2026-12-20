@@ -51,12 +51,12 @@ export function createTimelineClient(store: TimelineStore, options: {
   const profiles=new ProfileRepository(profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError),256,256*1024,32,new ProfileDatabase());
   const zaps=new ZapRepository(profiles.getInfo);
   const subscriptions = new Subscription();
-  let stopped=false,owner=store.getSnapshot().owner,authors:readonly string[]=[],target='',timelineEnabled=true;
+  let stopped=false,owner=store.getSnapshot().owner,authors:readonly string[]=[],target='',timelineEnabled=true,yaminabe=false;
   subscriptions.add(monitorErrors(rx,()=>owner,options.onError));
   let reportedLimits=new Set<string>();
   subscriptions.add(store.subscribe(()=>{
     if(!options.onError)return;const current=new Set<string>(),snapshot=store.getSnapshot();
-    for(const r of snapshot.timelineReports)if(r.failedAuthors>0&&r.parts===0){const key=`${owner}|timeline|${r.url}`;current.add(key);if(!reportedLimits.has(key))options.onError(owner,'relay-limit',r.url,'timeline');}
+    for(const r of snapshot.timelineReports)if((r.failedAuthors>0||(!r.totalAuthors&&r.error))&&r.parts===0){const key=`${owner}|timeline|${r.url}`;current.add(key);if(!reportedLimits.has(key))options.onError(owner,'relay-limit',r.url,'timeline');}
     for(const r of snapshot.reactionReports)if(r.status==='skipped'){const key=`${owner}|reaction|${r.url}`;current.add(key);if(!reportedLimits.has(key))options.onError(owner,'relay-limit',r.url,'reaction');}
     reportedLimits=current;
   }));
@@ -93,20 +93,27 @@ export function createTimelineClient(store: TimelineStore, options: {
   let readUrls=[...(options.relays??DEFAULT_RELAYS)].map(url=>new URL(url).href).sort();
   const endTimeline=()=>{endSubscription?.();endSubscription=undefined;};
   const startTimeline=()=>{
-    if(!timelineEnabled||!authors.length||!readUrls.length||stopped)return;
-    options.diagnostic?.('timeline.start',{authors:authors.length,relays:readUrls.length});
-    endSubscription=subscribeTimeline(rx,store,authors,readUrls,options.diagnostic,repository.getPreview,known);
+    if(!timelineEnabled||(!yaminabe&&!authors.length)||!readUrls.length||stopped)return;
+    options.diagnostic?.('timeline.start',{yaminabe,authors:yaminabe?0:authors.length,relays:readUrls.length});
+    endSubscription=subscribeTimeline(rx,store,yaminabe?[]:authors,readUrls,options.diagnostic,repository.getPreview,known,yaminabe);
   };
-  const setTimeline=(nextOwner:string|undefined,values:readonly string[],enabled=true)=>{
+  const setTimeline=(nextOwner:string|undefined,values:readonly string[],enabled=true,open=false)=>{
     if(stopped)return;
     // Fail closed even if a caller bypasses the account selector.
     const nextAuthors=nextOwner&&validKey(nextOwner)&&values.every(validKey)?[...new Set(values)].sort():[];
-    const fingerprint=JSON.stringify([nextOwner,nextAuthors,enabled]);if(target===fingerprint)return;
+    const nextOpen=open===true&&!!nextOwner&&validKey(nextOwner);
+    const fingerprint=JSON.stringify([nextOwner,nextAuthors,enabled,nextOpen]);if(target===fingerprint)return;
     const changedOwner=owner!==nextOwner,changedAuthors=JSON.stringify(authors)!==JSON.stringify(nextAuthors);
     if(changedOwner){setReactionAccount(undefined);stopInbox();resolver.reset(true);replyOwner=undefined;}
-    target=fingerprint;owner=nextOwner;authors=nextAuthors;timelineEnabled=enabled;endTimeline();if(changedOwner||changedAuthors)clients.clear();if(reactionOwner&&changedAuthors)stopReactions();if(changedOwner)store.reset(false,nextOwner);else if(changedAuthors)store.retainAuthors(nextAuthors);
+    const modeChanged=nextOpen!==yaminabe;
+    const restart=changedOwner||modeChanged||enabled!==timelineEnabled||(!nextOpen&&changedAuthors);
+    if(restart)endTimeline();
+    yaminabe=nextOpen;
+    target=fingerprint;owner=nextOwner;authors=nextAuthors;timelineEnabled=enabled;if(changedOwner||changedAuthors)clients.clear();if(reactionOwner&&changedAuthors)stopReactions();if(changedOwner)store.reset(false,nextOwner);
+    store.setYaminabe(yaminabe);
+    if(!changedOwner&&!yaminabe&&(changedAuthors||modeChanged))store.retainAuthors(nextAuthors);
     if(changedOwner){receiptNetwork.abort();receiptNetwork=new AbortController();zaps.clear();repository.clear();profiles.clear();}
-    refreshFilter();startTimeline();if(reactionOwner&&changedAuthors)startReactions();if(replyOwner&&changedAuthors){resolver.reset();startInbox();}
+    refreshFilter();if(restart)startTimeline();if(reactionOwner&&changedAuthors)startReactions();if(replyOwner&&changedAuthors){resolver.reset();startInbox();}
   };
   let receiptNetwork=new AbortController();
   // Shared lifetime ends on owner/read changes or client disposal.

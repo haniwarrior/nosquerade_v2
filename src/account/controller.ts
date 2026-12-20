@@ -15,7 +15,7 @@ import type {AccountQuery} from '../nostr/replaceable';
 type ResourceStatus='idle'|'loading'|'ready'|'missing'|'error';
 export interface FollowState {provisional?:boolean;streamExpired?:boolean;verifiedAt?:number;status:ResourceStatus;keys:readonly string[];event?:Note;partial?:boolean;error?:string}
 export interface ServerState {status:ResourceStatus;relays?:RelaySetting[];event?:Note;excluded?:number;partial?:boolean;error?:string}
-export interface AccountState {method?:LoginMethod;pendingMethod?:LoginMethod;showNosskeyLink?:boolean;followWriting?:boolean;relayMode?:RelayMode;appRelays?:RelaySetting[];relaySaveError?:string;relaySaveResult?:PublishResult;relaySaved?:number;relaysReady?:boolean;pubkey?:string;busy:boolean;relays:RelaySetting[];source:RelaySource;notice?:string;error?:string;follow:FollowState;server:ServerState}
+export interface AccountState {yaminabe?:boolean;yaminabeError?:string;method?:LoginMethod;pendingMethod?:LoginMethod;showNosskeyLink?:boolean;followWriting?:boolean;relayMode?:RelayMode;appRelays?:RelaySetting[];relaySaveError?:string;relaySaveResult?:PublishResult;relaySaved?:number;relaysReady?:boolean;pubkey?:string;busy:boolean;relays:RelaySetting[];source:RelaySource;notice?:string;error?:string;follow:FollowState;server:ServerState}
 const initial=():AccountState=>({relayMode:'app',busy:false,relaysReady:false,relays:defaultSettings(),source:'default',follow:{status:'idle',keys:[]},server:{status:'idle'}});
 interface Ports {nosskey?:()=>Promise<Extension>;canConfigureRelays?:()=>boolean;publishRelays?:Publish;restoreTimeline?:(owner:string,signal:AbortSignal)=>Promise<TimelineCache|undefined>;applyTimeline?:(cache:TimelineCache)=>void;diagnostic?:Diagnostic;provider:()=>Extension|undefined;preferences:Preferences;setRelays:(value:RelaySetting[])=>void;query:AccountQuery}
 export class AccountController {
@@ -59,7 +59,7 @@ export class AccountController {
       if(!validKey(key))throw Error('認証先から返された公開鍵が不正です。');
       if(expected&&key!==expected)throw Error('保存時と拡張のアカウントが異なります。ログインし直してください。');
       // Identity is confirmed; cached reading can proceed while relay selection is pending.
-      this.errors.configure(key);this.publish({pubkey:key,method,relaysReady:false});
+      this.errors.configure(key);this.publish({pubkey:key,method,relaysReady:false,yaminabe:this.ports.preferences.yaminabe(key)});
       const restored=(async()=>{try{const cache=await this.ports.restoreTimeline?.(key,signal);if(cache&&cache.owner===key&&cache.follow.pubkey===key&&epoch===this.epoch&&!signal.aborted){this.publish({follow:{status:'ready',event:cache.follow,keys:cache.keys,verifiedAt:cache.followVerifiedAt,provisional:true}});this.armCacheExpiry();this.ports.applyTimeline?.(cache);}}catch{/* Cache is optional; online login must still work. */}})();
       const policy=this.ports.preferences.relayPolicy(key);const manual=this.ports.preferences.manual(key);let relays=manual.relays,source:RelaySource='manual',notice=manual.notice;
       if(relays===null){
@@ -79,8 +79,14 @@ export class AccountController {
       this.ports.setRelays(relays);this.ports.diagnostic?.('auth.relays.applied',{source,mode:relayMode,relays:relays.length,read:relays.filter(r=>r.read).length});this.publish({pubkey:key,relays,appRelays,relayMode,source,method,pendingMethod:undefined,busy:false,relaysReady:true,notice,server:cached?{status:'ready',event:cached,...serverRelays(cached)}:{status:'idle'}});
       if(relayMode==='nip65')void this.readServer(false,true);
       void this.reloadFollows(false);
-    }catch(error){if(epoch!==this.epoch||signal.aborted)return;const notice=this.clearMarker();this.publish({pubkey:undefined,method:undefined,busy:false,pendingMethod:undefined,error:error instanceof Error?error.message:'ログインできませんでした。',showNosskeyLink:!!(error as {showNosskeyLink?:boolean})?.showNosskeyLink,notice});}
+    }catch(error){if(epoch!==this.epoch||signal.aborted)return;const notice=this.clearMarker();this.publish({pubkey:undefined,yaminabe:false,method:undefined,busy:false,pendingMethod:undefined,error:error instanceof Error?error.message:'ログインできませんでした。',showNosskeyLink:!!(error as {showNosskeyLink?:boolean})?.showNosskeyLink,notice});}
   }
+  setYaminabe=(value:boolean)=>{
+    const key=this.state.pubkey;if(!key)return;
+    try{this.ports.preferences.saveYaminabe(key,value);}
+    catch{this.publish({yaminabeError:'闇鍋の設定を保存できませんでした。'});return;}
+    this.publish({yaminabe:value,yaminabeError:undefined});
+  };
   logout=()=>{this.errors.configure(undefined);this.reset();const notice=this.clearMarker();this.state=initial();this.publish({notice});this.ports.setRelays(this.state.relays);};
   private async checkAccount(signal:AbortSignal,key:string){
     const current=this.state.method==='nosskey'?key:await extensionCall(()=>this.provider().getPublicKey(),signal);
