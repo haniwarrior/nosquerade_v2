@@ -26,8 +26,8 @@ test('conflict cancellation changes nothing; confirmation bases event on B, incl
  await f.follow.start(target);assert.equal(f.follow.getSnapshot().phase,'confirm');assert.equal(f.signs(),0);assert.equal(f.follow.getSnapshot().differences?.length,3);f.follow.cancel();assert.equal(f.account.getSnapshot().follow.event?.id,base.id);assert.equal(f.sent.length,0);
  await f.follow.start(target);await f.follow.continue();assert.equal(f.sent[0].content,'B content');assert.deepEqual(f.sent[0].tags,followTemplate(remote,target,true).tags);assert.deepEqual(f.account.getSnapshot().follow.keys,[b,target]);f.dispose();
 });
-test('partial responses proceed silently; zero EOSE prevents signing; retry maintains desire; genuine missing list initializes safely',async()=>{
- const base=await metadata(1,[a]),f=await fixture(base);f.remote({event:base,complete:false,responded:0,total:2});await f.follow.start(target);assert.equal(f.follow.getSnapshot().phase,'fetch-error');assert.equal(f.signs(),0);
+test('partial responses proceed silently; missing evidence prevents signing; retry maintains desire; genuine missing list initializes safely',async()=>{
+ const base=await metadata(1,[a]),f=await fixture(base);f.remote({complete:false,responded:0,total:2});await f.follow.start(target);assert.equal(f.follow.getSnapshot().phase,'fetch-error');assert.equal(f.signs(),0);
  f.remote({event:base,complete:false,responded:1,total:2});f.follow.retryOperation();await wait(()=>f.follow.getSnapshot().phase==='idle');assert.equal(f.signs(),1);assert.equal(f.fetches(),2);assert.ok(f.account.getSnapshot().follow.keys.includes(target));f.dispose();
  const missing=await fixture();await missing.follow.start(target);assert.equal(missing.sent[0].content,'');assert.deepEqual(missing.account.getSnapshot().follow.keys,[target]);missing.dispose();
 });
@@ -64,4 +64,14 @@ test('cancelling an extension prompt retains the signing slot until its actual r
 test('kind3 checking does not use the global busy flag or optimistically change the held list',async()=>{
  const base=await metadata(1,[a]),f=await fixture(base);const pending=f.follow.start(target);
  assert.equal(f.follow.getSnapshot().phase,'fetching');assert.equal(f.account.getSnapshot().busy,false);assert.deepEqual(f.account.getSnapshot().follow.keys,[a]);await pending;assert.ok(f.account.getSnapshot().follow.keys.includes(target));f.dispose();
+});
+
+test('verified original without EOSE permits update but partial absence cannot initialize',async()=>{
+ const base=await metadata(1,[a]),f=await fixture(base),g=await fixture();
+ try{
+  f.remote({event:base,complete:false,responded:0,total:2});await f.follow.start(target);
+  assert.deepEqual(f.sent[0].tags.slice(0,-1),base.tags);
+  g.remote({complete:false,responded:1,total:2});await g.follow.start(target);
+  assert.equal(g.signs(),0);
+ }finally{f.dispose();g.dispose();}
 });

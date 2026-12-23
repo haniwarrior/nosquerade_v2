@@ -1,3 +1,4 @@
+import {responseGrace} from '../nostr/grace';
 import {addressTarget} from '../post/addressTarget';
 import {DISPLAY_KINDS,eventDisplaySupported} from '../event/data';
 import {GenericRepostResolver} from '../nostr/genericReposts';
@@ -59,9 +60,10 @@ function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:st
   return new Promise((resolve,reject)=>{
    if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
    const id='u'+(++sequence),eose=new Set<string>(),req=createRxBackwardReq(id),group=new Subscription(),events=new Map<string,Note>();let done=false,bytes=0;
+   const grace=responseGrace(()=>finish());
    const finish=(error?:Error)=>{
     if(done)return;
-    done=true;clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();
+    done=true;grace.cancel();clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();
     const empty=!events.size&&!('#t' in filter&&eose.size);
     if(error&&(error.name==='AbortError'||!tolerateMissing&&empty))reject(error);
     else resolve({events:[...events.values()],complete:!error&&urls.every(url=>eose.has(new URL(url).href))});
@@ -72,7 +74,7 @@ function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:st
    group.add(rx.use(req,{on:{relays:urls}}).subscribe({next:({event})=>{
     if(!matches(event)||!kinds.includes(event.kind)||event.created_at>until||isExpired(event)||events.has(event.id))return;
     bytes+=new TextEncoder().encode(JSON.stringify(event)).length;
-    if(bytes>LIST_BYTES||events.size>=limit*urls.length){finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);
+    if(bytes>LIST_BYTES||events.size>=limit*urls.length){finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);grace.start();
    },complete:()=>queueMicrotask(()=>finish(urls.every(url=>eose.has(new URL(url).href))?undefined:Error('リレーの応答が完了しませんでした。再試行してください。'))),error:()=>finish(Error('投稿を取得できませんでした。'))}));
    req.emit({...filter,kinds,limit,until});req.over();
   });

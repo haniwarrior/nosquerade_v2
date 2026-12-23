@@ -24,7 +24,7 @@ test('measured authentication is serial; restore still calls getRelays without m
   await restored.restore();assert.equal(calls,2);assert.ok(records.some(r=>r.phase==='auth.start'&&r.mode==='restore'));
   t.diagnostic(JSON.stringify({getPublicKeyMs:publicEnd.durationMs,getRelaysMs:relayEnd.durationMs,restoreGetRelaysCalls:1}));restored.dispose();
 });
-test('kind:3 waits for later EOSE/newer event; missing EOSE reaches unchanged 8s timeout',async(t)=>{
+test('kind:3 waits for later EOSE/newer event; missing EOSE returns after bounded grace',async(t)=>{
   const signer=seckeySigner('a'.repeat(64)),owner=await signer.getPublicKey();
   const old=await signer.signEvent({kind:3,created_at:10,content:'not logged',tags:[]}),newer=await signer.signEvent({kind:3,created_at:20,content:'not logged',tags:[]});
   let mode='eose';const records:any[]=[],servers:{server:ReturnType<typeof createServer>;wss:WebSocketServer}[]=[];
@@ -41,8 +41,8 @@ test('kind:3 waits for later EOSE/newer event; missing EOSE reaches unchanged 8s
     let start=performance.now();const result=await query(owner,3,new AbortController().signal),eoseMs=Math.round(performance.now()-start);
     assert.equal(result.event?.id,newer.id);assert.equal(result.complete,true);assert.ok(eoseMs>=170);
     mode='timeout';start=performance.now();const partial=await query(owner,3,new AbortController().signal),timeoutMs=Math.round(performance.now()-start);
-    assert.equal(partial.complete,false);assert.equal(partial.event?.id,newer.id);assert.ok(timeoutMs>=7900);
-    assert.ok(records.some(r=>r.phase==='account.query.finish'&&r.reason==='timeout'));
+    assert.equal(partial.complete,false);assert.equal(partial.event?.id,newer.id);assert.equal(partial.responded,1);assert.ok(timeoutMs>=1150&&timeoutMs<5000);
+    assert.ok(records.some(r=>r.phase==='account.query.finish'&&r.reason==='grace'));
     assert.equal(records.filter(r=>r.phase==='account.query.req').length,4);assert.equal(records.filter(r=>r.phase==='account.query.firstEvent').length,4);
     assert.ok(!JSON.stringify(records).includes('not logged'));assert.ok(!JSON.stringify(records).includes(owner));
     t.diagnostic(JSON.stringify({firstQuery:records.filter(r=>r.query===records.find(v=>v.phase==='account.query.start').query&&['account.query.req','account.query.firstEvent','account.query.eose'].includes(r.phase)).map(r=>({phase:r.phase,relay:r.relay===urls[0]?'fast':'slow',afterMs:r.afterMs})),controlledFirstEventDelayMs:5,controlledSlowEoseDelayMs:180,completeMs:eoseMs,missingEoseMs:timeoutMs,requests:4}));

@@ -44,3 +44,13 @@ test('Reaction retains coordinate, differentiates same URL from different sets, 
 
  test('account change while cache hydration is pending cannot start a network read for the new account',async()=>{let reads=0;const store=new CustomEmojiStore(async()=>{reads++;return result();},{load:()=>[list,set],save:()=>{}});store.configure(owner);const pending=store.load();store.configure(key);await pending;await store.ready();assert.equal(reads,0);assert.equal(store.getSnapshot().owner,key);});
  test('loaded coordinate-aware custom Reaction targets kind7/1111 themselves, never their parent',async()=>{const f=await composer();try{const cat=f.custom.available().find(e=>e.shortcode==='cat')!,reaction=await other.signEvent({kind:7,created_at:2,content:'🌱',tags:[['e',original.id],['p',key]]}),comment=await other.signEvent({kind:1111,created_at:3,content:'external',tags:[['I','https://example.com'],['K','web'],['i','https://example.com'],['k','web']]});for(const target of [reaction,comment]){await f.controller.react(target,cat,async()=>original);const e=f.sent.at(-1)!;assert.equal(e.kind,7);assert.equal(e.tags.find(t=>t[0]==='e')?.[1],target.id);assert.equal(e.tags.find(t=>t[0]==='k')?.[1],String(target.kind));assert.equal(e.tags.find(t=>t[0]==='emoji')?.[3],coordinate);assert.equal(f.controller.ownReactions.latest(target.id,target.kind as 7|1111)?.id,e.id);}}finally{f.controller.dispose();}});
+
+test('partial reads cannot roll back signed emoji cache or clear it on incomplete absence',async()=>{
+ let missing=false;
+ const older=await other.signEvent({kind:30030,created_at:set.created_at-1,content:'',tags:[['d','animals']]});
+ const store=new CustomEmojiStore(async(_,kind)=>({complete:false,responded:1,total:2,event:missing?undefined:kind===10030?list:older}),{load:()=>[list,set],save:(_,events)=>assert.deepEqual(events,[list,set])});
+ store.configure(owner);await store.ready();await store.load();
+ assert.equal(store.getSnapshot().status,'limited');
+ missing=true;await store.load();assert.equal(store.getSnapshot().status,'error');
+ assert.equal(store.available().length,3);
+});

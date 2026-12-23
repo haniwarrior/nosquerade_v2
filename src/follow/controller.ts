@@ -22,7 +22,7 @@ export class FollowController{
   try{
    if(s.busy||s.relaysReady===false)throw Error('リレー設定の確認後に再試行してください。');
    const result=await this.ports.query(op.owner,signal);if(!this.current(epoch,op.owner))return;
-   if(result.responded<1){this.set({phase:'fetch-error',target,wanted:op.wanted});return;}
+   if(!result.event&&(!result.complete||result.responded<1)){this.set({phase:'fetch-error',target,wanted:op.wanted});return;}
    const remote=await validFollow(result.event,op.owner),local=await validFollow(this.account.getSnapshot().follow.event,op.owner);if(!this.current(epoch,op.owner))return;
    if((result.event||result.invalidOnly)&&!remote&&!local)throw Error('取得したフォローリストを検証できませんでした。');
    if(!remote&&!local&&op.a.length)throw Error('保持済みフォローリストの原本を確認できません。空のリストで上書きしません。');

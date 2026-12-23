@@ -1,3 +1,4 @@
+import {responseGrace} from './grace';
 import {preferenceAddress} from '../preferenceSync/event';
 import {addressTarget} from '../post/addressTarget';
 import {protectedEvent} from '../compose/repost';
@@ -40,11 +41,12 @@ export function eventPublisher(rx:RxNostr,timeoutMs=8000,report?:ErrorSink,accou
   if(!targets.length)throw Error('write有効リレーがありません。');
   return new Promise((resolve,reject)=>{
    const group=new Subscription(),statuses=new Map(targets.map(url=>[url,'unconfirmed' as PublishResult['relays'][number]['status']]));let done=false;
-   const finish=(failure?:unknown)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);group.unsubscribe();if(failure)reject(failure);else resolve({accepted:[...statuses.values()].includes('accepted'),relays:[...statuses].map(([url,status])=>({url,status}))});};
+   const grace=responseGrace(()=>finish());
+   const finish=(failure?:unknown)=>{if(done)return;done=true;grace.cancel();clearTimeout(timer);signal.removeEventListener('abort',cancel);group.unsubscribe();if(failure)reject(failure);else resolve({accepted:[...statuses.values()].includes('accepted'),relays:[...statuses].map(([url,status])=>({url,status}))});};
    const cancel=()=>finish(aborted());const timer=setTimeout(()=>{for(const [url,state]of statuses)if(state==='unconfirmed'){statuses.set(url,'timeout');report?.(actor,'send-timeout',url,'publish');}finish();},timeoutMs);
    signal.addEventListener('abort',cancel,{once:true});
    try{group.add(rx.send(event,{on:{relays:targets},signer:{getPublicKey:async()=>event.pubkey,signEvent:async <K extends number>()=>event as Note & {kind:K}},completeOn:'all-ok'}).subscribe({
-    next:packet=>{const from=new URL(packet.from).href;if(packet.eventId!==event.id||!statuses.has(from))return;if(packet.ok){statuses.set(from,'accepted');if(!waitAll||[...statuses.values()].every(v=>v!=='unconfirmed'))finish();}else if(packet.done){statuses.set(from,'rejected');report?.(actor,'send-rejected',from,'publish');if([...statuses.values()].every(v=>waitAll?v!=='unconfirmed':v==='rejected'))finish();}},
+    next:packet=>{const from=new URL(packet.from).href;if(packet.eventId!==event.id||!statuses.has(from))return;if(packet.ok){statuses.set(from,'accepted');if(waitAll)grace.start();if(!waitAll||[...statuses.values()].every(v=>v!=='unconfirmed'))finish();}else if(packet.done){statuses.set(from,'rejected');report?.(actor,'send-rejected',from,'publish');if([...statuses.values()].every(v=>waitAll?v!=='unconfirmed':v==='rejected'))finish();}},
     complete:()=>finish(),error:()=>{for(const [url,state]of statuses)if(state==='unconfirmed'){statuses.set(url,'network');report?.(actor,'send-network',url,'publish');}finish();},
    }));}catch(error){finish(error);}
   });

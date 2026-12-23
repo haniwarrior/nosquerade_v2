@@ -1,3 +1,4 @@
+import {responseGrace} from './grace';
 import {PREFERENCE_ID,preferenceAddress} from '../preferenceSync/event';
 import {isExpired} from 'rx-nostr';
 import {ownReactionBudget} from './ownReactions';
@@ -11,7 +12,7 @@ import type {Diagnostic} from '../diagnostics';
 import {DEFAULT_RELAYS} from './config';
 export interface AccountQueryResult {relays?:{url:string;status:'eose'|'closed'|'timeout'|'network'}[];invalidReason?:'invalid'|'limit';limited?:boolean;reason?:'timeout'|'rejected'|'unavailable'|'limit';invalidOnly?:boolean;event?:Note;complete:boolean;responded:number;total:number}
 export type AccountQuery=(owner:string,kind:3|10002|10030|30030|10000|30000|10003|30001|30078,signal:AbortSignal,identifier?:string)=>Promise<AccountQueryResult>;
-/** Wait for all bounded responses; never union replaceable event bodies. */
+/** Collect bounded responses after the first verified candidate; never union replaceable event bodies. */
 let querySequence=0;
 export function replaceableQuery(rx:RxNostr,timeoutMs=8000,bootstrap:readonly string[]=DEFAULT_RELAYS,diagnostic?:Diagnostic,report?:ErrorSink,authors:()=>readonly string[]=()=>[]):AccountQuery {
   return (owner,kind,signal,identifier)=>new Promise((resolve,reject)=>{
@@ -30,10 +31,11 @@ export function replaceableQuery(rx:RxNostr,timeoutMs=8000,bootstrap:readonly st
     const req=createRxBackwardReq(requestId),subscriptions=new Subscription();
     const counts=new Map<string,number>();let invalidReason:'invalid'|'limit'|undefined;
     const ids=new Set<string>(),eose=new Set<string>(),closed=new Set<string>();let newest:Note|undefined,done=false,sawEvent=false;
+    const grace=responseGrace(()=>finish(undefined,'grace'),kind===30030?500:1200);
     const finish=(error?:Error,reason='complete')=>{
-      if(done)return;done=true;if(reason==='timeout')for(const url of urls)if(!eose.has(url)&&!closed.has(url))report?.(owner,'fetch-timeout',url,'account');clearTimeout(timer);signal.removeEventListener('abort',cancel);subscriptions.unsubscribe();
+      if(done)return;done=true;if(reason==='timeout')for(const url of urls)if(!eose.has(url)&&!closed.has(url))report?.(owner,'fetch-timeout',url,'account');grace.cancel();clearTimeout(timer);signal.removeEventListener('abort',cancel);subscriptions.unsubscribe();
       diagnostic?.('account.query.finish',{query,kind,reason,durationMs:Math.round(performance.now()-start),responded:eose.size,total:urls.length,found:!!newest});
-      if(error)reject(error);else resolve({...((emoji||strict)&&urls.length<candidates.length?{limited:true}:{}),...(strict?{invalidReason,relays:urls.map(url=>({url,status:eose.has(url)?'eose' as const:closed.has(url)?'closed' as const:reason==='timeout'?'timeout' as const:'network' as const}))}:{}),...(reason==='timeout'?{reason:'timeout' as const}:closed.size?{reason:'rejected' as const}:{}),...(sawEvent&&!newest?{invalidOnly:true}:{}),event:newest,complete:urls.every(url=>eose.has(url))&&!(sawEvent&&!newest)&&((kind!==10002&&!strict)||urls.length===candidates.length),responded:eose.size,total:urls.length});
+      if(error)reject(error);else resolve({...((emoji||strict)&&urls.length<candidates.length?{limited:true}:{}),...(strict?{invalidReason,relays:urls.map(url=>({url,status:eose.has(url)?'eose' as const:closed.has(url)?'closed' as const:reason==='timeout'?'timeout' as const:'network' as const}))}:{}),...(reason==='timeout'?{reason:'timeout' as const}:closed.size?{reason:'rejected' as const}:{}),...(sawEvent&&!newest?{invalidOnly:true}:{}),event:newest,complete:urls.every(url=>eose.has(url))&&!(sawEvent&&!newest)&&((kind!==10002&&!strict&&!emoji)||urls.length===candidates.length),responded:eose.size,total:urls.length});
     };
     const cancel=()=>finish(new DOMException('Aborted','AbortError'),'abort');
     const timer=setTimeout(()=>finish(undefined,'timeout'),timeoutMs);signal.addEventListener('abort',cancel,{once:true});
@@ -51,7 +53,7 @@ export function replaceableQuery(rx:RxNostr,timeoutMs=8000,bootstrap:readonly st
         if(new TextEncoder().encode(JSON.stringify(event)).length>64*1024||event.tags.length>4096){invalidReason='limit';return;}
         if(preference&&!preferenceAddress(event)){invalidReason='invalid';return;}
         if((kind===30000||kind===30001)&&(event.tags.filter(t=>t[0]==='d').length!==1||event.tags.find(t=>t[0]==='d')?.length!==2||event.tags.find(t=>t[0]==='d')?.[1]!== (kind===30000?'mute':'bookmark'))){invalidReason='invalid';return;}
-      }if(emoji&&(isExpired(event)||kind===30030&&(event.tags.filter(t=>t[0]==='d').length!==1||event.tags.find(t=>t[0]==='d')?.length!==2||event.tags.find(t=>t[0]==='d')?.[1]!==identifier)))return;newest=latestEvent(newest,event,owner,kind);diagnostic?.('account.query.verified',{query,kind,relay:from,createdAt:event.created_at,afterMs:Math.round(performance.now()-start)});},
+      }if(emoji&&(isExpired(event)||kind===30030&&(event.tags.filter(t=>t[0]==='d').length!==1||event.tags.find(t=>t[0]==='d')?.length!==2||event.tags.find(t=>t[0]==='d')?.[1]!==identifier)))return;newest=latestEvent(newest,event,owner,kind);if(newest)grace.start();diagnostic?.('account.query.verified',{query,kind,relay:from,createdAt:event.created_at,afterMs:Math.round(performance.now()-start)});},
       complete:()=>queueMicrotask(()=>finish()),error:()=>finish(undefined,'error'),
     }));
     const limit=bounded?Math.min(3,...urls.map(url=>{const max=Nip11Registry.get(url)?.limitation?.max_limit;return Number.isSafeInteger(max)&&max!>0?max!:3;})):3;

@@ -1,3 +1,4 @@
+import {responseGrace} from './grace';
 import type {Diagnostic} from '../diagnostics';
 import {lookupContext,recordCoordinateResult} from './coordinateResult';
 import {coordinateOf,addressableKind} from '../post/coordinate';
@@ -40,8 +41,9 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
     let validation=Promise.resolve(),received=0,rawReceived=0,bytes=0;let settled=false,finishing=false;const validIds=new Set<string>();let latest:import('../timeline/store').Note|undefined;
     const eose=new Set<string>(),sent=new Set<string>();let closed=false;
     const queryIds=new Set<string>();
+    const grace=responseGrace(()=>finishCoordinate('complete'));
     const complete=(error?:Error, event?:import('../timeline/store').Note)=>{
-      if(settled) return;settled=true;clearTimeout(timer);
+      if(settled) return;settled=true;grace.cancel();clearTimeout(timer);
       signal.removeEventListener('abort',cancel);subscriptions.unsubscribe();
       if(error&&validIds.size)trace('discard',{reason:error instanceof DOMException&&error.name==='AbortError'?'aborted':error instanceof LookupError?error.code:'error',validCandidates:validIds.size});
       trace('end',{reason:error instanceof DOMException&&error.name==='AbortError'?'aborted':error instanceof LookupError?error.code:event?'success':'not-found',received,rawReceived,validCandidates:validIds.size,sent:sent.size,eose:eose.size,durationMs:Math.round(performance.now()-started)});
@@ -50,7 +52,7 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
     // Stop receiving at the deadline, then finish verification of already-received candidates.
     // Cancellation remains authoritative while that verification is pending.
     const finishCoordinate=(reason:'complete'|'timeout'|'network')=>{
-      if(settled||finishing)return;finishing=true;clearTimeout(timer);subscriptions.unsubscribe();
+      if(settled||finishing)return;finishing=true;grace.cancel();clearTimeout(timer);subscriptions.unsubscribe();
       void validation.then(()=>{if(settled)return;if(signal.aborted){complete(aborted());return;}
         const all=candidates.every(url=>eose.has(url));
         if(latest){const outcome={complete:all,reason:all?'eose' as const:reason==='timeout'?'timeout' as const:closed?'closed' as const:'network' as const,validCandidates:validIds.size};recordCoordinateResult(latest,outcome);trace('selected',{complete:all,reason:outcome.reason,validCandidates:validIds.size});complete(undefined,latest);}
@@ -72,7 +74,7 @@ export function eventLookup(rx: RxNostr, timeoutMs=8000,budget=new RelayHintBudg
       }
     }));
     subscriptions.add(rx.use(req,{on:{relays:candidates}}).subscribe({
-      next:({event,from})=>{if(settled||finishing)return;if(coordinate){trace('event',{relay:relayLabel(from),kind:event.kind});if(++received>24||(bytes+=new TextEncoder().encode(JSON.stringify(event)).length)>2*1024*1024){complete(new LookupError('busy'));return;}validation=validation.then(async()=>{if(settled||signal.aborted)return;const valid=referenceMatches(reference,event)&&!isExpired(event)&&(event.kind!==30023||validArticle(event))&&await verifiedEvent(event);if(settled||signal.aborted)return;trace('validated',{relay:relayLabel(from),valid});if(valid){recordEventSource(event,from);responded(from);validIds.add(event.id);latest=latestArticle(latest,event);}});}else if(referenceMatches(reference.purpose==='reference'?{...reference,expectedKind:undefined,expectedAuthor:undefined}:reference,event)&&!isExpired(event)){recordEventSource(event,from);responded(from);complete(undefined,event);}},
+      next:({event,from})=>{if(settled||finishing)return;if(coordinate){trace('event',{relay:relayLabel(from),kind:event.kind});if(++received>24||(bytes+=new TextEncoder().encode(JSON.stringify(event)).length)>2*1024*1024){complete(new LookupError('busy'));return;}validation=validation.then(async()=>{if(settled||signal.aborted)return;const valid=referenceMatches(reference,event)&&!isExpired(event)&&(event.kind!==30023||validArticle(event))&&await verifiedEvent(event);if(settled||signal.aborted)return;trace('validated',{relay:relayLabel(from),valid});if(valid){recordEventSource(event,from);responded(from);validIds.add(event.id);latest=latestArticle(latest,event);if(!finishing)grace.start();}});}else if(referenceMatches(reference.purpose==='reference'?{...reference,expectedKind:undefined,expectedAuthor:undefined}:reference,event)&&!isExpired(event)){recordEventSource(event,from);responded(from);complete(undefined,event);}},
       // rx-nostr can finish a backward stream before the raw EOSE observer
       // runs. Classify the result after that same message dispatch completes.
       complete:()=>queueMicrotask(()=>{if(coordinate)finishCoordinate('complete');else complete(new LookupError(candidates.every(url=>eose.has(url))?'not-found':'network',undefined,closed?'closed':undefined));}),

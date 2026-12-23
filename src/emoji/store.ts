@@ -29,8 +29,37 @@ export class CustomEmojiStore{
   this.cancel();this.events=[];this.confirmed=undefined;this.apply([],'idle');return true;
  };
  available=()=>this.events.some(e=>e.kind===10030&&!isExpired(e))?mergeEmojis(...this.events.filter(e=>!isExpired(e)).map(e=>eventEmojis(e,e.kind===30030?`30030:${e.pubkey}:${e.tags.find(t=>t[0]==='d')![1]}`:undefined))):[];
- load=async(requireList=false)=>{const requestedOwner=this.state.owner,requestedEpoch=this.epoch;if(!requestedOwner||this.state.loading)return;await this.hydration;const owner=this.state.owner;if(!owner||owner!==requestedOwner||this.epoch!==requestedEpoch||this.state.loading)return;const epoch=++this.epoch,job=new AbortController();this.job=job;const timer=setTimeout(()=>job.abort(),45000);this.update({loading:true,message:undefined});try{const root=await this.query(owner,10030,job.signal);if(requireList&&!root.event)throw Error('絵文字リストを取得できませんでした。');if(!root.complete)throw Error(this.reason(root));let events:Note[]=[];let limited=!!root.limited;if(root.event){if(root.event.kind!==10030||root.event.pubkey!==owner||isExpired(root.event)||!await verifiedEvent(root.event))throw Error('絵文字リストが不正です。');events=[root.event];const refs=listCoordinates(root.event);limited ||=refs.length>EMOJI_LIMITS.sets;for(const c of refs.slice(0,EMOJI_LIMITS.sets)){job.signal.throwIfAborted();const ref=emojiCoordinate(c)!,result=await this.query(ref.pubkey,30030,job.signal,ref.identifier);limited ||=!!result.limited;if(!result.complete)throw Error(this.reason(result));if(!result.event)throw Error('参照された絵文字セットを取得できませんでした。');if(!setMatches(result.event,c)||isExpired(result.event)||!await verifiedEvent(result.event))throw Error('絵文字セットの座標・署名が不正です。');events.push(result.event);if(new TextEncoder().encode(JSON.stringify(events)).length>EMOJI_LIMITS.bytes)throw Error('絵文字キャッシュの容量上限です。');}}
- if(job.signal.aborted||this.epoch!==epoch||owner!==this.state.owner)return;const rawCount=events.reduce((n,e)=>n+e.tags.filter(t=>t[0]==='emoji').length,0);limited ||=rawCount>EMOJI_LIMITS.emojis;this.storage.save(owner,events);this.confirmed=undefined;this.retry=undefined;this.events=events;this.apply(events,limited?'limited':'loaded',limited?'件数上限まで読み込みました。':'読み込みが完了しました。');
+ load=async(requireList=false)=>{const requestedOwner=this.state.owner,requestedEpoch=this.epoch;if(!requestedOwner||this.state.loading)return;await this.hydration;const owner=this.state.owner;if(!owner||owner!==requestedOwner||this.epoch!==requestedEpoch||this.state.loading)return;const epoch=++this.epoch,job=new AbortController();this.job=job;const timer=setTimeout(()=>job.abort(),45000);this.update({loading:true,message:undefined});try{const root=await this.query(owner,10030,job.signal);job.signal.throwIfAborted();if(requireList&&!root.event)throw Error('絵文字リストを取得できませんでした。');
+   if(!root.event&&(!root.complete||!root.total||root.responded!==root.total||root.limited||root.invalidOnly))throw Error(this.reason(root));
+   const events:Note[]=[];
+   let limited=!!root.limited,retained=false;
+   if(root.event){
+    if(root.event.kind!==10030||root.event.pubkey!==owner||isExpired(root.event)||!await verifiedEvent(root.event))throw Error('絵文字リストが不正です。');
+    let list=root.event;
+    for(const prior of [this.confirmed,this.events[0]]){
+     if(prior&&!isExpired(prior))list=latestEvent(prior,list,owner,10030)!;
+    }
+    retained=list.id!==root.event.id;
+    events.push(list);
+    const refs=listCoordinates(list);
+    limited ||=refs.length>EMOJI_LIMITS.sets;
+    // Keep a single subscription slot per relay. Each positive result has a short grace.
+    for(const c of refs.slice(0,EMOJI_LIMITS.sets)){
+     job.signal.throwIfAborted();
+     const ref=emojiCoordinate(c)!,result=await this.query(ref.pubkey,30030,job.signal,ref.identifier);
+     limited ||=!!result.limited;
+     const prior=this.events.find(e=>setMatches(e,c)&&!isExpired(e));
+     const candidate=result.event;
+     if(candidate&&(!setMatches(candidate,c)||isExpired(candidate)||!await verifiedEvent(candidate)))throw Error('絵文字セットの座標・署名が不正です。');
+     const set=candidate?latestEvent(prior,candidate,ref.pubkey,30030):prior;
+     if(!set)throw Error(result.complete?'参照された絵文字セットを取得できませんでした。':this.reason(result));
+     retained ||=set.id!==candidate?.id;
+     events.push(set);
+     if(new TextEncoder().encode(JSON.stringify(events)).length>EMOJI_LIMITS.bytes)throw Error('絵文字キャッシュの容量上限です。');
+    }
+   }
+   job.signal.throwIfAborted();
+ if(this.epoch!==epoch||owner!==this.state.owner)return;const rawCount=events.reduce((n,e)=>n+e.tags.filter(t=>t[0]==='emoji').length,0);limited ||=rawCount>EMOJI_LIMITS.emojis;this.storage.save(owner,events);this.confirmed=undefined;this.retry=undefined;this.events=events;this.apply(events,retained||limited?'limited':'loaded',retained?'一部の絵文字は保持済みのデータを使用しています。':limited?'件数上限まで読み込みました。':'読み込みが完了しました。');
  }catch(e){if(this.epoch===epoch)this.update({status:'error',message:job.signal.aborted?'読み込みを中止しました（45秒上限）。':e instanceof Error?e.message:'読み込めませんでした。'});}finally{clearTimeout(timer);if(this.epoch===epoch){this.job=undefined;this.update({loading:false});}}};
  private retry?:{base?:string;key:string;event:Note};
  private confirmed?:Note;
