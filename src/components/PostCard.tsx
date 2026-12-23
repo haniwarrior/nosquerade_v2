@@ -1,3 +1,4 @@
+import {EmojiSetBody} from './EmojiSetBody';
 import {reactionDisplayTarget} from './ReactionAction';
 import {SongCardBody} from './SongCardBody';
 import {isSfxSongEvent} from '../song/data';
@@ -52,15 +53,15 @@ const VisiblePostCard = memo(function PostCard({ note, articleMode, profileLooku
   const date = new Date(note.created_at * 1000);
   const [reference,setReference]=useState<Note|undefined>(()=>repostEvidence(note));
   const resolved=useCallback((event:Note)=>{void verifiedEvent(event).then(valid=>{if(valid)setReference(event);});},[]);
-  const quote=unknown||song?{content:note.content}:quotePresentation(note);
+  const quote=unknown||song||note.kind===30030?{content:note.content}:quotePresentation(note);
   const repost=repostTarget(note);
-  const presentation=postPresentation(unknown||song?{...note,content:'',tags:[]}:note,viewer,reference,getKnownEvent,{quote:quote.target,repost});
+  const presentation=postPresentation(unknown||song||note.kind===30030?{...note,content:'',tags:[]}:note,viewer,reference,getKnownEvent,{quote:quote.target,repost});
   const reaction=detail||reactionDetail?reactionEventReference(note,getKnownEvent):reactionReference(note,viewer,getKnownEvent);
   const innerDisplay=useMuteDisplay(reference?.pubkey),muteActive=useMuteActive();
   const state=displayState ?? presentation.state;
   const articleFallback=<div className="post-body">{note.kind===30023?articleMarkdown(note).plain:note.content}</div>;
   const body=unknown?<p role="status">{unsupported?'未対応のイベントです':'イベントを表示できませんでした。'}</p>:<>
-    {song?<SongCardBody note={note} enabled={quoteEnabled}/>:note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:mediaPostContent(note)} enabled={quoteEnabled}/>}
+    {note.kind===30030?<EmojiSetBody note={note}/>:song?<SongCardBody note={note} enabled={quoteEnabled}/>:note.kind===30023?<ArticleFallback key={note.id} fallback={articleFallback}><Suspense fallback={articleFallback}><ArticleBody note={note} enabled={quoteEnabled}/></Suspense></ArticleFallback>:note.kind===7?<ReactionBody note={note} enabled={quoteEnabled}/>:note.kind!==6&&note.kind!==16&&<PostBody key={note.id} note={note} truncate={truncate} content={quote.target&&onQuote?quote.content:mediaPostContent(note)} enabled={quoteEnabled}/>}
     {note.kind===1068&&<PollCardBody note={note} viewer={viewer} enabled={quoteEnabled}/>}
     {(note.kind===6||note.kind===16)&&(repost?<QuotePreview displayReference={false} known={note.kind===16?repostEvidence(note):undefined} reference={repost} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate} label="元投稿"/>:<div className="quote-card"><span className="quote-card__status">元投稿の参照が無効です。</span></div>)}
     {quote.target&&onQuote&&<QuotePreview reference={quote.target} lookup={getQuote} onResolved={resolved} enabled={quoteEnabled} truncate={truncate}/>}

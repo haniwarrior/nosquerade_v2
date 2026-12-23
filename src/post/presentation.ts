@@ -1,4 +1,4 @@
-import {isSfxSongEvent} from '../song/data';
+import {addressTarget} from '../post/addressTarget';
 import {coordinateMatches} from './coordinate';
 import {coordinateOf,type DisplayReference} from './coordinate';
 import {validPoll} from '../poll/data';
@@ -32,10 +32,10 @@ export function postPresentation(note:Note,viewer?:string,reference?:Note,known?
       directed=mentionTargets(note).has(viewer)||!!reply&&directedReply(note,viewer,reply.id,known);
       const quote=targets?targets.quote:quotePresentation(note).target;
       const a=quote&&coordinateOf(quote),source=a?(reference&&coordinateMatches(a,reference)?reference:undefined):quote?.id&&(reference?.id===quote.id?reference:known?.(quote.id));
-      directed ||=!!source&&(a?coordinateMatches(a,source):source.id===quote!.id)&&(source.kind===1||isSfxSongEvent(source)||validPoll(source)||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
+      directed ||=!!source&&(a?coordinateMatches(a,source):source.id===quote!.id)&&(source.kind===1||addressTarget(source)||validPoll(source)||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
     }else if(note.kind===6||note.kind===16){
       const target=targets?targets.repost:repostTarget(note);const source=target&&(reference?.id===target.id?reference:known?.(target.id));
-      directed=!!source&&source.id===target!.id&&(source.kind===1||isSfxSongEvent(source)||validPoll(source)||source.kind===1111||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
+      directed=!!source&&source.id===target!.id&&(source.kind===1||addressTarget(source)||validPoll(source)||source.kind===1111||source.kind===7&&validReaction(source)||source.kind===1111&&actionableComment(source))&&source.pubkey===viewer;
     }
   }
   return {state:{header:directed?'directed':'standard'} satisfies PostDisplayState,reply,mention};

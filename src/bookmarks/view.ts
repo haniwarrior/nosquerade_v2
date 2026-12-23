@@ -1,3 +1,4 @@
+import {setTitle} from '../post/addressTarget';
 import {reactionContent} from '../post/reaction';
 import {isExpired} from 'rx-nostr';
 import type {Lookup} from '../nostr/repository';
@@ -20,6 +21,7 @@ export function bookmarkText(result:BookmarkResult,muted:(key:string)=>boolean,d
  if(!eventDisplaySupported(e))return '未対応のイベントです';
  if(e.kind===6||e.kind===16){if(depth>=1)return 'リポスト';const inner=result.inner??repostEvidence(e);return inner?bookmarkText({event:inner},muted,depth+1):'リポスト（参照先を取得できませんでした）';}
  if(e.kind===7)return reactionContent(e.content);
+ if(e.kind===30030)return setTitle(e);
  if(isSfxSongEvent(e))return songCache.get(e)?.title??'sfx-song';
  if(e.kind===30023){const a=articleMarkdown(e);return [a.title,a.plain].filter(Boolean).join('\n');}
  const text=[20,21,22].includes(e.kind)?mediaPostContent(e):e.content;

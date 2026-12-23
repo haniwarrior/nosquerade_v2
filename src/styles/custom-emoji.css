@@ -36,3 +36,12 @@
 
 /* Fixed touch preview escapes panel/dialog overflow inside the same native top layer. */
 .custom-emoji-preview--touch {position:fixed;}
+
+.emoji-set {min-width:0;max-width:100%;padding:6px;overflow-wrap:anywhere;white-space:normal;}
+.emoji-set .custom-emoji-list {height:auto;}
+.emoji-set .custom-emoji-scroll {flex:auto;max-height:min(380px,35dvh);}
+.emoji-set .post-body__toggle {height:auto;min-height:24px;white-space:normal;overflow-wrap:anywhere;}
+.emoji-set .custom-emoji-grid>button:has(.emoji-set__code) {aspect-ratio:auto;min-height:36px;grid-template-rows:auto;}
+.emoji-set__code {font-size:11px;line-height:1.2;overflow-wrap:anywhere;white-space:normal;}
+
+.emoji-set .custom-emoji-preview[popover] {position:fixed;inset:auto;margin:0;border:0;box-sizing:border-box;overflow:visible;}

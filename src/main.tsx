@@ -57,7 +57,7 @@ mutes.enableAutomatic();
 const muteUpdate=new MuteUpdateController(account,mutes,(event,urls,signal)=>stop.publish(event,urls,signal));
 const syncMutes=()=>{const state=account.getSnapshot();mutes.configure(state.pubkey,JSON.stringify([state.method,state.relays.filter(r=>r.read).map(r=>r.url).sort()]),state.relaysReady!==false,state.method);};
 const muteAccountOff=account.subscribe(syncMutes);syncMutes();
-const customEmojis=new CustomEmojiStore((key,kind,signal,identifier)=>stop.queryEmoji(key,kind,signal,identifier),{clear:preferences.clearCustomEmojiEvents,load:key=>preferences.customEmojiEvents(key),save:(key,events)=>preferences.saveCustomEmojiEvents(key,events)});
+const customEmojis=new CustomEmojiStore((key,kind,signal,identifier)=>stop.queryEmoji(key,kind,signal,identifier),{clear:preferences.clearCustomEmojiEvents,load:key=>preferences.customEmojiEvents(key),save:(key,events)=>preferences.saveCustomEmojiEvents(key,events)},{account,publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const composer=new ComposerController(account,account.getSigner,(event,urls,signal)=>stop.publish(event,urls,signal),{customEmojis,diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
 const followController=new FollowController({account,provider:account.getSigner,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled,open)=>stop.setTimeline(owner,authors,enabled,open),owner=>stop.setReactionAccount(owner));

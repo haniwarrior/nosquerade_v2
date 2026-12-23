@@ -1,4 +1,4 @@
-import {isSfxSongEvent} from '../song/data';
+import {addressTarget,targetKind} from '../post/addressTarget';
 import {MuteContext} from '../mute/context';
 import {PostBody} from './PostBody';
 import {repostEvidence} from '../post/repostEvidence';
@@ -12,9 +12,9 @@ import {repostTarget} from '../post/repost';
 import type {Note} from '../timeline/store';
 const noSubscribe=()=>()=>{},noValue=()=>undefined;
 /** Display uses the same original kind/id as reaction submission, never the wrapper kind. */
-export function reactionDisplayTarget(note:Note):{id:string;kind:1|7|1068|1111|30078}|undefined{
+export function reactionDisplayTarget(note:Note):{id:string;kind:1|7|1068|1111|30030|30078}|undefined{
  const reference=repostTarget(note),kind=reference?(reference.expectedKind??1):note.kind,id=reference?.id??note.id;
- return ([1,7,1068,1111].includes(kind)||kind===30078&&isSfxSongEvent(repostEvidence(note)??note))?{id,kind:kind as 1|7|1068|1111|30078}:undefined;
+ return ([1,7,1068,1111].includes(kind)||targetKind(kind)&&addressTarget(repostEvidence(note)??note))?{id,kind:kind as 1|7|1068|1111|30030|30078}:undefined;
 }
 export function ReactionAction({note,targetAuthor}:{note:Note;targetAuthor?:string}){
  const mute=useContext(MuteContext);const canRun=()=>!mute||mute.store.display(targetAuthor??note.pubkey,mute.viewer??null)==='show';

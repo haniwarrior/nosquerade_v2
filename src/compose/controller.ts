@@ -1,8 +1,9 @@
+import {addressTarget} from '../post/addressTarget';
 import {hashtagTags} from '../post/hashtag';
 import {insertAt,separateMentions,trackMentions,wireDraft,extraMentionTags,type DraftMention,type Range} from './mentions';
 import {validKey} from '../account/preferences';
 import type {ProfileInfo} from '../profile/data';
-import {isSfxSongEvent} from '../song/data';
+
 import {attachmentTags,signMediaAuth,uploadDraftFiles} from '../upload/draft';
 import {draftEmojiTags,customEmoji,emojiKey,type CustomEmoji} from '../emoji/data';
 import type {CustomEmojiStore} from '../emoji/store';
@@ -81,7 +82,7 @@ export class ComposerController{
   if(draft!==this.state.draft)this.commitDraft(draft,mentions);
   const owner=this.state.owner,target=this.state.target,warning=this.state.contentWarning,urls=this.urls(),generation=this.generation;
   // Snapshot preference now; neither pending signing nor a signed retry changes format.
-  const useComment=target?.mode==='reply'&&(target.event.kind===1111||target.event.kind===7||target.event.kind===1068||isSfxSongEvent(target.event)||this.state.replyWithComment),includeClient=this.state.includeClientTag;
+  const useComment=target?.mode==='reply'&&(target.event.kind===1111||target.event.kind===7||target.event.kind===1068||addressTarget(target.event)||this.state.replyWithComment),includeClient=this.state.includeClientTag;
   if(!owner){this.update({error:'投稿にはログインが必要です。'});return;}if(!draft.trim()){this.update({error:'本文を入力してください。'});return;}if(!urls.length){this.update({error:'write有効リレーがありません。'});return;}
   if(this.signing){this.update({error:'拡張側の署名要求への応答を待ってから再試行してください。'});return;}
   const controller=new AbortController();this.job=controller;const signal=controller.signal;this.sending=false;this.update({busy:true,error:undefined});
@@ -90,7 +91,7 @@ export class ComposerController{
    const extension=this.provider();if(!extension||typeof extension.signEvent!=='function')throw Error('NIP-07の署名機能が見つかりません。');
    let signed=this.cached?.owner===owner&&this.cached.draft===draft?this.cached.event:undefined;
    if(!signed){
-    if(target&&isSfxSongEvent(target.event)&&!await verifiedEvent(target.event))throw Error('演奏イベントを検証できませんでした。');
+    if(target&&addressTarget(target.event)&&!await verifiedEvent(target.event))throw Error('対象イベントを検証できませんでした。');
     if(!current())return;
     const content=wireDraft(draft,mentions);
     if(content===undefined)throw Error('メンションの前後にスペースを入れてください。');
@@ -143,9 +144,9 @@ export class ComposerController{
   try{
    const target=await resolveComposeTarget(event,lookup,signal,'self');if(!current())return;
    await this.ownReactions.ready();if(!current())return;
-   const latest=this.ownReactions.latest(target.event.id,target.event.kind as 1|7|1068|1111|30078);
+   const latest=this.ownReactions.latest(target.event.id,target.event.kind as 1|7|1068|1111|30030|30078);
    if(latest&&(latest.content===choice.content&&(typeof emoji==='string'||JSON.stringify(latest.tags.filter(t=>t[0]==='emoji'))===JSON.stringify(choice.tags))||(latest.content==='+'||latest.content==='')&&choice.content===DEFAULT_REACTION||latest.content==='-'&&choice.content==='👎')){this.reactionTrace('same');return;}
-   const old=this.ownReactions.known(target.event.id,target.event.kind as 1|7|1068|1111|30078),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
+   const old=this.ownReactions.known(target.event.id,target.event.kind as 1|7|1068|1111|30030|30078),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
    let signed=this.reactionCache?.owner===owner&&this.reactionCache.target===target.event.id&&this.reactionCache.content===choice.content&&this.reactionCache.tags===tags&&this.reactionCache.event.created_at>Math.max(0,...old.map(e=>e.created_at))?this.reactionCache.event:undefined;
    if(!signed){phase='sign';this.reactionTrace('sign');signed=await this.signProtocol(base,owner,signal);if(!current())return;this.reactionTrace('signed');this.reactionCache={owner,target:target.event.id,content:choice.content,tags,event:signed};}
    if(isExpired(target.event))throw Error('リアクション対象の有効期限が切れました。');

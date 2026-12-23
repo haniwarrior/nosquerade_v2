@@ -1,5 +1,4 @@
-import {songAddressKey} from '../song/reference';
-import {isSfxSongEvent} from '../song/data';
+import {addressTarget,targetAddressKey} from '../post/addressTarget';
 import type {Note} from '../timeline/store';
 import {directOwn,ownMention,replyRelation,INBOX_COUNT,INBOX_CACHE_BYTES,INBOX_PARENT_COUNT,type Known} from '../replyFilter/data';
 import {supportedPost} from '../post/comment';
@@ -25,8 +24,8 @@ export async function validateInbox(value:unknown,owner:string,signal:AbortSigna
  for(const [i,event]of [...raw.parents,...raw.notes].entries()){
   if(i&&i%8===0)await new Promise<void>(r=>setTimeout(r,0));signal.throwIfAborted();
   if(!event||isExpired(event)||!await verifiedEvent(event))continue;
-  if(i<raw.parents.length){if(event.kind===7?validReaction(event):(isSfxSongEvent(event)||[1,1068,1111].includes(event.kind)&&supportedPost(event)))parents.push(event);}else if([1,1111].includes(event.kind))checked.push(event);
+  if(i<raw.parents.length){if(event.kind===7?validReaction(event):(addressTarget(event)||[1,1068,1111].includes(event.kind)&&supportedPost(event)))parents.push(event);}else if([1,1111].includes(event.kind))checked.push(event);
  }
- const known=new Map([...parents,...checked].map(n=>[n.id,n]));for(const n of parents){const a=songAddressKey(n);if(a)known.set(a,n);}signal.throwIfAborted();return packInbox(owner,checked,id=>known.get(id));
+ const known=new Map([...parents,...checked].map(n=>[n.id,n]));for(const n of parents){const a=targetAddressKey(n);if(a)known.set(a,n);}signal.throwIfAborted();return packInbox(owner,checked,id=>known.get(id));
  }catch{return;}
 }

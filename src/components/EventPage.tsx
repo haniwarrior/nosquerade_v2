@@ -1,5 +1,6 @@
+import {addressTarget} from '../post/addressTarget';
 import {coordinateOf} from '../post/coordinate';
-import {isSfxSongEvent} from '../song/data';
+
 import {SwipeMenuCard} from './SwipeMenuCard';
 import {SwipeMenuController} from '../swipeMenu/controller';
 import {useSwipeMenuDismiss} from '../swipeMenu/dismiss';
@@ -25,5 +26,5 @@ export function EventPage({route,lookup,card,restorePosition,network,onResolved}
  useEffect(()=>{const resume=(event:PageTransitionEvent)=>{if(event.persisted)setRetry(n=>n+1);};window.addEventListener('pageshow',resume);return ()=>window.removeEventListener('pageshow',resume);},[]);
  const current=state.token===route.token?state:undefined;
  useLayoutEffect(()=>{if(!current?.note)return;onResolved?.(current.note.id);const frame=restorePosition();return ()=>cancelAnimationFrame(frame);},[current?.note?.id,restorePosition,onResolved]);
- return <section aria-label="イベント単独ページ" aria-busy={!current||current.phase==='loading'}>{current?.note?<SwipeMenuCard key={current.note.id} id={current.note.id} note={current.note} fixed={!route.reference||!coordinateOf(route.reference)} controller={menus}><PostCard {...card} note={current.note} reactionDetail truncate={false} articleMode={isSfxSongEvent(current.note)?(route.reference&&coordinateOf(route.reference)?'latest':'fixed'):current.note.kind===30023?'fixed':undefined}/></SwipeMenuCard>:<div className="post-card"><p role="status">{!current||current.phase==='loading'?'投稿を読み込んでいます…':current.phase==='invalid'?'イベントURLが不正です。正しいnote／nevent／naddrを指定してください。':current.phase==='not-found'?'確認したリレーにイベントが見つかりませんでした。':current.message??'イベントを取得できませんでした。接続状態やURLのヒントを確認してください。'}</p>{(current?.phase==='not-found'||current?.phase==='error')&&<button type="button" onClick={()=>setRetry(n=>n+1)}>再試行</button>}</div>}</section>;
+ return <section aria-label="イベント単独ページ" aria-busy={!current||current.phase==='loading'}>{current?.note?<SwipeMenuCard key={current.note.id} id={current.note.id} note={current.note} fixed={!route.reference||!coordinateOf(route.reference)} controller={menus}><PostCard {...card} note={current.note} reactionDetail truncate={false} articleMode={addressTarget(current.note)?(route.reference&&coordinateOf(route.reference)?'latest':'fixed'):current.note.kind===30023?'fixed':undefined}/></SwipeMenuCard>:<div className="post-card"><p role="status">{!current||current.phase==='loading'?'投稿を読み込んでいます…':current.phase==='invalid'?'イベントURLが不正です。正しいnote／nevent／naddrを指定してください。':current.phase==='not-found'?'確認したリレーにイベントが見つかりませんでした。':current.message??'イベントを取得できませんでした。接続状態やURLのヒントを確認してください。'}</p>{(current?.phase==='not-found'||current?.phase==='error')&&<button type="button" onClick={()=>setRetry(n=>n+1)}>再試行</button>}</div>}</section>;
 }

@@ -1,6 +1,6 @@
-import {songAddress} from '../song/reference';
+import {addressTarget,targetAddress,targetKind} from '../post/addressTarget';
 import {coordinateKey,type Coordinate} from './coordinate';
-import {isSfxSongEvent} from '../song/data';
+
 import {coordinateOf,coordinateMatches,type DisplayReference} from './coordinate';
 import {validPoll} from '../poll/data';
 import {mediaPostKind,validMediaPost} from './imeta';
@@ -12,14 +12,14 @@ import type {Note} from '../timeline/store';
 import {isEventId,nip10ReplyTarget,nip10Root,nip10IsRoot} from './nip10';
 import {safeRelayHint} from '../nostr/relayHint';
 import type {EventReference} from './reply';
-export interface CommentScope {id:string;kind:1|7|1068|30078;coordinate?:Coordinate;author:string;relayHint?:string}
-export interface CommentThread {root:CommentScope;parent:EventReference & {expectedKind:1|7|1068|1111|30078;expectedAuthor:string}}
+export interface CommentScope {id:string;kind:1|7|1068|30030|30078;coordinate?:Coordinate;author:string;relayHint?:string}
+export interface CommentThread {root:CommentScope;parent:EventReference & {expectedKind:1|7|1068|1111|30030|30078;expectedAuthor:string}}
 /** This client supports unambiguous event scopes and the sfx-song address namespace.
  * Extra p tags are mentions; e[3] disambiguates the parent author from them. */
 export function commentThread(event:{kind:number;tags:unknown;id?:string}):CommentThread|undefined{
  if(event.kind!==1111||!Array.isArray(event.tags)||event.tags.some(t=>!Array.isArray(t)||!t.every((v:unknown)=>typeof v==='string')))return;
  const tags=event.tags as string[][];
- if(tags.some(t=>t[0]==='A'))return songCommentThread(event.id,tags);
+ if(tags.some(t=>t[0]==='A'))return addressCommentThread(event.id,tags);
  if(tags.some(t=>['A','I','a','i'].includes(t[0])))return;
  const one=(name:string)=>{const rows=tags.filter(t=>t[0]===name);return rows.length===1?rows[0]:undefined;};
  const E=one('E'),K=one('K'),P=one('P'),e=one('e'),k=one('k'),ps=tags.filter(t=>t[0]==='p');
@@ -34,14 +34,14 @@ export function commentThread(event:{kind:number;tags:unknown;id?:string}):Comme
  const root:CommentScope={id:E[1],kind:Number(K[1]) as 1|7|1068,author:P[1],...(safeRelayHint(E[2])?{relayHint:safeRelayHint(E[2])}:{})};
  return {root,parent:{id:e[1],expectedKind:Number(k[1]) as 1|7|1068|1111,expectedAuthor:author,threadRoot:root,...(safeRelayHint(e[2])?{relayHint:safeRelayHint(e[2])}:{})}};
 }
-function songCommentThread(id:string|undefined,tags:string[][]):CommentThread|undefined{
+function addressCommentThread(id:string|undefined,tags:string[][]):CommentThread|undefined{
  const one=(name:string)=>{const rows=tags.filter(t=>t[0]===name);return rows.length===1?rows[0]:undefined;};
- const A=one('A'),K=one('K'),P=one('P'),e=one('e'),k=one('k'),a=one('a'),ps=tags.filter(t=>t[0]==='p'),root=A&&songAddress(A[1]);
- if(!root||A!.length>3||tags.some(t=>['E','I','i'].includes(t[0]))||!K||K.length!==2||K[1]!=='30078'||!P||P.length>3||P[1]!==root.pubkey||e&&(e.length>4||!isEventId(e[1])||e[1]===id)||tags.filter(t=>t[0]==='e').length>1||!k||k.length!==2||!['30078','1111'].includes(k[1])||!ps.length||ps.some(t=>!isEventId(t[1]))||new Set(ps.map(t=>t[1])).size!==ps.length)return;
- const author=e?.[3]??(k[1]==='30078'?root.pubkey:ps.length===1?ps[0][1]:undefined);if(!isEventId(author)||!ps.some(t=>t[1]===author))return;
- if(k[1]==='30078'){if(!a||a.length>3||a[1]!==coordinateKey(root)||author!==root.pubkey||tags.filter(t=>t[0]==='a').length!==1)return;}else if(!e||tags.some(t=>t[0]==='a'))return;
- const scope:CommentScope={id:coordinateKey(root),coordinate:root,kind:30078,author:root.pubkey,relayHint:safeRelayHint(A![2])};
- return {root:scope,parent:{id:e?.[1]??coordinateKey(root),expectedKind:Number(k[1]) as 30078|1111,expectedAuthor:author,...(!e?{coordinate:root,purpose:'reference' as const}:{threadRoot:scope}),relayHint:safeRelayHint(e?.[2]??a?.[2])}};
+ const A=one('A'),K=one('K'),P=one('P'),e=one('e'),k=one('k'),a=one('a'),ps=tags.filter(t=>t[0]==='p'),root=A&&targetAddress(A[1]);
+ if(!root||A!.length>3||tags.some(t=>['E','I','i'].includes(t[0]))||!K||K.length!==2||K[1]!==String(root.kind)||!P||P.length>3||P[1]!==root.pubkey||e&&(e.length>4||!isEventId(e[1])||e[1]===id)||tags.filter(t=>t[0]==='e').length>1||!k||k.length!==2||![String(root.kind),'1111'].includes(k[1])||!ps.length||ps.some(t=>!isEventId(t[1]))||new Set(ps.map(t=>t[1])).size!==ps.length)return;
+ const author=e?.[3]??(k[1]===String(root.kind)?root.pubkey:ps.length===1?ps[0][1]:undefined);if(!isEventId(author)||!ps.some(t=>t[1]===author))return;
+ if(k[1]===String(root.kind)){if(!a||a.length>3||a[1]!==coordinateKey(root)||author!==root.pubkey||tags.filter(t=>t[0]==='a').length!==1)return;}else if(!e||tags.some(t=>t[0]==='a'))return;
+ const scope:CommentScope={id:coordinateKey(root),coordinate:root,kind:root.kind as 30030|30078,author:root.pubkey,relayHint:safeRelayHint(A![2])};
+ return {root:scope,parent:{id:e?.[1]??coordinateKey(root),expectedKind:Number(k[1]) as 30030|30078|1111,expectedAuthor:author,...(!e?{coordinate:root,purpose:'reference' as const}:{threadRoot:scope}),relayHint:safeRelayHint(e?.[2]??a?.[2])}};
 }
 /** No network work: compare only available, previously validated parent/root data. */
 export function referenceMatches(ref:DisplayReference,event:Note):boolean{
@@ -49,7 +49,7 @@ export function referenceMatches(ref:DisplayReference,event:Note):boolean{
  const a=coordinateOf(ref);if(a)return coordinateMatches(a,event)&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if(ref.purpose==='page'||ref.purpose==='reference')return event.id===ref.id&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
- if(event.kind===30078)return isSfxSongEvent(event)&&(!ref.threadRoot||ref.threadRoot.kind===30078&&!!ref.threadRoot.coordinate&&coordinateMatches(ref.threadRoot.coordinate,event));
+ if(targetKind(event.kind))return addressTarget(event)&&(!ref.threadRoot||ref.threadRoot.kind===event.kind&&!!ref.threadRoot.coordinate&&coordinateMatches(ref.threadRoot.coordinate,event));
  if(event.kind===1068)return validPoll(event)&&(!ref.threadRoot||ref.threadRoot.kind===1068&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(event.kind===7)return validReaction(event)&&(!ref.threadRoot||ref.threadRoot.kind===7&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(mediaPostKind(event.kind))return ref.purpose==='media'&&!ref.threadRoot&&validMediaPost(event);
@@ -70,14 +70,14 @@ export function referenceMatches(ref:DisplayReference,event:Note):boolean{
 export function replyableComment(event:Note,known?:(id:string)=>Note|undefined):boolean{
  const t=commentThread(event);if(!t)return false;
  const root=known?.(t.root.id),parent=known?.(t.parent.id);
- return (!root||root.kind===t.root.kind&&root.pubkey===t.root.author&&(root.kind===7?validReaction(root):root.kind===1068?validPoll(root):root.kind===30078?isSfxSongEvent(root)&&!!t.root.coordinate&&coordinateMatches(t.root.coordinate,root):nip10IsRoot(root)))&&(!parent||referenceMatches(t.parent,parent));
+ return (!root||root.kind===t.root.kind&&root.pubkey===t.root.author&&(root.kind===7?validReaction(root):root.kind===1068?validPoll(root):targetKind(root.kind)?addressTarget(root)&&!!t.root.coordinate&&coordinateMatches(t.root.coordinate,root):nip10IsRoot(root)))&&(!parent||referenceMatches(t.parent,parent));
 }
 /** Feed/detail admission: existing event roots plus the validated sfx-song namespace. */
 export const supportedComment=replyableComment;
 /** Existing Repost/Zap scope is deliberately narrower than feed display. */
 export const kind1RootComment=(event:Note,known?:(id:string)=>Note|undefined)=>commentThread(event)?.root.kind===1&&replyableComment(event,known);
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)||isSfxSongEvent(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)||addressTarget(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>replyableComment(event)||validCommentScope(event,true);

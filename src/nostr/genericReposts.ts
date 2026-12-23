@@ -7,12 +7,12 @@ export async function resolveGenericRepost(event:Note,lookup:Lookup|undefined,si
  try{signal.throwIfAborted();const ref=parseGenericRepost(event,mode);if(!ref||isExpired(event)||!await verifiedEvent(event))return false;
  let target:Note|undefined,embedded:Note|undefined;
  if(event.content){try{embedded=JSON.parse(event.content);}catch{return false;}
-  if(!embedded||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(embedded.kind)||!ref.id.includes(':')&&embedded.id!==ref.id||ref.expectedKind!==undefined&&embedded.kind!==ref.expectedKind||ref.expectedAuthor&&embedded.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(embedded,known)||isExpired(embedded)||!await verifiedEvent(embedded)||protectedEvent(embedded)||ref.address&&!matchesAddress(embedded,ref.address)||ref.songAddress&&!coordinateMatches(ref.songAddress,embedded))return false;
+  if(!embedded||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(embedded.kind)||!ref.id.includes(':')&&embedded.id!==ref.id||ref.expectedKind!==undefined&&embedded.kind!==ref.expectedKind||ref.expectedAuthor&&embedded.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(embedded,known)||isExpired(embedded)||!await verifiedEvent(embedded)||protectedEvent(embedded)||ref.address&&!matchesAddress(embedded,ref.address)||ref.sourceCoordinate&&!coordinateMatches(ref.sourceCoordinate,embedded))return false;
  }
- if(ref.songAddress){
-  const snapshot=known?.(ref.id);if(snapshot&&!coordinateMatches(ref.songAddress,snapshot))return false;
+ if(ref.sourceCoordinate){
+  const snapshot=known?.(ref.id);if(snapshot&&!coordinateMatches(ref.sourceCoordinate,snapshot))return false;
   if(mode==='publish')target=embedded;
-  else if(lookup)target=await lookup({coordinate:ref.songAddress,purpose:'reference',expectedKind:30078,expectedAuthor:ref.songAddress.pubkey,relayHint:ref.relayHint,lowPriority:true},signal);
+  else if(lookup)target=await lookup({coordinate:ref.sourceCoordinate,purpose:'reference',expectedKind:ref.sourceCoordinate.kind,expectedAuthor:ref.sourceCoordinate.pubkey,relayHint:ref.relayHint,lowPriority:true},signal);
   if(mode==='publish'&&!event.content)return true; // Protected/latest source was checked by the controller.
  }else if(ref.address){
   // A known historical e snapshot may be old, but cannot belong to another article.
@@ -22,7 +22,7 @@ export async function resolveGenericRepost(event:Note,lookup:Lookup|undefined,si
   if(mode==='publish'&&!event.content)return true; // Composer already verified the protected source; no embedding is permitted.
  }else if(embedded)target=embedded;
  else if(ref.expectedKind&&ref.expectedKind!==30023&&ref.expectedKind!==30078){target=known?.(ref.id);if(!target&&lookup)target=await lookup({...ref,...(ref.expectedKind===1111?{purpose:'display' as const}:{}),lowPriority:true},signal);}
- signal.throwIfAborted();if(!target||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(target.kind)||!ref.address&&!ref.songAddress&&target.id!==ref.id||ref.expectedKind!==undefined&&target.kind!==ref.expectedKind||ref.expectedAuthor&&target.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(target,known)||isExpired(target)||!await verifiedEvent(target)||ref.address&&!matchesAddress(target,ref.address)||ref.songAddress&&!coordinateMatches(ref.songAddress,target)||target.kind===30023&&!validArticle(target))return false;
+ signal.throwIfAborted();if(!target||!(mode==='publish'?genericRepostKind:genericRepostReceiveKind)(target.kind)||!ref.address&&!ref.sourceCoordinate&&target.id!==ref.id||ref.expectedKind!==undefined&&target.kind!==ref.expectedKind||ref.expectedAuthor&&target.pubkey!==ref.expectedAuthor||!(mode==='publish'?repostableTarget:displayableRepostTarget)(target,known)||isExpired(target)||!await verifiedEvent(target)||ref.address&&!matchesAddress(target,ref.address)||ref.sourceCoordinate&&!coordinateMatches(ref.sourceCoordinate,target)||target.kind===30023&&!validArticle(target))return false;
  signal.throwIfAborted();rememberRepost(event,target);return true;
  }catch{return false;}
 }

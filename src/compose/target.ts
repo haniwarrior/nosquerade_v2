@@ -1,5 +1,4 @@
-import {songAddressKey,songCoordinate} from '../song/reference';
-import {isSfxSongEvent} from '../song/data';
+import {addressTarget,targetAddressKey,targetCoordinate} from '../post/addressTarget';
 import {encodeCoordinate} from '../post/coordinate';
 import {encodeEventLink} from '../post/eventLink';
 import type {ArticleMode} from '../article/data';
@@ -18,7 +17,7 @@ export function composePayload(draft:string,owner:string,target?:ComposeTarget):
  if(!target)return {content:draft,tags:[]};
  const e=target.event,hint=safeRelayHint(target.relayHint)??'',tags:string[][]=[];
  if(target.mode==='quote'){
-  if(isSfxSongEvent(e)){const coordinate=songCoordinate(e),uri=target.articleMode==='fixed'?encodeEventLink(e):coordinate&&encodeCoordinate(coordinate);if(!uri)throw Error('引用先をエンコードできません。');tags.push(['q',target.articleMode==='fixed'?e.id:songAddressKey(e)!,hint,...(target.articleMode==='fixed'?[e.pubkey]:[])]);if(e.pubkey!==owner)tags.push(['p',e.pubkey]);return {content:draft+(draft.endsWith('\n')?'':'\n')+'nostr:'+uri,tags};}
+  if(addressTarget(e)){const coordinate=targetCoordinate(e),uri=target.articleMode==='fixed'?encodeEventLink(e):coordinate&&encodeCoordinate(coordinate);if(!uri)throw Error('引用先をエンコードできません。');tags.push(['q',target.articleMode==='fixed'?e.id:targetAddressKey(e)!,hint,...(target.articleMode==='fixed'?[e.pubkey]:[])]);if(e.pubkey!==owner)tags.push(['p',e.pubkey]);return {content:draft+(draft.endsWith('\n')?'':'\n')+'nostr:'+uri,tags};}
 
   if(!(([1,7].includes(e.kind)||validPoll(e))||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
   tags.push(['q',e.id,hint,e.pubkey]);

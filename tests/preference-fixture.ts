@@ -23,7 +23,7 @@ export async function fixture(noss=false){
  const query:AccountQuery=async(_,kind)=>{calls.push(kind);return {event:events.get(kind),complete:flags.complete,responded:flags.responded,total:1};};
  const publish:Publish=async(e,urls)=>{sent.push(e);destinations.push([...urls]);return {accepted:flags.accept,relays:[]};};
  const account=new AccountController({preferences,provider:()=>noss?undefined:provider,nosskey:async()=>provider,query,setRelays:()=>{flags.changes++;}});
- const emoji=new CustomEmojiStore(query,{load:preferences.customEmojiEvents,save:preferences.saveCustomEmojiEvents,clear:preferences.clearCustomEmojiEvents});
+ const emoji=new CustomEmojiStore(query,{load:preferences.customEmojiEvents,save:preferences.saveCustomEmojiEvents,clear:preferences.clearCustomEmojiEvents},{account,publish});
  const composer=new ComposerController(account,account.getSigner,publish,{preferences,customEmojis:emoji});
  const bookmarks=new BookmarkController(account,query,publish,undefined,storage);
  const zap=new ZapController(account,{preferences,profile:async()=>{throw Error('unexpected profile');},confirm:async()=>{throw Error('unexpected zap');}});

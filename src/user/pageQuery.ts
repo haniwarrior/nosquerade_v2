@@ -1,3 +1,4 @@
+import {addressTarget} from '../post/addressTarget';
 import {DISPLAY_KINDS,eventDisplaySupported} from '../event/data';
 import {GenericRepostResolver} from '../nostr/genericReposts';
 import {EventRepository} from '../nostr/repository';
@@ -120,7 +121,7 @@ export function tagQuery(rx:RxNostr,read:()=>string[],timeoutMs=8000):TagQuery{
     for(const note of result.value)merged.set(note.id,note);
    }
    const events=[...merged.values()];
-   return {events,complete,notes:pageSelection(events.filter(eventDisplaySupported),seen)};
+   return {events,complete,notes:pageSelection(events.filter(e=>e.kind===30030?addressTarget(e):eventDisplaySupported(e)),seen)};
   });
  };
 }
