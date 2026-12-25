@@ -93,7 +93,8 @@ const noSubscribe=()=>()=>{};
 const noAccount=()=>null;
 const noMuteSnapshot=()=>undefined;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
-export function App({ queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+import {PullRefresh,type RefreshFeed} from './timeline/PullRefresh';
+export function App({ refreshFeed,queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {refreshFeed?:RefreshFeed;queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:window.scrollY;store.setAtTop(y<=8);};}),[store]);
   const ratings=useMemo(()=>ratingStorage??new RatingDatabase(),[ratingStorage]);
   useEffect(()=>()=>{if(!ratingStorage&&ratings instanceof RatingDatabase)ratings.close();},[ratings,ratingStorage]);
@@ -276,6 +277,16 @@ export function App({ queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate
       <div hidden={!!panel||viewingPage}>
 
 
+      {refreshFeed&&tabsVisible&&active&&!accountState?.busy&&!detailState.open&&!media&&!users&&!emoji&&!pollResult&&
+        (homeTab==='inbox'||!accountState?.yaminabe&&feed?.status==='ready')&&
+        <PullRefresh key={homeTab+revision} scope={homeTab} refresh={async()=>{
+          if(switchingTab.current||swipeMenus.busy()||store.isRestoring())return;
+          const result=await refreshFeed(homeTab,()=>{
+            tabPositions.current[homeTab]={y:0,anchors:[]};
+            if(homeTabRef.current===homeTab){replyAnchor.current=[];timelineScroll.current=0;}
+          }).catch(()=>false);
+          if(store.getSnapshot().revision===revision&&result===false)songNotice('タイムラインの更新に失敗しました');
+        }}/>}
       <div className="new-posts" aria-live="polite">{active && homePending > 0 &&
         <button className="new-posts__button" onClick={reveal}>新着 {homePending}件を表示</button>}</div>
       {homeTab==='home'&&feed&&feed.status!=='guest'&&feed.status!=='ready'&&notes.length===0&&<p className="empty" role="status">{feed.status==='loading'?'フォローリストを確認しています…':feed.status==='missing'?'確認したリレーにフォローリストは未登録です。設定のフォローリストから再読み込みできます。':feed.status==='empty'?'フォローは0人です。フォロー投稿は購読しません。':feed.message??'フォローリストを取得できませんでした。設定のフォローリストから再読み込みしてください。'}</p>}

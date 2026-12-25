@@ -89,7 +89,7 @@ rootのdata-home-keyboardでタブ全体をvisibility:hidden／pointer-events:no
 
 ## 2026-11-29：履歴・親検証・専用キャッシュ
 
-[調査記録](inbox-reception-investigation.md)の20候補制限は上記100候補へ変更した。Reactionは追加せず、手動更新・PTR・ページングも実装しない。通常TLの90＋10、Reactionの独立100、通常ホームの履歴保持100・新着保留・スクロールは維持。
+[調査記録](inbox-reception-investigation.md)の20候補制限は上記100候補へ変更した。Reactionは追加せず、ページングは行わない。手動の[引っ張って更新](timeline-persistence.md#引っ張って更新)では本人宛ての受信経路だけを再開する。通常TLの90＋10、Reactionの独立100、通常ホームの履歴保持100・新着保留・スクロールは維持。
 
 100種類の親を持つ100候補の集中投入テストは修正前に失敗し、修正後は全件を同時1件で検証できた。ローカル模擬取得では約0.2秒（署名済みfixture生成を除く）であり、実リレーの応答時間を示すものではない。通信が全て不応答なら各親最大2回×8秒に加え共有キュー競合・分間予算待ちが生じる。未確認候補は非表示のまま、予算・timeout・CLOSED・network・not-found等は既存opt-in診断のreply-parent.*に理由だけを記録する。鍵・本文・タグは記録しない。
 

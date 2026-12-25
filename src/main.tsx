@@ -44,7 +44,7 @@ let stop = createTimelineClient(store,{coordinateReady:false,diagnostic,onError:
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
-const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position,cache.replyParents);if(cache.inbox)store.restoreInbox(cache.owner,cache.inbox.notes,cache.inbox.parents);},
+const account=new AccountController({diagnostic,canConfigureRelays:():boolean=>composer.canConfigureRelays(),publishRelays:(event,urls,signal)=>stop.publishRelayList(event,urls,signal),restoreTimeline:persistence.load,applyTimeline:cache=>{lastPosition=cache.position;positionOwner=cache.owner;store.restore(cache.notes,cache.position,cache.replyParents,!!cache.inbox);if(cache.inbox)store.restoreInbox(cache.owner,cache.inbox.notes,cache.inbox.parents);},
   nosskey:getNosskeyClient,
   provider:()=>(window as unknown as {nostr?:Extension}).nostr,
   preferences,
@@ -95,7 +95,11 @@ if(document.visibilityState==='hidden')polls.suspend();
 const zapController=new ZapController(account,{preferences,changed:zapReceipts.changed,peek:key=>getProfileInfo.peek?.(key),profile:(ref,signal)=>stop.queryProfile(ref,signal),confirm:(key,endpoint,signal)=>stop.confirmZap(key,endpoint,signal)});
 const getZap:import('./zap/repository').ZapLookup=Object.assign((ref:import('./post/body').ProfileReference,signal:AbortSignal)=>stop.getZap(ref,signal),{subscribe:(key:string,fn:()=>void)=>getProfileInfo.subscribe!(key,fn)});
 const preferenceSync=new PreferenceSync(account,composer,bookmarks,zapController,(...args)=>stop.queryAccount(...args),(...args)=>stop.publish(...args));
-root.render(<StrictMode><App queryTag={(...args)=>stop.queryTag(...args)} preferenceSync={preferenceSync} bookmarks={bookmarks} muteUpdate={muteUpdate} mutes={mutes} getEventPage={getEventPage} pollComposer={pollComposer} polls={polls} zapReceipts={zapReceipts} zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
+root.render(<StrictMode><App refreshFeed={(tab,replace)=>stop.refreshFeed(tab,()=>{
+  if(tab==='home')lastPosition=undefined;
+  replace();
+  queueMicrotask(()=>void persistence.flush());
+})} queryTag={(...args)=>stop.queryTag(...args)} preferenceSync={preferenceSync} bookmarks={bookmarks} muteUpdate={muteUpdate} mutes={mutes} getEventPage={getEventPage} pollComposer={pollComposer} polls={polls} zapReceipts={zapReceipts} zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   preferenceSync.cancel();bookmarks.dispose();coordinateNetwork.dispose();muteUpdate.dispose();muteAccountOff();mutes.dispose();
   pollComposer.dispose();

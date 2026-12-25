@@ -274,3 +274,9 @@ npm run dev
 ## ハッシュタグ対応
 
 [ハッシュタグ仕様](hashtags.md)を参照。投稿と表示は `src/post/hashtag.ts` を共有する。新しい表示kindを追加するときは `src/event/data.ts` の表示判定・検索候補と名前空間のテストを合わせて確認する。ホーム購読kindは独立して扱う。タグ検索は `src/user/pageQuery.ts` の有限取得を共有プールで使う。ユーザーページ用のリレー探索を開始しない。通常／こたつの両テーマで本文とMarkdownのリンク、戻る・追加取得ボタンを確認する。
+
+## タッチ更新とチェックボックス
+
+[引っ張って更新](timeline-persistence.md#引っ張って更新)は PullRefresh → client.refreshFeed → TimelineStore.replaceFeed。部分成功・空のEOSEで対象だけ交換し、全失敗なら旧表示と保存履歴を残す。共有EventRepositoryや別タブをresetしない。テストは pull-refresh.test.ts、timeline-persistence.test.ts、tests/pull.html（?warm）、tests/inbox-tabs-ui.html（?kotatsu）。
+
+チェックボックスとラジオボタンは設定、リレー編集、投票、投票作成で共通のbase.cssを使用。リレー設定の選択色は tests/relay-settings.html?run=1 で両テーマを確認する。ネイティブinputの操作性を残し、OSの標準アクセントに依存せずチェックと枠を描画する。通常とこたつで実描画、無効状態、フォーカス、テーマ切替を確認する。強制配色では標準描画を尊重する。スライドスイッチは別部品。

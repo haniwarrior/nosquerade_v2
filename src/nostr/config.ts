@@ -1,8 +1,9 @@
-// Guest defaults and explicit NIP-65 discovery bootstrap; verified against Wayne's Note.
+// Guest defaults and explicit NIP-65 discovery bootstrap.
 export const DEFAULT_RELAYS = [
   'wss://yabu.me',
   'wss://nos.lol',
   'wss://relay.nostr.wirednet.jp',
+  'wss://mrelay.nosquerade.app',
 ] as const;
 export const HISTORY_LIMIT = 100;
 export const VISIBLE_LIMIT = 200;

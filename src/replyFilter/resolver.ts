@@ -15,11 +15,15 @@ export class ReplyResolver{
  private inbox=new Map<string,Note>();private scanning=false;private queued=false;
  constructor(private store:TimelineStore,private lookup:Lookup,private known:Known,private context:()=>{owner?:string;authors:readonly string[];settings:ReplyFilterSettings;mentions?:ReplyFilterSettings},private diagnostic?:Diagnostic,private limits=PARENT_LIMITS){}
  reset=(clearBudget=false)=>{this.controller.abort();clearTimeout(this.wake);this.wake=undefined;this.controller=new AbortController();this.queue.clear();this.inbox.clear();this.attempted.clear();if(clearBudget){this.starts=0;this.windowAt=0;}this.active=false;};
- offer=(event:Note)=>{
+ private inboxOnly=new WeakSet<Note>();
+ isolateInbox=()=>{this.inbox.clear();this.schedule();};
+ isolateHome=()=>{for(const n of this.inbox.values())this.inboxOnly.add(n);};
+ offer=(event:Note,inboxOnly=false)=>{
+  if(inboxOnly)this.inboxOnly.add(event);
   if(this.ended)return;const {owner}=this.context();if(!owner)return;
-  if(ownMention(event,owner)){this.store.receiveInbox(event);this.store.receive(event);return;}
+  if(ownMention(event,owner)){this.store.receiveInbox(event);if(!inboxOnly)this.store.receive(event);return;}
   const relation=replyRelation(event,this.known);if(!relation.reply||relation.status==='invalid'||relation.reference?.expectedAuthor&&relation.reference.expectedAuthor!==owner)return;
-  if(directOwn(event,owner,this.known)){this.store.receiveInbox(event);this.store.receive(event);return;}
+  if(directOwn(event,owner,this.known)){this.store.receiveInbox(event);if(!inboxOnly)this.store.receive(event);return;}
   if(relation.status==='verified'||this.inbox.has(event.id))return;
   const candidates=[...this.inbox.values(),event].sort((a,b)=>b.created_at-a.created_at||a.id.localeCompare(b.id));
   this.inbox.clear();let bytes=2;
@@ -30,7 +34,7 @@ export class ReplyResolver{
  private scan(){
   if(this.scanning||this.ended)return;this.scanning=true;
   try{const {owner}=this.context();if(!owner)return;
-   for(const [id,n]of this.inbox){const r=replyRelation(n,this.known);if(r.status!=='unknown'){this.inbox.delete(id);if(directOwn(n,owner,this.known)){this.store.receiveInbox(n);this.store.receive(n);}}}
+   for(const [id,n]of this.inbox){const r=replyRelation(n,this.known);if(r.status!=='unknown'){this.inbox.delete(id);if(directOwn(n,owner,this.known)){this.store.receiveInbox(n);if(!this.inboxOnly.has(n))this.store.receive(n);}}}
    this.store.refreshReplyView();this.queue.clear();
    const events=[...this.inbox.values(),...this.store.retainedEvents()];let next=Infinity;const now=Date.now();
    for(const n of events){const r=replyRelation(n,this.known);if(r.status!=='unknown'||!r.reference||this.queue.size>=INBOX_COUNT)continue;const key=r.reference.id,attempt=this.attempted.get(key);if(attempt&&attempt.count>=this.limits.attempts)continue;if(attempt&&attempt.next>now){next=Math.min(next,attempt.next);continue;}this.queue.set(key,{...r.reference,relayHint:undefined});}

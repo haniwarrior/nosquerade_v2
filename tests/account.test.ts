@@ -80,3 +80,8 @@ test('responses from old account cannot repopulate state after logout',async()=>
   f.controller.logout();assert.equal(signal.aborted,true);resolve({event:event(3,a,10,[['p',b]]),complete:true,responded:1,total:1});await tick();
   assert.equal(f.controller.getSnapshot().pubkey,undefined);assert.deepEqual(f.controller.getSnapshot().follow.keys,[]);f.controller.dispose();
 });
+
+test('app defaults include the nosquerade relay once for both read and write',()=>{
+ const url='wss://mrelay.nosquerade.app';
+ assert.deepEqual(defaultSettings().filter(r=>r.url===url),[{url,read:true,write:true}]);
+});

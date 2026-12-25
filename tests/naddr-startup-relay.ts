@@ -1,7 +1,7 @@
 // Nine local peers model a warm parent/coordinate source placed last in the final relay policy.
 import type {Note} from '../src/timeline/store';
 import {createServer} from 'node:http';import {WebSocketServer} from 'ws';import {seckeySigner} from '@rx-nostr/crypto';
-const author=seckeySigner('3'.repeat(64)),owner=seckeySigner('1'.repeat(64)),pubkey=await author.getPublicKey(),ownerKey=await owner.getPublicKey(),aliases=['wss://nos.lol','wss://relay.nostr.wirednet.jp',...Array.from({length:6},(_,i)=>`wss://startup-${i}.example`),'wss://yabu.me'];
+const author=seckeySigner('3'.repeat(64)),owner=seckeySigner('1'.repeat(64)),pubkey=await author.getPublicKey(),ownerKey=await owner.getPublicKey(),aliases=['wss://nos.lol','wss://relay.nostr.wirednet.jp','wss://mrelay.nosquerade.app',...Array.from({length:5},(_,i)=>`wss://startup-${i+1}.example`),'wss://yabu.me'];
 const target=await author.signEvent({kind:30078,created_at:1,tags:[['d','sfx-song/rainy-morning']],content:'local startup original'}),follow=await owner.signEvent({kind:3,created_at:1,tags:[['p',pubkey]],content:''}),relays=await owner.signEvent({kind:10002,created_at:1,tags:aliases.map(a=>['r',a]),content:''});
 const article=await author.signEvent({kind:30023,created_at:2,tags:[['d','sfx-song/rainy-morning']],content:'# Local article\n\nSafe Markdown'});
 let parent:Awaited<ReturnType<typeof author.signEvent>>|undefined;

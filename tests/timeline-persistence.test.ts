@@ -100,3 +100,19 @@ test('provisional follow expiry stops only follow transport and fresh verified r
 test('verification yields in small batches so a cancelled restore cannot publish a partially checked snapshot',async()=>{
  const events:Note[]=[];for(let i=1;i<=24;i++)events.push(await note(i));const c=packCache(owner,await follow(),Date.now(),events)!,abort=new AbortController();setTimeout(()=>abort.abort(),0);assert.equal(await validateCache(c,owner,abort.signal),undefined);
 });
+
+test('refresh flush serializes after an old delayed write and persists an empty replacement',async()=>{
+ const store=new TimelineStore(20,[]),f=await follow(),verifiedAt=Date.now(),db=new TimelineDatabase(()=>factory),factory=new IDBFactory();
+ store.reset(false,owner);store.setReplyFilter(owner,[author],{scope:'all',includeOwn:true});
+ const old=await note(),next=await note(2);store.receive(old);
+ let release!:()=>void;
+ const gate=new Promise<void>(r=>release=r);
+ const persistence=new TimelinePersistence({read:db.read,remove:db.remove,close:db.close,write:async c=>{await gate;await db.write(c);}});
+ persistence.bind({subscribe:()=>()=>{},getSnapshot:()=>({pubkey:owner,follow:{event:f,verifiedAt}})} as unknown as AccountController,store);
+ void persistence.flush();store.replaceFeed('home');store.receive(next);
+ const saved=persistence.flush();release();await saved;
+ assert.deepEqual((await persistence.load(owner,signal()))?.notes.map(n=>n.id),[next.id]);
+ store.replaceFeed('home');await persistence.flush();
+ assert.deepEqual((await persistence.load(owner,signal()))?.notes,[]);
+ persistence.dispose();
+});

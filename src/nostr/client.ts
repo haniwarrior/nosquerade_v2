@@ -1,3 +1,4 @@
+import {responseGrace} from './grace';
 import {targetKind} from '../post/addressTarget';
 import {tagQuery} from '../user/pageQuery';
 import {muteQuery} from './mutes';
@@ -68,7 +69,9 @@ export function createTimelineClient(store: TimelineStore, options: {
   const refreshFilter=()=>{store.setReplyFilter(owner,authors,replySettings,known,mentionSettings);resolver.schedule();};
   subscriptions.add(store.subscribe(resolver.schedule));
   subscriptions.add(repository.subscribe(()=>{store.refreshReplyView();resolver.schedule();}));
-  const stopInbox=()=>{endInbox?.();endInbox=undefined;};
+  type Tab='home'|'inbox';
+  let refreshing:{tab:Tab;finish:()=>void}|undefined;
+  const stopInbox=()=>{if(refreshing?.tab==='inbox')refreshing.finish();endInbox?.();endInbox=undefined;};
   const startInbox=()=>{stopInbox();if(replyOwner&&(inboxEnabled(replySettings)||inboxEnabled(mentionSettings))&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic);};
   const setReplyFilter=(key:string|undefined,value:ReplyFilterSettings,mentionValue:ReplyFilterSettings=replyFilterSettings(null))=>{
     if(stopped)return;const next=key===owner&&key&&validKey(key)?key:undefined,settings=replyFilterSettings(value),mentions=replyFilterSettings(mentionValue);
@@ -92,11 +95,43 @@ export function createTimelineClient(store: TimelineStore, options: {
     store.connection(from,state);options.diagnostic?.('relay.connection',{relay:from,state});
   }));
   let readUrls=[...(options.relays??DEFAULT_RELAYS)].map(url=>new URL(url).href).sort();
-  const endTimeline=()=>{endSubscription?.();endSubscription=undefined;};
-  const startTimeline=()=>{
+  const endTimeline=()=>{if(refreshing?.tab==='home')refreshing.finish();endSubscription?.();endSubscription=undefined;};
+  const startTimeline=(accepted?:()=>void)=>{
     if(!timelineEnabled||(!yaminabe&&!authors.length)||!readUrls.length||stopped)return;
     options.diagnostic?.('timeline.start',{yaminabe,authors:yaminabe?0:authors.length,relays:readUrls.length});
-    endSubscription=subscribeTimeline(rx,store,yaminabe?[]:authors,readUrls,options.diagnostic,repository.getPreview,known,yaminabe);
+    endSubscription=subscribeTimeline(rx,store,yaminabe?[]:authors,readUrls,options.diagnostic,repository.getPreview,known,yaminabe,accepted);
+  };
+  // Restart just one forward subscription. Its history and live events share
+  // the same receiver. Keep old rows untouched until there is positive evidence.
+  const refreshFeed=(tab:Tab,onReplace?:()=>void):Promise<boolean|undefined>=>{
+    if(stopped||refreshing)return Promise.resolve(undefined);
+    if(!owner||!readUrls.length)return Promise.resolve(false);
+    if(tab==='home'&&(!timelineEnabled||yaminabe||!authors.length)||tab==='inbox'&&replyOwner!==owner)return Promise.resolve(false);
+    const temporary=tab==='inbox'&&!inboxEnabled(replySettings)&&!inboxEnabled(mentionSettings);
+    if(tab==='home')endTimeline();else stopInbox();
+    return new Promise(resolve=>{
+      let committed=false,done=false;
+      const finish=(cancelled=false)=>{
+        if(done)return;
+        done=true;refreshing=undefined;clearTimeout(deadline);grace.cancel();
+        if(temporary)stopInbox();
+        onReplace=undefined;
+        resolve(cancelled||stopped?undefined:committed);
+      };
+      const grace=responseGrace(finish);
+      const deadline=setTimeout(finish,8000);
+      refreshing={tab,finish:()=>finish(true)};
+      const accepted=()=>{
+        if(done||committed)return;
+        committed=true;
+        if(tab==='inbox')resolver.isolateInbox();else resolver.isolateHome();
+        store.replaceFeed(tab);
+        onReplace?.();
+        grace.start();
+      };
+      if(tab==='home')startTimeline(accepted);
+      else endInbox=subscribeReplyInbox(rx,replyOwner!,authors,readUrls,resolver.offer,options.onError,options.diagnostic,8000,accepted);
+    });
   };
   const setTimeline=(nextOwner:string|undefined,values:readonly string[],enabled=true,open=false)=>{
     if(stopped)return;
@@ -156,5 +191,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead){repository.resetCoordinates();profiles.resetNetwork();startTimeline();if(reactionOwner)startReactions();if(replyOwner)startInbox();resolver.schedule();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  return Object.assign(stop, {refreshFeed,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }

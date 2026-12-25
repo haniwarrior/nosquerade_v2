@@ -9,9 +9,10 @@ import type {Diagnostic} from '../diagnostics';
 import {planTimeline,reqBytes,timelineFilters} from './timelinePlan';
 let sequence=0;
 /** A bounded group on each configured read relay. No polling or retry on CLOSED. */
-export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonly string[],urls:readonly string[],diagnostic?:Diagnostic,lookup?:Lookup,known=store.findEvent,unfiltered=false){
+export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonly string[],urls:readonly string[],diagnostic?:Diagnostic,lookup?:Lookup,known=store.findEvent,unfiltered=false,accepted?:()=>void){
   const generic=lookup?new GenericRepostResolver(lookup,known):undefined;
   const admission=new AbortController();
+  const historical=new WeakSet<object>();
   const all=new Subscription(),allowed=new Set(authors);let ended=false;
   const reports=new Map<string,TimelineReport>();
   const publish=()=>{if(!ended)store.setTimelineReports([...reports.values()]);};
@@ -60,7 +61,8 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
       all.add(rx.createAllMessageObservable().subscribe(packet=>{
         if(new URL(packet.from).href!==new URL(url).href||!('subId'in packet))return;
         const part=parts.find(p=>packet.subId===`${p.id}:0`);if(!part||part.state==='closed')return;
-        if(packet.type==='EOSE'){part.state='live';update();}
+        if(accepted&&packet.type==='EVENT'&&part.state!=='live')historical.add(packet.event);
+        if(packet.type==='EOSE'){part.state='live';accepted?.();update();}
         if(packet.type==='CLOSED'){
           part.state='closed';part.reason=packet.notice.slice(0,160);part.group.unsubscribe();update();
           diagnostic?.('timeline.closed',{relay:url,part:part.id,authors:part.part.authors.length});
@@ -72,8 +74,9 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
         const req=createRxForwardReq(part.id);
         part.group.add(rx.use(req,{on:{relays:[url]}}).subscribe(({event})=>{
           if(ended||part.state==='closed'||(!unfiltered&&!allowed.has(event.pubkey)))return;
-          if(event.kind===16){void generic?.resolve(event,admission.signal).then(valid=>{if(valid&&!ended&&part.state!=='closed'){recordEventSource(event,url);store.receive(event);}});}
-          else if(supportedPost(event,store.findEvent)){recordEventSource(event,url);store.receive(event);}
+          const history=!!accepted&&(part.state!=='live'||historical.has(event));
+          if(event.kind===16){void generic?.resolve(event,admission.signal).then(valid=>{if(valid&&!ended&&part.state!=='closed'){recordEventSource(event,url);accepted?.();store.receiveHome(event,history);}});}
+          else if(supportedPost(event,store.findEvent)){recordEventSource(event,url);accepted?.();store.receiveHome(event,history);}
         }));
         req.emit(timelineFilters(part.part));
       }
