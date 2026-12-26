@@ -64,12 +64,15 @@ const customEmojis=new CustomEmojiStore((key,kind,signal,identifier)=>stop.query
 const composer=new ComposerController(account,account.getSigner,(event,urls,signal)=>stop.publish(event,urls,signal),{customEmojis,diagnostic,preferences,lookup:(ref,signal)=>stop.getQuote(ref,signal),queryReactions:(owner,targets,known,signal)=>stop.queryOwnReactions(owner,targets,known,signal),knownEvent:id=>stop.peekEvent(id)??store.findEvent(id)});
 const followController=new FollowController({account,provider:account.getSigner,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled,open)=>stop.setTimeline(owner,authors,enabled,open),owner=>stop.setReactionAccount(owner));
+// Keep notification deduplication across relay changes and BFCache restores.
+let pendingFeedback:{failure?:string}={},feedbackOwner:string|undefined;
 const syncAwards=()=>{
  const s=account.getSnapshot(),key=JSON.stringify([s.pubkey,s.method,s.relaysReady,s.relays]);
  if(awardKey===key)return;
  awardKey=key;awards?.stop();
+ if(feedbackOwner!==s.pubkey){feedbackOwner=s.pubkey;pendingFeedback={};}
  const current=awards=new Awards(s.pubkey??'',account,(...args)=>stop.queryBadges(...args),(...args)=>stop.publish(...args),store.setAwards,
-  n=>!s.pubkey||mutes.display(n.pubkey,s.pubkey)==='show');
+  n=>!s.pubkey||mutes.display(n.pubkey,s.pubkey)==='show',diagnostic,pendingFeedback);
  if(s.relaysReady!==false)queueMicrotask(()=>{if(awards===current)void current.start();});
 };
 const offAwards=account.subscribe(syncAwards),offAwardMute=mutes.subscribe(()=>awards?.reconsider());
@@ -78,7 +81,7 @@ const syncReplyFilter=()=>{const state=account.getSnapshot();stop.setReplyFilter
 const replyAccountOff=account.subscribe(syncReplyFilter),replyComposerOff=composer.subscribe(syncReplyFilter);syncReplyFilter();
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});
-const background=()=>{if(document.visibilityState==='hidden'){void persistence.flush();polls.suspend();zapReceipts.suspend();}else {void awards?.start(false);polls.resume();zapReceipts.resume();}};document.addEventListener('visibilitychange',background);
+const background=()=>{if(document.visibilityState==='hidden'){void persistence.flush();polls.suspend();zapReceipts.suspend();}else {if(account.getSnapshot().relaysReady!==false)void awards?.start(false);polls.resume();zapReceipts.resume();}};document.addEventListener('visibilitychange',background);
 const coordinateNetwork=bindCoordinateNetwork(account,(ready,reason)=>stop.setCoordinateReady(ready,reason),diagnostic);
 const restore=()=>{void coordinateNetwork.restore();};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});

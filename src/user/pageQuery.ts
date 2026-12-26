@@ -78,7 +78,7 @@ export class UserPageQuery{
  }
 }
 
-export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
+export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean;emptyReason?:"invalid"|"partial"|"offline"}>{
   const matches=(event:Note)=>Array.isArray(filter)?filter.some(f=>f.kinds.includes(event.kind)&&
    (!f.authors||f.authors.includes(event.pubkey))&&(!f.ids||f.ids.includes(event.id))&&
    (!f['#d']||f['#d'].includes(event.tags.find(t=>t[0]==='d')?.[1]??''))):'authors' in filter?event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
@@ -93,7 +93,10 @@ export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{aut
     const empty=!events.size&&!('#t' in filter&&eose.size);
     if(limited&&Array.isArray(filter)&&filter.some(f=>f.kinds.includes(10008)||f.kinds.includes(30078)))events.clear();
     if(error&&(error.name==='AbortError'||!tolerateMissing&&empty))reject(error);
-    else resolve({events:[...events.values()],complete:!limited&&(!raw||events.size>0)&&!error&&urls.every(url=>eose.has(new URL(url).href))});
+    else resolve({events:[...events.values()],
+     ...(!events.size&&Array.isArray(filter)&&filter.some(f=>f.kinds.includes(30078))?
+      {emptyReason:limited||raw?'invalid' as const:eose.size?'partial' as const:'offline' as const}:{}),
+     complete:!limited&&(!raw||events.size>0)&&!error&&urls.every(url=>eose.has(new URL(url).href))});
    };
    const abort=()=>finish(new DOMException('Aborted','AbortError')),timer=setTimeout(()=>finish(Error('取得が時間内に完了しませんでした。再試行してください。')),timeoutMs);
    signal.addEventListener('abort',abort,{once:true});

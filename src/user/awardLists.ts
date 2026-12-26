@@ -5,7 +5,7 @@ import {badgeMatches,type BadgeFilter,type BadgePair} from './badges';
 import type {Note} from '../timeline/store';
 import {muteCipherHash,cipherScheme} from '../mute/data';
 
-export type Query=(filters:BadgeFilter[],signal:AbortSignal)=>Promise<{events:Note[];complete:boolean}>;
+export type Query=(filters:BadgeFilter[],signal:AbortSignal)=>Promise<{events:Note[];complete:boolean;emptyReason?:"invalid"|"partial"|"offline"}>;
 export type Changes=Record<string,{held:boolean;at:number}>;
 export function mergeChanges(...sources:Changes[]){
  const result:Changes={};
@@ -39,6 +39,9 @@ export async function loadCache(owner:string):Promise<Cache>{
  if(c.owner!==owner||typeof c.dirty!=='boolean'||e&&(!await verifiedEvent(e)||e.pubkey!==owner||!pendingEvent(e)||isExpired(e)||muteCipherHash(e.content)!==c.hash))throw Error();
  return {...c,changes:mergeChanges(c.changes)};
 }
+export class PendingReadError extends Error {
+ constructor(readonly reason:'partial'|'offline'|'invalid'){super(reason);}
+}
 export async function readList(query:Query,owner:string,privateList:boolean,signal:AbortSignal,held?:Note){
  const filters=privateList?[{authors:[owner],kinds:[30078],'#d':[PENDING],limit:3}]:
   [{authors:[owner],kinds:[10008],limit:3},{authors:[owner],kinds:[30008],'#d':['profile_badges'],limit:3}];
@@ -46,10 +49,13 @@ export async function readList(query:Query,owner:string,privateList:boolean,sign
  const events:Note[]=[];
  for(const e of r.events){
   if(!await verifiedEvent(e)||e.pubkey!==owner||isExpired(e)||!(privateList?pendingEvent(e):
-   e.kind===10008||e.kind===30008&&e.tags.filter(t=>t[0]==='d').length===1&&e.tags.some(t=>t[0]==='d'&&t[1]==='profile_badges')))throw Error();
+   e.kind===10008||e.kind===30008&&e.tags.filter(t=>t[0]==='d').length===1&&e.tags.some(t=>t[0]==='d'&&t[1]==='profile_badges')))throw privateList?new PendingReadError('invalid'):Error();
   events.push(e);
  }
- if(!events.length&&!r.complete)throw Error();
+ if(!events.length&&!r.complete){
+  if(privateList)throw new PendingReadError(r.emptyReason??'offline');
+  throw Error();
+ }
  if(held&&!isExpired(held))events.push(held);
  signal.throwIfAborted();
  return events.sort(newest)[0] as Note|undefined;

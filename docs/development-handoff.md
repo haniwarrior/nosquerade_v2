@@ -298,3 +298,7 @@ PullRefresh は main 直下のフォームと data-home-stream だけをフレ�
 ### kind:8 の表示判定
 
 PostCard から postPresentation に渡す際に授与の p タグを消さない。埋め込みは AwardPreview で内外の data-state を分離する。ホームの一般購読に8を含めない。変更時は [授与の検証](badges.md) と tests/home-awards.mjs の通常シナリオを実行し、ReplyResolver と TimelineStore の再通知ループも確認する。
+
+### 保留同期の回帰確認
+
+[バッジの照会と再通知](badges.md) を参照。tests/awards.test.ts で未登録と部分応答・全失敗、5分の復帰制御、未同期の維持、署名済み再送を確認する。tests/home-awards.mjs の mixed は4接続で EOSE、無応答、AUTH、CLOSED を分け、実ホームの操作後も初回同期1回、Signer の暗号・署名呼び出し0回を検証する。

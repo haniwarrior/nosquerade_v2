@@ -28,20 +28,22 @@ Object.defineProperty(globalThis,'localStorage',{value:{getItem:(k:string)=>mem.
 function fixture(...events:Note[]){
  mem.clear();
  const sent:Note[]=[],vault=new Map<string,string>();
- const state={ok:true,signs:0,decrypt:0,deny:false,encrypt:true,owner,complete:true,muted:false,afterSign:()=>{}};
+ const state={reads:0,encrypts:0,emptyReason:undefined as "partial"|"offline"|"invalid"|undefined,ok:true,signs:0,decrypt:0,deny:false,encrypt:true,owner,complete:true,muted:false,afterSign:()=>{}};
  const signer={getPublicKey:async()=>state.owner,signEvent:async(d:Parameters<typeof me.signEvent>[0])=>{
   state.signs++;if(state.deny)throw Error();const e=await me.signEvent(d);state.afterSign();return e;
  },nip44:{encrypt:async(peer:string,text:string)=>{
-  assert.equal(peer,owner);if(!state.encrypt)throw Error();
+  state.encrypts++;assert.equal(peer,owner);if(!state.encrypt)throw Error();
   const v='Ag'+String.fromCharCode(65+vault.size).repeat(130);vault.set(v,text);return v;
  },decrypt:async(peer:string,c:string)=>{state.decrypt++;assert.equal(peer,owner);if(!vault.has(c))throw Error();return vault.get(c);}}};
- const query:Query=async filters=>({complete:state.complete,events:[def,award,...events].filter(e=>filters.some(f=>f.kinds.includes(e.kind)&&(!f.ids||f.ids.includes(e.id))&&(!f['#d']||f['#d'].includes(e.tags[0][1]))))});
+ const query:Query=async filters=>{
+  if(filters.some(f=>f.kinds.includes(30078)))state.reads++;
+  return {complete:state.complete,emptyReason:state.emptyReason,events:[def,award,...events].filter(e=>filters.some(f=>f.kinds.includes(e.kind)&&(!f.ids||f.ids.includes(e.id))&&(!f['#d']||f['#d'].includes(e.tags[0][1]))))};};
  const timeline=new TimelineStore(1,[]);timeline.reset(false,owner);
  const make=()=>new Awards(owner,{getSnapshot:()=>({pubkey:state.owner,relays:[{url:'wss://example.org',write:true}]}),getSigner:()=>signer,acquireFollowWrite:()=>()=>{}} as never,query,
   async e=>{sent.push(e);if(state.ok)events.push(e);return {accepted:state.ok,relays:[]};},timeline.setAwards,()=>!state.muted);
  const store=make();
  const ready=async()=>{await store.start();await store.offer(award,true,true);await wait(()=>store.badge(award));};
- return {store,make,events,ready,state,sent,vault,timeline,query};
+ return {store,make,events,ready,state,sent,vault,timeline,query,signer};
 }
 test('multiple recipients, verified award, ID dedup, both feeds, mute and refresh isolation',async()=>{
  const {store,ready,timeline,state}=fixture();
@@ -213,4 +215,61 @@ test('award header checks all recipients locally, independently of profile accep
  const {store,ready}=fixture(base);await ready();
  assert.equal(store.status(award),'received');assert.equal(header(owner),'directed');
  assert.equal(store.canAccept(award),false);store.stop();
+});
+
+test('pending list: normal absence, partial empty and offline have distinct outcomes; resume is throttled even after failure',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ for(const reason of [undefined,'partial','offline','invalid'] as const){
+  const {store,state,sent}=fixture();
+  state.complete=!reason;state.emptyReason=reason;
+  const notices:string[]=[];
+  const consume=()=>{if(store.notice)notices.push(store.notice);store.notice='';};
+  await Promise.all([store.start(),store.start(false),store.start()]);consume();
+  now+=299999;await store.start(false);await store.start();consume();
+  assert.equal(state.reads,1);
+  now++;await store.start(false);consume();
+  assert.deepEqual([state.reads,state.decrypt,state.encrypts,state.signs,sent.length],[2,0,0,0,0]);
+  assert.equal(notices.length,reason==='invalid'||reason==='offline'?1:0);
+  assert.ok(!mem.has(PENDING+owner));store.stop();
+ }
+});
+test('same version skips decryption; unsupported, denied or failed newer ciphertext preserves local changes',async()=>{
+ for(const failure of ['unsupported','denied','failed']){
+  const {store,ready,state,sent,events,make,signer}=fixture();
+  await ready();await store.act(award,true);store.stop();
+  const cached=make();await cached.start();cached.stop();
+  assert.deepEqual([state.decrypt,state.encrypts,state.signs],[0,1,1]);
+  events.push(await me.signEvent({kind:30078,tags:[['d',PENDING]],content:'Ag'+'Z'.repeat(130),created_at:sent[0].created_at+1}));
+  if(failure==='unsupported')Reflect.deleteProperty(signer.nip44,'decrypt');
+  if(failure==='denied')signer.nip44.decrypt=async()=>{state.decrypt++;throw Error('rejected');};
+  const next=make();await next.start();
+  assert.match(next.notice,/復号/);assert.deepEqual(next.pending,[award.id]);
+  assert.deepEqual([state.decrypt,state.encrypts,state.signs,sent.length],[failure==='unsupported'?0:1,1,1,1]);
+  next.stop();
+ }
+});
+test('hold survives partial read, signature refusal and no OK; retry never publishes an empty list',async()=>{
+ for(const failure of ['partial','sign','send']){
+  const {store,ready,state,sent,make}=fixture();await ready();
+  state.ok=false;state.deny=failure==='sign';
+  if(failure==='partial'){state.complete=false;state.emptyReason='partial';}
+  await store.act(award,true);assert.match(store.notice,/端末.*未同期/);store.stop();
+  const attempts=failure==='partial'?0:1;
+  assert.deepEqual([state.decrypt,state.encrypts,state.signs,sent.length],[0,attempts,attempts,failure==='send'?1:0]);
+  state.ok=true;state.deny=false;state.complete=true;
+  const next=make();await next.start();assert.deepEqual(next.pending,[award.id]);
+  assert.deepEqual([state.decrypt,state.encrypts,state.signs],[0,attempts+1,attempts+1]);
+  assert.equal(sent.at(-1)?.kind,30078);next.stop();
+ }
+});
+
+test('failed hold write reuses signed ciphertext on resume without repeating the action notice',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ const {store,state,ready,sent}=fixture();await ready();state.ok=false;
+ await store.act(award,true);assert.match(store.notice,/端末.*未同期/);store.notice='';
+ now+=300001;await store.start(false);
+ assert.equal(store.notice,'');assert.deepEqual(store.pending,[award.id]);
+ state.ok=true;now+=300001;await store.start(false);
+ assert.deepEqual([state.decrypt,state.encrypts,state.signs,sent.length],[0,1,1,3]);
+ assert.equal(new Set(sent.map(e=>e.id)).size,1);store.stop();
 });

@@ -1,13 +1,14 @@
 import {isExpired} from 'rx-nostr';
 import type {AccountController} from '../account/controller';
-import {signerCall,signerCryptoCall} from '../account/signer';
+import type {Diagnostic} from '../diagnostics';
+import {signerCall,signerCryptoCall,SignerCryptoError} from '../account/signer';
 import {muteCipherHash} from '../mute/data';
 import {verifiedEvent} from '../nostr/validation';
 import type {Publish} from '../nostr/publish';
 import type {Note} from '../timeline/store';
 import {awardPair,PENDING} from './award';
 import {describe,type Badge,type BadgePair} from './badges';
-import {appendAward,definition,listed,loadCache,membership,mergeChanges,newest,pendingEvent,readList,resolveListed,saveCache,type Cache,type Query} from './awardLists';
+import {PendingReadError,appendAward,definition,listed,loadCache,membership,mergeChanges,newest,pendingEvent,readList,resolveListed,saveCache,type Cache,type Query} from './awardLists';
 
 type Draft={kind:number;content:string;tags:string[][]};
 export class Awards {
@@ -31,7 +32,26 @@ export class Awards {
  private direct=new Set<string>();
  private timer?:ReturnType<typeof setTimeout>;
  private running=false;
- private lastCheck=0;
+ private lastCheck?:number;
+ private stage='query';
+ private trace(stage:string){
+  this.stage=stage;
+  this.diagnostic?.('awards.pending',{stage});
+ }
+ private failed(error:unknown,background:boolean){
+  if(this.signal.aborted)return;
+  const reason=error instanceof PendingReadError?error.reason:error instanceof SignerCryptoError?error.code:'failed';
+  this.diagnostic?.('awards.pending.failure',{stage:this.stage,reason,background,dirty:this.cache.dirty});
+  if(reason==='partial'&&!this.cache.dirty)return;
+  const key=this.stage+':'+reason+':'+this.cache.dirty;
+  if(background&&this.feedback.failure===key)return;
+  this.feedback.failure=key;
+  if(!background)return;
+  this.notice=this.cache.dirty?'保留の変更は端末に保存済みです。リレーに未同期です':
+   this.stage==='decrypt'?'保留リストを復号できませんでした':
+   this.stage==='merge'||reason==='invalid'?'保留リストを検証できませんでした':
+   this.stage==='save'?'保留の端末保存に失敗しました':'保留リストをリレーから取得できませんでした';
+ }
  private expiryTimer?:ReturnType<typeof setTimeout>;
  private retrySync?:{base?:string;hash:string;content:string};
  private retry?:{base?:string;key:string;event:Note};
@@ -39,7 +59,8 @@ export class Awards {
  notice='';
  published='';
  constructor(readonly owner:string,private account:AccountController,private query:Query,private publish:Publish,
-  private timeline:(events:Note[],fresh?:string)=>void,private allowed:(n:Note)=>boolean){
+  private timeline:(events:Note[],fresh?:string)=>void,private allowed:(n:Note)=>boolean,
+  private diagnostic?:Diagnostic,private feedback:{failure?:string}={}){
   this.cache={owner,changes:{},dirty:false};
  }
  stop(){this.job.abort();clearTimeout(this.timer);clearTimeout(this.expiryTimer);this.timeline([]);}
@@ -53,17 +74,23 @@ export class Awards {
   try{saveCache(this.cache);}catch{this.notice='保留の端末保存に失敗しました';throw Error();}
  }
  private async pull(){
+  this.trace('query');
   const previous=this.cache.event;
   const event=await readList(this.query,this.owner,true,this.signal,previous);
+  this.check();
+  this.trace(!event?'absent':previous?.id===event.id?'cached':'new');
   if(event&&previous?.id!==event.id){
+   this.trace('decrypt');
    const signer=this.account.getSigner();
-   if(!signer?.nip44?.decrypt)throw Error();
+   if(!signer?.nip44?.decrypt)throw new SignerCryptoError('unsupported');
    const plain=await signerCryptoCall(signer,()=>signer.nip44!.decrypt!(this.owner,event.content),this.signal);
    this.check();
+   this.trace('merge');
    if(plain.length>65535)throw Error();
    const remote=mergeChanges(JSON.parse(plain)),changes=mergeChanges(remote,this.cache.changes);
-   this.cache={owner:this.owner,event,hash:muteCipherHash(event.content),changes,dirty:JSON.stringify(remote)!==JSON.stringify(changes)};
-   this.save();
+   this.trace('save');
+   const next={owner:this.owner,event,hash:muteCipherHash(event.content),changes,dirty:JSON.stringify(remote)!==JSON.stringify(changes)};
+   saveCache(next);this.cache=next;
   }
   this.check();this.ready=true;
   return event;
@@ -74,7 +101,9 @@ export class Awards {
   this.check();this.source=source;this.entries=entries;
  }
  async start(initial=true){
-  if(!this.owner||this.busy||!initial&&Date.now()-this.lastCheck<300000)return;
+  if(!this.owner||this.signal.aborted||this.busy||this.lastCheck!==undefined&&(initial||Date.now()-this.lastCheck<300000))return;
+  initial=this.lastCheck===undefined;
+  this.diagnostic?.('awards.pending.start',{initial});
   this.lastCheck=Date.now();this.busy=true;this.entries=undefined;this.ready=false;
   if(!initial)this.tried.clear();
   this.emit();
@@ -89,14 +118,16 @@ export class Awards {
    }
    const results=await Promise.allSettled([this.profile(),this.pull()]);
    this.check();
-   if(results[1].status==='rejected')this.notice='保留中のバッジを同期できませんでした';
+   if(results[1].status==='rejected')throw results[1].reason;
    this.refresh();
    if(this.ready&&this.cache.dirty)await this.sync(true);
-  }catch{this.notice='保留の変更は端末に保存されています';}
+   this.feedback.failure=undefined;
+  }catch(error){this.failed(error,true);}
   finally{this.busy=false;this.refresh();}
  }
  private async send(base:Note|undefined,draft:Draft,privateList:boolean,guard?:()=>Promise<void>){
   this.check();
+  if(privateList)this.trace('identity');
   const signer=this.account.getSigner(),urls=this.account.getSnapshot().relays.filter(r=>r.write).map(r=>r.url);
   if(!signer?.signEvent||!urls.length)throw Error();
   const identity=async()=>{
@@ -106,21 +137,29 @@ export class Awards {
   await identity();
   const key=muteCipherHash(JSON.stringify(draft));
   let event=this.retry?.key===key&&this.retry.base===base?.id?this.retry.event:undefined;
+  if(event&&privateList)this.trace('reuse-signature');
   if(!event){
    const created_at=Math.max(Math.floor(Date.now()/1000),(base?.created_at??0)+1);
    const candidate={...draft,created_at};
    if(created_at>Date.now()/1000+600||new TextEncoder().encode(JSON.stringify(candidate)).length>65000)throw Error();
+   if(privateList)this.trace('sign');
    event=await signerCall(signer,()=>signer.signEvent!(structuredClone(candidate)),this.signal) as Note;
    if(!await verifiedEvent(event)||isExpired(event)||event.pubkey!==this.owner||event.kind!==draft.kind||
     event.content!==draft.content||event.created_at!==created_at||JSON.stringify(event.tags)!==JSON.stringify(draft.tags))throw Error();
    event={...candidate,id:event.id,sig:event.sig,pubkey:this.owner};
    this.retry={base:base?.id,key,event};
   }
+  if(privateList)this.trace('identity');
   await identity();
+  if(privateList)this.trace('recheck');
   const latest=await readList(this.query,this.owner,privateList,this.signal,base);
   if(latest?.id!==base?.id)throw Error();
   await guard?.();this.check();
-  if(this.account.getSigner()!==signer||!(await this.publish(event,urls,this.signal)).accepted)throw Error();
+  if(this.account.getSigner()!==signer)throw Error();
+  if(privateList)this.trace('publish');
+  const result=await this.publish(event,urls,this.signal);
+  if(privateList)this.trace(result.accepted?'accepted':'no-ok');
+  if(!result.accepted)throw Error();
   this.check();this.retry=undefined;
   return event;
  }
@@ -129,15 +168,18 @@ export class Awards {
   const base=alreadyRead?this.cache.event:await this.pull();
   if(!this.cache.dirty)return;
   const signer=this.account.getSigner(),plain=JSON.stringify(this.cache.changes);
-  if(!signer?.nip44?.encrypt||plain.length>45000)throw Error();
   const hash=muteCipherHash(plain);
-  const content=this.retrySync?.hash===hash&&this.retrySync.base===base?.id?this.retrySync.content:
-   await signerCryptoCall(signer,()=>signer.nip44!.encrypt!(this.owner,plain),this.signal);
+  const cached=this.retrySync?.hash===hash&&this.retrySync.base===base?.id?this.retrySync.content:undefined;
+  this.trace(cached?'reuse-ciphertext':'encrypt');
+  if(!signer?.nip44?.encrypt)throw new SignerCryptoError('unsupported');
+  if(plain.length>45000)throw Error();
+  const content=cached??await signerCryptoCall(signer,()=>signer.nip44!.encrypt!(this.owner,plain),this.signal);
   const draft={kind:30078,tags:[['d',PENDING]],content};
   if(!pendingEvent(draft as Note)||content===base?.content)throw Error();
   this.retrySync={hash,content,base:base?.id};
   const event=await this.send(base,draft,true);
   this.retrySync=undefined;
+  this.trace('save');
   this.cache={...this.cache,event,hash:muteCipherHash(content),dirty:false};this.save();
  }
  private change(id:string,held:boolean){
@@ -271,7 +313,11 @@ export class Awards {
    if(hold||this.cache.changes[e.id]?.held){
     this.change(e.id,hold);
     this.notice=hold?'バッジを保留にしました':'バッジを受け取りました';
-    try{await this.sync();}catch{this.notice=hold?'保留を端末に保存しました。同期に失敗しました':'受け取り済みです。保留の同期に失敗しました';}
+    try{await this.sync();this.feedback.failure=undefined;}catch(error){
+     this.failed(error,false);
+     this.notice=this.stage==='save'?'保留の端末保存に失敗しました':
+      hold?'保留を端末に保存しました。リレーに未同期です':'受け取り済みです。保留解除を端末に保存しました。リレーに未同期です';
+    }
    }
   }catch{this.notice=hold?'保留を保存できませんでした':'バッジを受け取れませんでした';}
   finally{release?.();this.busy=false;this.refresh();}

@@ -20,6 +20,14 @@ async function run(mode){
  const headers=mode.includes('headers'),guest=mode.startsWith('guest');
  const page=await browser.newPage({viewport:{width:mode.includes('narrow')?375:1200,height:850}});
  page.setDefaultTimeout(3500);
+ let pendingRequests=0;
+ const diagnostics=[];
+ page.on('console',msg=>{
+  if(msg.text().startsWith('[nosquerade] {')){
+   const record=JSON.parse(msg.text().slice('[nosquerade] '.length));
+   if(record.phase.startsWith('awards.pending'))diagnostics.push(record);
+  }
+ });
  const awards=new Map(),streams=new Map(),errors=[];
  const events=[follow,...history,def,...(['received','open'].includes(mode)?[award]:[]),...(mode==='received'?[list]:[])];
  const fixture=headers?await headerFixtures({sign,by,author,owner,coord,me}):undefined;
@@ -38,6 +46,14 @@ async function run(mode){
   }
   if(filters.some(f=>f.kinds?.includes(1)&&f.authors?.includes(author)))streams.set(socket,id);
   if(filters.some(f=>f.kinds?.includes(10008)||f['#d']?.includes('nosquerade_pending_badge_awards'))){
+   if(filters.some(f=>f['#d']?.includes('nosquerade_pending_badge_awards'))){
+    pendingRequests++;
+    if(mode==='mixed'){
+     if(pendingRequests===2)return;
+     if(pendingRequests===3){socket.send(JSON.stringify(['AUTH','test']));return;}
+     if(pendingRequests===4){socket.send(JSON.stringify(['CLOSED',id,'auth-required']));return;}
+    }
+   }
    if(mode==='silent')return;
    if(mode==='failed'){socket.send(JSON.stringify(['CLOSED',id,'error']));return;}
   }
@@ -51,7 +67,9 @@ async function run(mode){
   if(!mode.startsWith('guest')){
    localStorage.setItem('nosquerade:yaminabe:'+owner,JSON.stringify(mode.includes('yaminabe')));
    localStorage.setItem('nosquerade:kotatsu:'+owner,JSON.stringify(mode.includes('warm')));
-   window.nostr={getPublicKey:async()=>owner};
+   const unexpected=async()=>{window.unexpectedCalls++;throw Error();};
+   window.unexpectedCalls=0;
+   window.nostr={getPublicKey:async()=>owner,nip44:{encrypt:unexpected,decrypt:unexpected},signEvent:unexpected};
    localStorage.setItem('nosquerade:session',JSON.stringify({pubkey:owner,continueLogin:true,method:'nip07'}));
   }
   const h=window.homeTrace={updates:0,checks:0,render:0,created:0,sub:0,emit:0,frames:0,log:[],long:[],live:[]};
@@ -95,7 +113,7 @@ async function run(mode){
    await checkHeaders(page,fixture,app,guest,mode);
    assert.deepEqual(errors,[]);return;
   }
-  await page.goto(app,{waitUntil:'domcontentloaded'});
+  await page.goto(app+'/?diagnostics=1',{waitUntil:'domcontentloaded'});
   await gear.waitFor();
   if(mode!=='guest')await page.locator('#home-feed [data-event-id="'+history[0].id+'"]').waitFor();
   const hit=el=>{const r=el.getBoundingClientRect();return {hit:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).map(n=>n.tagName+'.'+n.className).slice(0,5),pointer:getComputedStyle(el).pointerEvents,disabled:el.disabled,inert:!!el.closest('[inert]'),modal:!!document.querySelector(':modal')};};
@@ -146,10 +164,19 @@ async function run(mode){
   await page.locator('#home-feed [data-event-id="'+live.id+'"]').waitFor();
   assert.ok(await box.evaluate(el=>window.originalBox===el&&el.value==='draft123'));
   assert.equal(await page.locator('.award-notice').count(),['open','late'].includes(mode)?1:0);
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  if(['silent','mixed','failed'].includes(mode)){
+   const until=Date.now()+10500;
+   while(!diagnostics.some(d=>d.phase==='awards.pending.failure')&&Date.now()<until)await page.waitForTimeout(50);
+   assert.deepEqual(diagnostics.filter(d=>d.phase==='awards.pending.failure').map(d=>d.reason),[mode==='mixed'?'partial':'offline']);
+  }
+  assert.equal(diagnostics.filter(d=>d.phase==='awards.pending.start').length,1);
+  assert.equal(pendingRequests,4);
+  assert.equal(await page.evaluate(()=>window.unexpectedCalls),0);
   assert.equal(errors.length,0,errors.join('\n'));
  }finally{
   console.log(mode,errors.slice(0,3),await Promise.race([trace().catch(()=>null),new Promise(r=>setTimeout(()=>r('blocked'),700))]));
   ws.clients.forEach(s=>s.terminate());ws.close();await page.close();
  }
 }
-try{for(const mode of (process.argv.length>2?process.argv.slice(2):['guest','empty','received','open','late','silent','failed']))await run(mode);}finally{await browser.close();}
+try{for(const mode of (process.argv.length>2?process.argv.slice(2):['guest','empty','received','open','late','silent','failed','mixed']))await run(mode);}finally{await browser.close();}
