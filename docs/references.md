@@ -77,7 +77,7 @@ Safariの`tests/external-comments.html`（1025px）と`external-comments-mobile.
 
 ID・署名・日時・サイズ・期限を検証後、描画能力を判定する。`event/display.ts`の共通構造チェックをRepositoryとDetailControllerで利用する。kind16は既存のGeneric Repost証拠検証も通す。Reply親・Repost送信・Reaction等の厳密な用途とは別で、汎用参照で発見した未知kindをそれらの既知イベントAPIへ公開しない。
 
-- 対応kind: **1 / 6 / 7 / 16 / 20 / 21 / 22 / 1068 / 1111 / 30023**。各kindは従来の構造条件を満たすものに限る。1111は既存の外部スコープ参照表示を維持。
+- 対応kind: **1 / 6 / 7 / 8 / 16 / 20 / 21 / 22 / 1068 / 1111 / 30023 / 30030** と kind:30078 の sfx-song。各kindは従来の構造条件を満たすものに限る。1111は既存の外部スコープ参照表示を維持。
 - Reference一覧・Quote/Reference詳細は同じ集合を利用する。記事はID固定版のMarkdown詳細、一覧も既存PostCardを使用。Repostバッジから元イベントへ移動できる。
 - 自動プレビューは既存QuotePreview・Poll・Reaction・メディア・記事plain表示を再利用。6/16のJSON原文は表示せず、既存の元イベントプレビューへ接続する。Referenceそのものの再帰展開はしない。
 - 表示未対応kind: 署名済み原本を取得した場合、`LookupError('unsupported')`にkindと検証済みeventを保持し、既存LRUで有界に再利用する。通常のPostCardへは渡さない。プレビュー・一覧・詳細には「未対応のイベントです。」という状態案内だけを出す。未知kindの本文・通常操作・kindバッジ・copyは表示しない。
@@ -293,3 +293,5 @@ CoordinateReadiness、PreviewQueue、Repository、mainの復元バインド、cl
 ## 埋め込みカードの配置
 
 前後の本文と埋め込みカードを原文順に配置し、全体で省略を判定する。親の省略境界にかかるカードはブロックごと省略し、取得後の高さ変化も反映する。カード内の長文は独立して展開できる。高さ計測と回帰テストは[本文の中間省略](body-fold-and-modal.md)を参照。
+
+本文中の note／nevent と参照一覧では [kind:8 の授与](badges.md) を共通カードで表示し、内側のヘッダーだけに授与の宛先を適用する。

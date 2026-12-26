@@ -39,10 +39,14 @@
 @media (max-width: 420px) { .post-actions { --action-gap: 6px; } }
 
 .post-top[data-state="directed"] { --post-header-bg: var(--color-directed, #fff7ed); }
-.reaction-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: #e11d48; background: #fff1f2; box-shadow: 2px 2px 4px -1px #0003; -webkit-text-fill-color: currentColor; }
-.reaction-badge:disabled { cursor: default; opacity: .65; }
+.reaction-badge, .award-badge { flex: 0 0 auto; font-size: 12px; line-height: normal; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--badge-ink, #e11d48); background: var(--badge-fill, #fff1f2); box-shadow: 2px 2px 4px -1px #0003; -webkit-text-fill-color: currentColor; }
+.award-badge { --badge-ink: #804600; --badge-fill: #fff1bc; margin-left: auto; }
+.award-badge:not(:disabled):hover { background: #ffe698; }
+.quote-card__header[data-state="directed"] { background: var(--color-directed); }
+.composer-award { min-width: 0; flex: 1; }
+.reaction-badge:disabled, .award-badge:disabled { cursor: default; opacity: .65; }
 .reaction-badge:not(:disabled):hover { background: #ffe4e6; }
-.reaction-badge:not(:disabled):active { box-shadow: none; }
+.reaction-badge:not(:disabled):active, .award-badge:not(:disabled):active { box-shadow: none; }
 .reaction-body { padding: 12px 0; text-align: center; font-size: 32px; line-height: 1.5; overflow-wrap: anywhere; }
 .reaction-body .post-body { font-size: inherit; text-align: inherit; }
 

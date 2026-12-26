@@ -1,3 +1,4 @@
+import {validAward} from '../user/award';
 import {addressTarget,targetAddress,targetAddressKey,targetKind} from '../post/addressTarget';
 import {reactionEventTarget} from '../post/reactionEvent';
 
@@ -24,7 +25,7 @@ export function ownReactionTarget(event:Note,owner:string):string|undefined{
  if(!e||!isEventId(e[1])||p&&!validKey(p[1])||e[3]!==undefined&&(!validKey(e[3])||p&&e[3]!==p[1])||(targetKind(ownReactionKind(event))?(()=>{const as=event.tags.filter(t=>t[0]==='a'),a=as.length===1&&targetAddress(as[0][1]);return !a||a.pubkey!==(p?.[1]??e[3]);})():event.tags.some(t=>t[0]==='a')))return;
  return e[1];
 }
-export function ownReactionKind(event:Note):1|7|1068|1111|30030|30078|undefined{const ks=event.tags.filter(t=>t[0]==='k');return ks.length===0?(targetKind(reactionEventTarget(event)?.kind)&&targetAddress(reactionEventTarget(event)?.coordinate)?reactionEventTarget(event)!.kind as 30030|30078:1):ks.length===1&&ks[0].length===2&&['1','7','1068','1111','30030','30078'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|1068|1111|30030|30078:undefined;}
+export function ownReactionKind(event:Note):1|7|8|1068|1111|30030|30078|undefined{const ks=event.tags.filter(t=>t[0]==='k');return ks.length===0?(targetKind(reactionEventTarget(event)?.kind)&&targetAddress(reactionEventTarget(event)?.coordinate)?reactionEventTarget(event)!.kind as 30030|30078:1):ks.length===1&&ks[0].length===2&&['1','7','8','1068','1111','30030','30078'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|8|1068|1111|30030|30078:undefined;}
 export type CustomReaction=CustomEmoji;
 export type ReactionSelection=string|CustomReaction;
 /** Settings accept legacy Unicode strings or a complete, independently usable custom definition. */
@@ -40,7 +41,7 @@ export function reactionChoice(value:ReactionSelection):{content:string;tags:str
 export function reactionCustomChoices(...events:(Note|undefined)[]):CustomReaction[]{return mergeEmojis(...events.filter((e):e is Note=>!!e).map(e=>e.tags.filter(t=>t[0]==='emoji'&&t.length>=3&&t.length<=4).map(t=>({shortcode:t[1],url:t[2],coordinate:t[3]})))).slice(0,16);}
 
 export function reactionPayload(target:Note,emoji:ReactionSelection,hint?:string,after=0){
- const selection=reactionChoice(emoji);if(addressTarget(target)&&!targetAddressKey(target))throw Error('対象イベントの座標が不正です。');if(!(([1,7].includes(target.kind)||addressTarget(target)||validPoll(target))||target.kind===1111&&actionableComment(target))||!selection)throw Error('有効な絵文字を選択してください。');
+ const selection=reactionChoice(emoji);if(addressTarget(target)&&!targetAddressKey(target))throw Error('対象イベントの座標が不正です。');if(!(([1,7].includes(target.kind)||addressTarget(target)||validAward(target)||validPoll(target))||target.kind===1111&&actionableComment(target))||!selection)throw Error('有効な絵文字を選択してください。');
  const relay=safeRelayHint(hint)??'';
  return {kind:7 as const,created_at:Math.max(Math.floor(Date.now()/1000),after+1),content:selection.content,tags:[['e',target.id,relay,target.pubkey],['p',target.pubkey,relay],['k',String(target.kind)],...(addressTarget(target)?[['a',targetAddressKey(target)!,relay,target.pubkey]]:[]),...selection.tags]};
 }

@@ -86,7 +86,7 @@ npm test 919件成功・失敗0。ビルドと git diff --check 成功。模擬A
 
 通常／返信／引用／リポスト／Reaction、NIP-22返信、Poll作成・投票・結果、NIP-36 CW、カスタム絵文字、プロフィール・フォロー、ユーザーページ、固定IDと座標のイベント単独ページ、Quote／Reference、NIP-51ミュート、ローカル低評価、sfx-song、ブックマークが実装済み。
 
-表示能力の共通判定は`src/event/data.ts`。基本kindは1／6／7／16／20／21／22／1068／1111／30023／30030に、**kind:30078のsfx-song名前空間だけ**を加える。他の30078・sfx-packを対応済みにしない。取得資格・描画資格・送信資格・TL購読対象を混同しない。未対応kindも検証済み原本なら共通カードで表示するが、任意のcontentをPostBodyへ流さない。
+表示能力の共通判定は`src/event/data.ts`。基本kindは1／6／7／8／16／20／21／22／1068／1111／30023／30030に、**kind:30078のsfx-song名前空間だけ**を加える。他の30078・sfx-packを対応済みにしない。取得資格・描画資格・送信資格・TL購読対象を混同しない。未対応kindも検証済み原本なら共通カードで表示するが、任意のcontentをPostBodyへ流さない。
 
 - `/note1…`／`/nevent1…`は固定イベント、`/naddr1…`は有限取得で得られた座標の最新版。naddrはID取得へ置換しない。
 - 通常本文の参照は独立カード、埋め込み内は短いリンクで再帰を抑止。Reference32件、一覧は5件ずつ、詳細履歴32ページ。
@@ -286,3 +286,15 @@ PullRefresh は main 直下のフォームと data-home-stream だけをフレ�
 ## NIP-58 第1段階
 
 表示専用。受け取り・管理・署名・公開は対象外。BadgeReader の部分取得結果や表示用キャッシュを編集原本に使わない。tests/badges.test.ts と tests/user-pages.html?run&badges を確認する。本人・こたつの確認には &signed&warm を加える。 詳細は[バッジ仕様](badges.md)を参照。
+
+## NIP-58 第2段階
+
+[授与の表示・受け取り・暗号化保留同期](badges.md)を追加。第1段階の表示用キャッシュと公開原本は引き続き分離する。src/user/awards.ts が操作状態、awardLists.ts が本人原本と暗号化保留データ、AwardCard.tsx が共通表示を扱う。設定同期への追加や kind:8 全体のホーム購読は禁止。テストは tests/awards.test.ts と tests/awards.html、既存ユーザーページのゲスト・本人の両方を維持する。
+
+### ホーム操作と新着の回帰防止
+
+両タブの表示判定と通知には TimelineStore.projectFeeds を共用する。表示行だけでなく新着保留件数にも授与を含め、再評価だけで再通知しない。授与カード単体のテストでは ReplyResolver を含む通知の循環を検出できないため、[実ホームの操作と新着検証](badges.md)も実行する。
+
+### kind:8 の表示判定
+
+PostCard から postPresentation に渡す際に授与の p タグを消さない。埋め込みは AwardPreview で内外の data-state を分離する。ホームの一般購読に8を含めない。変更時は [授与の検証](badges.md) と tests/home-awards.mjs の通常シナリオを実行し、ReplyResolver と TimelineStore の再通知ループも確認する。

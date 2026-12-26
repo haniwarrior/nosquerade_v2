@@ -7,7 +7,7 @@ import type {ProfileInfo} from '../profile/data';
 import type {Selection} from './ProfileBadges';
 
 const noop=()=>{};
-export default function BadgeDetails({children,selection,lookup,onAcquire=noop,onRelease=noop,close}:{children:ReactNode;lookup?:ProfileInfoLookup;onAcquire?:()=>void;onRelease?:()=>void;selection:Selection;close:()=>void}){
+export default function BadgeDetails({actions,children,selection,lookup,onAcquire=noop,onRelease=noop,close}:{actions?:ReactNode;children:ReactNode;lookup?:ProfileInfoLookup;onAcquire?:()=>void;onRelease?:()=>void;selection:Selection;close:()=>void}){
  const {badge,opener,keyboard}=selection,issuer=badge.issuer;
  const navigate=useContext(UserPageContext);
  const [info,setInfo]=useState<ProfileInfo|undefined>(()=>lookup?.peek?.(issuer));
@@ -28,6 +28,7 @@ export default function BadgeDetails({children,selection,lookup,onAcquire=noop,o
     if(!navigate||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     e.preventDefault();close();navigate(issuer);
    }}><ProfileText text={profileIdentity(info,issuer).displayName} emojis={info?.emojis}/></a>さんから贈られました</div>
+   {actions}
   </div>
  </ComposeDialog>;
 }

@@ -94,3 +94,7 @@ rootのdata-home-keyboardでタブ全体をvisibility:hidden／pointer-events:no
 100種類の親を持つ100候補の集中投入テストは修正前に失敗し、修正後は全件を同時1件で検証できた。ローカル模擬取得では約0.2秒（署名済みfixture生成を除く）であり、実リレーの応答時間を示すものではない。通信が全て不応答なら各親最大2回×8秒に加え共有キュー競合・分間予算待ちが生じる。未確認候補は非表示のまま、予算・timeout・CLOSED・network・not-found等は既存opt-in診断のreply-parent.*に理由だけを記録する。鍵・本文・タグは記録しない。
 
 恒久テスト: inbox-history-network.test.ts（3つの複数セッション再現、REQ90/10/100/100）、inbox-history.test.ts（100親・単一並列・予算・再試行・中断）、inbox-persistence.test.ts（ホームにない受信箱・再検証・上限・保存失敗）。既存のNIP-11・kind7除外・重複排除・タブ別保留テストも維持する。公開リレーへの投稿・実機iPhone確認は行っていない。
+
+## 自分宛ての授与
+
+[授与](badges.md)は同じREQの独立した #p フィルタから両タブに投影し、返信・メンションの設定に左右されない。ミュート・CWは適用する。

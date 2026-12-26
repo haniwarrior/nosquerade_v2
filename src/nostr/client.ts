@@ -1,5 +1,7 @@
 import {responseGrace} from './grace';
 import {targetKind} from '../post/addressTarget';
+import {ownReactionBudget} from './ownReactions';
+import {Nip11Registry} from 'rx-nostr';
 import {tagQuery} from '../user/pageQuery';
 import {muteQuery} from './mutes';
 import {pollQuery} from './polls';
@@ -33,7 +35,10 @@ import { EventRepository } from './repository';
 import { eventLookup } from './lookup';
 import { TimelineStore } from '../timeline/store';
 
+import {finitePage} from '../user/pageQuery';
+import type {BadgeFilter} from '../user/badges';
 export function createTimelineClient(store: TimelineStore, options: {
+  award?:(note:import('../timeline/store').Note,history:boolean)=>void;
   coordinateReady?:boolean;onError?:ErrorSink;publishTimeoutMs?:number;diagnostic?:Diagnostic; relays?: readonly string[]; websocketCtor?: RxNostrConfig['websocketCtor'];
 } = {}) {
   const rx = createRxNostr({
@@ -72,7 +77,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   type Tab='home'|'inbox';
   let refreshing:{tab:Tab;finish:()=>void}|undefined;
   const stopInbox=()=>{if(refreshing?.tab==='inbox')refreshing.finish();endInbox?.();endInbox=undefined;};
-  const startInbox=()=>{stopInbox();if(replyOwner&&(inboxEnabled(replySettings)||inboxEnabled(mentionSettings))&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic);};
+  const startInbox=()=>{stopInbox();if(replyOwner&&(options.award||inboxEnabled(replySettings)||inboxEnabled(mentionSettings))&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic,8000,undefined,options.award,!inboxEnabled(replySettings)&&!inboxEnabled(mentionSettings));};
   const setReplyFilter=(key:string|undefined,value:ReplyFilterSettings,mentionValue:ReplyFilterSettings=replyFilterSettings(null))=>{
     if(stopped)return;const next=key===owner&&key&&validKey(key)?key:undefined,settings=replyFilterSettings(value),mentions=replyFilterSettings(mentionValue);
     if(replyOwner===next&&replySettings.scope===settings.scope&&replySettings.includeOwn===settings.includeOwn&&mentionSettings.scope===mentions.scope&&mentionSettings.includeOwn===mentions.includeOwn)return;
@@ -114,7 +119,7 @@ export function createTimelineClient(store: TimelineStore, options: {
       const finish=(cancelled=false)=>{
         if(done)return;
         done=true;refreshing=undefined;clearTimeout(deadline);grace.cancel();
-        if(temporary)stopInbox();
+        if(temporary&&!cancelled)startInbox();
         onReplace=undefined;
         resolve(cancelled||stopped?undefined:committed);
       };
@@ -130,7 +135,7 @@ export function createTimelineClient(store: TimelineStore, options: {
         grace.start();
       };
       if(tab==='home')startTimeline(accepted);
-      else endInbox=subscribeReplyInbox(rx,replyOwner!,authors,readUrls,resolver.offer,options.onError,options.diagnostic,8000,accepted);
+      else endInbox=subscribeReplyInbox(rx,replyOwner!,authors,readUrls,resolver.offer,options.onError,options.diagnostic,8000,accepted,options.award);
     });
   };
   const setTimeline=(nextOwner:string|undefined,values:readonly string[],enabled=true,open=false)=>{
@@ -191,5 +196,17 @@ export function createTimelineClient(store: TimelineStore, options: {
     if(changedRead){repository.resetCoordinates();profiles.resetNetwork();startTimeline();if(reactionOwner)startReactions();if(replyOwner)startInbox();resolver.schedule();}
     for(const relay of relays) { const state=rx.getRelayStatus(relay.url)?.connection;if(state)store.connection(relay.url,state); }
   };
-  return Object.assign(stop, {refreshFeed,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  const queryBadges=(filters:BadgeFilter[],signal:AbortSignal)=>{
+    const until=Math.floor(Date.now()/1000)+600;
+    const bytes=new TextEncoder().encode(JSON.stringify(['REQ','u123456789:0',...filters.map(f=>({...f,until}))])).length;
+    const urls=readUrls.slice(0,8).filter(url=>{
+     const l=Nip11Registry.get(url)?.limitation;
+     return ownReactionBudget(authors,{...l,max_subscriptions:l?.max_subscriptions===undefined?undefined:l.max_subscriptions-2})&&
+      (l?.max_subid_length??Infinity)>=12&&bytes<=(l?.max_message_length??65536)&&filters.every(f=>f.limit<=(l?.max_limit??Infinity));
+    });
+    if(!urls.length)throw Error();
+    return finitePage(rx,urls,8000,filters,filters.flatMap(f=>f.kinds),filters.reduce((n,f)=>n+f.limit,0),until,signal,true)
+     .then(r=>({...r,complete:r.complete&&urls.length===readUrls.length}));
+  };
+  return Object.assign(stop, {queryBadges,refreshFeed,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }

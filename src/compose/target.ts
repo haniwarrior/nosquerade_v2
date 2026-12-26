@@ -1,3 +1,4 @@
+import {validAward} from '../user/award';
 import {addressTarget,targetAddressKey,targetCoordinate} from '../post/addressTarget';
 import {encodeCoordinate} from '../post/coordinate';
 import {encodeEventLink} from '../post/eventLink';
@@ -19,7 +20,7 @@ export function composePayload(draft:string,owner:string,target?:ComposeTarget):
  if(target.mode==='quote'){
   if(addressTarget(e)){const coordinate=targetCoordinate(e),uri=target.articleMode==='fixed'?encodeEventLink(e):coordinate&&encodeCoordinate(coordinate);if(!uri)throw Error('引用先をエンコードできません。');tags.push(['q',target.articleMode==='fixed'?e.id:targetAddressKey(e)!,hint,...(target.articleMode==='fixed'?[e.pubkey]:[])]);if(e.pubkey!==owner)tags.push(['p',e.pubkey]);return {content:draft+(draft.endsWith('\n')?'':'\n')+'nostr:'+uri,tags};}
 
-  if(!(([1,7].includes(e.kind)||validPoll(e))||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
+  if(!(([1,7].includes(e.kind)||validAward(e)||validPoll(e))||e.kind===1111&&actionableComment(e)))throw Error('この投稿形式は引用に対応していません。');
   tags.push(['q',e.id,hint,e.pubkey]);
   if(e.pubkey!==owner)tags.push(['p',e.pubkey]);
   const bytes=Uint8Array.from(e.id.match(/../g)!,h=>parseInt(h,16));

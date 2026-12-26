@@ -8,14 +8,14 @@
 
 ## 対応範囲と責務
 
-`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の対象はsupportedCommentが認めるkind:1起点のkind:1111、検証済みkind:7、およびkind:30023記事。記事の追加仕様は[articles.md](articles.md)を参照。以下の1111向け規則は記事の専用座標処理と分離する。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
+`post/repost.ts`のrepostableKind／repostableTargetに通常の対象を明示する。kind:1はkind:6で扱い、kind:16の対象はsupportedCommentが認めるkind:1起点のkind:1111、検証済みkind:7、8、1068、30023、30030、30078（sfx-song）。受信表示では20、21、22も扱う。記事の追加仕様は[articles.md](articles.md)を参照。以下の1111向け規則は記事の専用座標処理と分離する。通常カードにはRepost wrapper（6/16）もあるが、これら自体を再帰的な元イベントにはしない。kind:7は自分宛通知用の専用表示であり、通常の投稿対象ではない。kind:0/3/10002/31990はプロフィール・設定・descriptorの専用情報。外部スコープCommentはQuote／Referenceでの参照表示だけなので16の対象外。その他の専用kindも今回追加しない。
 
 3段階：parseGenericRepostが未検証のタグ宣言を抽出→resolveGenericRepostが元イベントを取得・検証→repostableTargetが通常表示条件を検査。supportedCommentやdisplayableCommentの条件は変更していない。
 
-- kタグは0または1件。存在時は正規の`7`、`1111`または`30023`を許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
+- kタグは0または1件。存在時は上記の対応kindの正規の十進表記を許容。重複・矛盾・非対応kind・不正なa座標指定は取得前に拒否。
 - eタグは有効な非自己IDが一意。同じIDの複数eは許容し、安全なヒントを選ぶ。pは省略可能、存在時は1件の有効な著者を要求し実イベントと照合する。
 - kなしは非空埋め込みが必須。JSONのkindだけで判定せず、イベント全体のID・ハッシュ・署名・著者・kind・created_at・期限・64KiB上限を検査。kありでも非空埋め込みが不正ならネットワークで救済しない。
-- 空contentはkで対応kindが確定した場合だけ、保持中／LRUを優先してID指定・kind:1111・limit:1の既存取得へ進む。kind総当たりはしない。
+- 空contentはkで対応kindが確定した場合だけ、保持中／LRUを優先してID指定・kで確定したkind・limit:1の既存取得へ進む。kind総当たりはしない。
 - 保護元イベントを埋め込んだ16は採用しない。署名済みwrapper／targetのcontent・tagsは変更しない。
 
 検証済みtargetは`post/repostEvidence.ts`のWeakMapでwrapperと対応付ける。未検証16はsupportedPost／Storeで拒否。解決後もtargetの期限と既知の親・起点との整合を確認する。target自体を独立したTL投稿として挿入しない。WeakMapだけで永続化の証明済みフラグを保存することはない。

@@ -1,3 +1,4 @@
+import {validAward} from '../user/award';
 import {addressTarget,targetAddress,targetKind} from '../post/addressTarget';
 import {coordinateKey,type Coordinate} from './coordinate';
 import {validPoll} from '../poll/data';
@@ -21,9 +22,9 @@ export function repostTarget(event:{id?:string;kind:number;tags:unknown;content:
 }
 
 /** Explicit repost targets; direct-feed eligibility remains separate and wrappers never recurse. */
-export const repostableKind=(kind:number)=>kind===1||kind===1068||kind===7||kind===1111||kind===30023||targetKind(kind);
+export const repostableKind=(kind:number)=>kind===1||kind===8||kind===1068||kind===7||kind===1111||kind===30023||targetKind(kind);
 export const genericRepostKind=(kind:number)=>(repostableKind(kind)&&kind!==1)||mediaPostKind(kind);
-export const repostableTarget=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||addressTarget(event)||validPoll(event)||event.kind===7&&validReaction(event)||event.kind===1111&&actionableComment(event)||event.kind===30023&&validArticle(event);
+export const repostableTarget=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||addressTarget(event)||validAward(event)||validPoll(event)||event.kind===7&&validReaction(event)||event.kind===1111&&actionableComment(event)||event.kind===30023&&validArticle(event);
 export const genericRepostReceiveKind=(kind:number)=>genericRepostKind(kind)||targetKind(kind);
 export const displayableRepostTarget=(event:Note,known?:(id:string)=>Note|undefined)=>repostableTarget(event,known)||validMediaPost(event);
 export type GenericRepostReference=EventReference&{sourceCoordinate?:Coordinate};

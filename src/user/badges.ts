@@ -43,7 +43,7 @@ export function badgeMatches(pair:BadgePair,definition:Note,award:Note,owner:str
   award.kind===8&&award.id===pair.award&&award.pubkey===pair.issuer&&refs.length===1&&
   refs[0][1]===pair.coordinate&&award.tags.some(t=>t[0]==='p'&&t[1]===owner);
 }
-function describe(pair:BadgePair,e:Note):Badge{
+export function describe(pair:BadgePair,e:Note):Badge{
  const text=(tag:string,max:number)=>e.tags.find(t=>t[0]===tag&&t[1]?.trim())?.[1].trim().slice(0,max);
  const image=e.tags.find(t=>t[0]==='image'&&safeEmojiUrl(t[1]));
  const thumbs=e.tags.filter(t=>t[0]==='thumb').slice(0,32).flatMap(t=>{

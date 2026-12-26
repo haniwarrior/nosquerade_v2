@@ -32,3 +32,24 @@
 .badge-detail__body p { text-align: start; white-space: pre-wrap; }
 .badge-detail__body a { color: var(--color-link, #1675c4); }
 :root[data-kotatsu="on"] .badge-detail__body a { color: var(--color-switch-on); }
+
+.award-card, .award-actions {
+ display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+ gap:10px; padding:8px; overflow-wrap:anywhere; text-align:center;
+}
+.award-card { flex-direction:column; }
+.award-actions small { width:100%; }
+.award-actions .post-body__toggle { width:auto; max-width:100%; height:auto; min-height:36px; white-space:normal; margin:0; padding:6px 14px; }
+.award-card .award-image {
+ display:grid; justify-items:center; gap:6px; background:none; box-shadow:none;
+ border:0; color:var(--color-text); max-width:100%; overflow-wrap:anywhere;
+}
+.award-image img { width:min(100%,96px); height:96px; object-fit:contain; }
+[aria-label="イベント単独ページ"] .award-image img { width:min(100%,300px); height:min(32dvh,300px); }
+.award-card a { color:var(--color-switch-on); }
+.swipe-action-notice.award-notice {
+ pointer-events:auto; width:max-content; max-width:calc(100vw - 40px);
+ bottom:calc(env(safe-area-inset-bottom) + var(--home-viewport-bottom,0px) + var(--home-tabs-space,56px) + 74px);
+ font-size:14px;
+}
+body:has(dialog[open],textarea:focus,input:focus,[aria-modal="true"]) .award-notice { display:none; }

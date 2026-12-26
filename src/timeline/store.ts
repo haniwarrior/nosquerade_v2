@@ -61,11 +61,12 @@ export class TimelineStore {
   replaceFeed=(tab:'home'|'inbox')=>{
     if(tab==='inbox'){
       this.homeOnly=new WeakSet([...this.snapshot.notes,...this.pending,...this.normalHome]);
-      this.inboxShown=[];this.inboxPending=[];this.inboxVisited=true;
+      this.inboxShown=[];this.inboxPending=[];this.inboxVisited=true;this.awardQueue.inbox.clear();
       this.inboxAtTop=this.feedTab==='inbox';
       this.publish({});
       return;
     }
+    this.awardQueue.home.clear();
     this.startedAt=Math.floor(Date.now()/1000);
     this.restoring=false;
     this.atTop=this.feedTab==='home';
@@ -80,10 +81,11 @@ export class TimelineStore {
   rememberReplyParent=(event:Note)=>{this.parents.delete(event.id);this.parents.set(event.id,event);let size=[...this.parents.values()].reduce((n,e)=>n+bytes(e),0);while(this.parents.size>PARENT_COUNT+INBOX_PARENT_COUNT||size>PARENT_BYTES+INBOX_PARENT_BYTES){const id=this.parents.keys().next().value!;size-=bytes(this.parents.get(id)!);this.parents.delete(id);}this.refreshReplyView();};
   private visible=(notes:readonly Note[])=>notes.filter(n=>this.showMute(n)&&(this.snapshot.yaminabe||!this.filter||showHome(n,this.filter.owner,this.filter.authors,this.filter.settings,this.filter.mentions,this.knownEvent)));
   refreshReplyView=()=>{
-    for(const n of [...this.snapshot.notes,...this.pending])if(this.inboxSource(n))this.addInbox(n);
-    const notes=this.visible(this.snapshot.notes),pending=this.visible(this.pending).length,inbox=this.inboxVisible(this.inboxShown),inboxPending=this.inboxVisible(this.inboxPending).length;
-    if(this.snapshot.visibleNotes?.length===notes.length&&this.snapshot.visibleNotes.every((n,i)=>n===notes[i])&&this.snapshot.visiblePendingCount===pending&&this.snapshot.inboxPendingCount===inboxPending&&this.snapshot.inboxNotes?.length===inbox.length&&this.snapshot.inboxNotes.every((n,i)=>n===inbox[i]))return;
-    this.publish({visibleNotes:notes,visiblePendingCount:pending});
+    const view=this.projectFeeds(true),old=this.snapshot;
+    if(old.visibleNotes===view.visibleNotes&&old.visiblePendingCount===view.visiblePendingCount&&
+       old.inboxNotes===view.inboxNotes&&old.inboxPendingCount===view.inboxPendingCount)return;
+    this.snapshot={...old,...view};
+    this.listeners.forEach(listener=>listener());
   };
   private foreign=(n:Note)=>!this.snapshot.yaminabe&&!!this.filter&&n.kind!==7&&n.pubkey!==this.filter.owner&&!this.filter.authors.has(n.pubkey);
   private atTop = true;
@@ -99,7 +101,7 @@ export class TimelineStore {
       return {url,state:previous?.state??'initialized',closed:resetClosed?false:previous?.closed??false};
     })});
   };
-  findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id) ?? this.inboxShown.find(n=>n.id===id) ?? this.inboxPending.find(n=>n.id===id);
+  findEvent = (id: string) => this.snapshot.notes.find(n=>n.id===id) ?? this.pending.find(n=>n.id===id) ?? this.inboxShown.find(n=>n.id===id) ?? this.inboxPending.find(n=>n.id===id) ?? this.awards.find(n=>n.id===id&&!isExpired(n));
   constructor(private startedAt: number, urls: readonly string[]) {
     this.snapshot = { reactionReports:[], timelineReports:[], revision: 0, notes: [], pendingCount: 0, pendingOverflow: false,
       relays: urls.map(url => ({ url, state: 'initialized', closed: false })) };
@@ -168,26 +170,57 @@ export class TimelineStore {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
+  // Award membership is shared, but each tab reveals live arrivals independently.
+  private awards:Note[]=[];
+  private awardQueue={home:new Set<string>(),inbox:new Set<string>()};
+  setAwards=(events:Note[],fresh?:string)=>{
+    this.awards=bounded(events,32,2*1024*1024);
+    for(const tab of ['home','inbox'] as const){
+      const queue=this.awardQueue[tab];
+      if(fresh&&(this.feedTab!==tab||this.paused||this.updatesHeld()||!(tab==='home'?this.atTop:this.inboxAtTop)))queue.add(fresh);
+      for(const id of queue)if(!this.awards.some(n=>n.id===id))queue.delete(id);
+    }
+    this.publish({});
+  };
+  private awardRows(tab:'inbox'|'home',pending=false){
+    return this.awards.filter(e=>this.awardQueue[tab].has(e.id)===pending&&!isExpired(e)&&this.showMute(e)&&e.tags.some(t=>t[0]==='p'&&t[1]===this.snapshot.owner));
+  }
   private addInbox(event:Note){
     if(!this.filter?.owner||![1,1111].includes(event.kind)||isExpired(event)||!supportedPost(event,this.knownEvent)||!(directOwn(event,this.filter.owner,this.knownEvent)||ownMention(event,this.filter.owner))||[...this.inboxShown,...this.inboxPending].some(n=>n.id===event.id))return;
     if(this.feedTab==='inbox'&&this.inboxAtTop&&!this.paused&&!this.updatesHeld())this.inboxShown=bounded([...this.inboxShown,event],100,2*1024*1024);
     else this.inboxPending=bounded([...this.inboxPending,event],100,2*1024*1024);
   }
   receiveInbox=(event:Note)=>{this.addInbox(event);this.publish({});};
-  setFeedTab=(tab:'home'|'inbox')=>{this.feedTab=tab;if(tab==='home')this.atTop=false;else{this.inboxAtTop=false;if(!this.inboxVisited){this.inboxVisited=true;this.inboxShown=bounded([...this.inboxShown,...this.inboxPending],100,2*1024*1024);this.inboxPending=[];}}this.publish({});};
+  setFeedTab=(tab:'home'|'inbox')=>{this.feedTab=tab;if(tab==='home')this.atTop=false;else{this.inboxAtTop=false;if(!this.inboxVisited){this.inboxVisited=true;this.awardQueue.inbox.clear();this.inboxShown=bounded([...this.inboxShown,...this.inboxPending],100,2*1024*1024);this.inboxPending=[];}}this.publish({});};
   private inboxVisible=(notes:readonly Note[])=>this.filter?notes.filter(n=>this.showMute(n)&&!isExpired(n)&&showInbox(n,this.filter!.owner,this.filter!.authors,this.filter!.settings,this.filter!.mentions,this.knownEvent)):[];
+  // ReplyResolver rechecks after every publication. Compare exactly the rows and
+  // pending counts that subscribers see, including the independent award queues.
+  private projectFeeds(includeHome:boolean){
+    for(const n of [...this.snapshot.notes,...this.pending])if(this.inboxSource(n))this.addInbox(n);
+    const rows=(tab:'home'|'inbox',notes:Note[],previous?:readonly Note[])=>{
+      const next=[...notes,...this.awardRows(tab)].sort(compare);
+      return previous?.length===next.length&&previous.every((n,i)=>n===next[i])?previous:next;
+    };
+    return {
+      inboxNotes:rows('inbox',this.inboxVisible(this.inboxShown),this.snapshot.inboxNotes),
+      inboxPendingCount:this.inboxVisible(this.inboxPending).length+this.awardRows('inbox',true).length,
+      ...(includeHome?{
+        visibleNotes:rows('home',this.visible(this.snapshot.notes),this.snapshot.visibleNotes),
+        visiblePendingCount:this.visible(this.pending).length+this.awardRows('home',true).length,
+      }:{})
+    };
+  }
   private publish(update: Partial<TimelineSnapshot>) {
     this.snapshot = { ...this.snapshot, ...update };
-    for(const n of [...this.snapshot.notes,...this.pending])if(this.inboxSource(n))this.addInbox(n);
-    const inbox=this.inboxVisible(this.inboxShown),previous=this.snapshot.inboxNotes;this.snapshot={...this.snapshot,inboxNotes:previous?.length===inbox.length&&previous.every((n,i)=>n===inbox[i])?previous:inbox,inboxPendingCount:this.inboxVisible(this.inboxPending).length};
-    if(this.filter||this.mute){const visible=this.visible(this.snapshot.notes);const old=this.snapshot.visibleNotes;this.snapshot={...this.snapshot,visibleNotes:old?.length===visible.length&&old.every((n,i)=>n===visible[i])?old:visible,visiblePendingCount:this.visible(this.pending).length};}
+    const includeHome=!!(this.filter||this.mute||this.awards.length||this.snapshot.visibleNotes);
+    this.snapshot={...this.snapshot,...this.projectFeeds(includeHome)};
     this.listeners.forEach(listener => listener());
   }
   setAtTop = (value: boolean) => {
     if(this.restoring)return;
-    if(this.feedTab==='inbox'){this.inboxAtTop=value;if(value&&!this.paused&&!this.updatesHeld()&&this.inboxPending.length)this.revealPending();return;}
+    if(this.feedTab==='inbox'){this.inboxAtTop=value;if(value&&!this.paused&&!this.updatesHeld()&&(this.inboxPending.length||this.awardQueue.inbox.size))this.revealPending();return;}
     this.atTop = value;
-    if (value && !this.paused&&!this.updatesHeld() && this.pending.length > 0) this.revealPending();
+    if (value && !this.paused&&!this.updatesHeld() && (this.pending.length > 0||this.awardQueue.home.size)) this.revealPending();
   };
   /** History stays capped across all kinds, independently of EOSE and arrival order. */
   private select(notes:Note[],count:number){
@@ -219,6 +252,7 @@ export class TimelineStore {
   };
   revealPending = () => {
     if(this.updatesHeld())return;
+    this.awardQueue[this.feedTab].clear();
     if(this.feedTab==='inbox'){this.inboxAtTop=true;this.inboxShown=bounded([...this.inboxShown,...this.inboxPending],100,2*1024*1024);this.inboxPending=[];this.publish({});return;}
     this.atTop = true;
     const notes = this.select([...this.snapshot.notes, ...this.pending], VISIBLE_LIMIT);

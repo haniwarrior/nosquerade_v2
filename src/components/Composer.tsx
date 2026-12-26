@@ -1,3 +1,4 @@
+import {AwardPreview} from './AwardCard';
 import {setTitle} from '../post/addressTarget';
 import {MentionPicker,MentionContext,type PickerRequest} from './MentionPicker';
 import type {ProfileInfoLookup} from '../profile/query';
@@ -153,4 +154,6 @@ export function ComposerSurface({followKeys=[],profileLookup,controller,pollComp
  </MentionContext.Provider>;
 }
 
-function TargetText({event}:{event:Note}){return <span className="composer-target__text">{contentWarning(event)??(event.kind===30030?setTitle(event):isSfxSongEvent(event)?songCache.get(event)?.title||'sfx-song':event.content.replace(/\s+/g,' ').trim())}</span>;}
+function TargetText({event}:{event:Note}){
+ if(event.kind===8)return <div className="composer-award"><AwardPreview note={event} composer/></div>;
+ return <span className="composer-target__text">{contentWarning(event)??(event.kind===30030?setTitle(event):isSfxSongEvent(event)?songCache.get(event)?.title||'sfx-song':event.content.replace(/\s+/g,' ').trim())}</span>;}

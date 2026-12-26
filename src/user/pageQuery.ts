@@ -78,28 +78,34 @@ export class UserPageQuery{
  }
 }
 
-function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
+export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
   const matches=(event:Note)=>Array.isArray(filter)?filter.some(f=>f.kinds.includes(event.kind)&&
    (!f.authors||f.authors.includes(event.pubkey))&&(!f.ids||f.ids.includes(event.id))&&
    (!f['#d']||f['#d'].includes(event.tags.find(t=>t[0]==='d')?.[1]??''))):'authors' in filter?event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
   return new Promise((resolve,reject)=>{
    if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
    const id='u'+(++sequence),eose=new Set<string>(),req=createRxBackwardReq(id),group=new Subscription(),events=new Map<string,Note>();let done=false,bytes=0;
+   let raw=false,limited=false;
    const grace=responseGrace(()=>finish());
    const finish=(error?:Error)=>{
     if(done)return;
     done=true;grace.cancel();clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();
     const empty=!events.size&&!('#t' in filter&&eose.size);
+    if(limited&&Array.isArray(filter)&&filter.some(f=>f.kinds.includes(10008)||f.kinds.includes(30078)))events.clear();
     if(error&&(error.name==='AbortError'||!tolerateMissing&&empty))reject(error);
-    else resolve({events:[...events.values()],complete:!error&&urls.every(url=>eose.has(new URL(url).href))});
+    else resolve({events:[...events.values()],complete:!limited&&(!raw||events.size>0)&&!error&&urls.every(url=>eose.has(new URL(url).href))});
    };
    const abort=()=>finish(new DOMException('Aborted','AbortError')),timer=setTimeout(()=>finish(Error('取得が時間内に完了しませんでした。再試行してください。')),timeoutMs);
    signal.addEventListener('abort',abort,{once:true});
-   group.add(rx.createAllMessageObservable().subscribe(packet=>{if(packet.type==='EOSE'&&packet.subId.startsWith(id+':'))eose.add(new URL(packet.from).href);}));
+   group.add(rx.createAllMessageObservable().subscribe(packet=>{if(Array.isArray(filter)&&packet.type==='EVENT'&&packet.subId.startsWith(id+':')){
+     raw=true;
+     if(new TextEncoder().encode(JSON.stringify(packet.event)).length>65536)limited=true;
+    }
+    if(packet.type==='EOSE'&&packet.subId.startsWith(id+':'))eose.add(new URL(packet.from).href);}));
    group.add(rx.use(req,{on:{relays:urls}}).subscribe({next:({event})=>{
     if(!matches(event)||!kinds.includes(event.kind)||event.created_at>until||isExpired(event)||events.has(event.id))return;
     bytes+=new TextEncoder().encode(JSON.stringify(event)).length;
-    if(bytes>LIST_BYTES||events.size>=limit*urls.length){finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);grace.start();
+    if(bytes>LIST_BYTES||events.size>=limit*urls.length){limited=true;finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);grace.start();
    },complete:()=>queueMicrotask(()=>finish(urls.every(url=>eose.has(new URL(url).href))?undefined:Error('リレーの応答が完了しませんでした。再試行してください。'))),error:()=>finish(Error('投稿を取得できませんでした。'))}));
    req.emit(Array.isArray(filter)?filter.map(f=>({...f,until})):({...filter,kinds,limit,until}));req.over();
   });

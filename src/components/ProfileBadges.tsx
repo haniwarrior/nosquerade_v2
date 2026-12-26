@@ -4,13 +4,13 @@ import {BADGE_LIMIT,type Badge} from '../user/badges';
 import type {PageTransport,UserPageState} from './UserPage';
 
 
-const BadgeDetails=lazy(()=>import('./BadgeDetails'));
+export const BadgeDetails=lazy(()=>import('./BadgeDetails'));
 const noop=()=>{};
 type Props={owner:string;query:RefObject<PageTransport|undefined>;state:UserPageState;
  setState:Dispatch<SetStateAction<UserPageState>>;lookup?:ProfileInfoLookup;onAcquire?:()=>void;onRelease?:()=>void};
 export type Selection={badge:Badge;opener:HTMLElement;keyboard:boolean};
 
-function BadgeImage({url,name}:{url?:string;name:string}){
+export function BadgeImage({url,name}:{url?:string;name:string}){
  const [failed,setFailed]=useState(false);
  return url&&!failed?<img src={url} alt={name} decoding="async" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:
   <span className="badge-fallback" aria-label={name}>{Array.from(name)[0]}</span>;
