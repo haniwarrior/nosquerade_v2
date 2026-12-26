@@ -1,3 +1,4 @@
+import {BadgeReader,type BadgeFilter,type BadgePage} from './badges';
 import {responseGrace} from '../nostr/grace';
 import {addressTarget} from '../post/addressTarget';
 import {DISPLAY_KINDS,eventDisplaySupported} from '../event/data';
@@ -41,6 +42,28 @@ export class UserPageQuery{
   const task=this.discovery;task.users++;
   await new Promise<void>((resolve,reject)=>{let done=false;const finish=(error?:unknown)=>{if(done)return;done=true;signal.removeEventListener('abort',abort);if(!--task.users&&!this.discovered)task.controller.abort();error?reject(error):resolve();};const abort=()=>finish(new DOMException('Aborted','AbortError'));signal.addEventListener('abort',abort,{once:true});task.promise.then(()=>finish(),finish);});
  }
+ private badgeReader?:BadgeReader;
+ async badges(count:number,signal:AbortSignal,cache?:BadgePage){
+  signal.throwIfAborted();
+  if(cache?.owner===this.key&&cache.until>Date.now()&&cache.expires>Date.now()&&
+    (cache.items.length>=count||cache.cursor===cache.pairs.length))return cache;
+  await this.discover(signal);
+  this.badgeReader??=new BadgeReader(this.key,async(filters,abort)=>{
+   const until=Math.floor(Date.now()/1000)+600;
+   const size=new TextEncoder().encode(JSON.stringify(['REQ','u'+(sequence+1)+':0',...filters.map(f=>({...f,until}))])).length;
+   const urls=this.urls.filter(url=>{
+    const caps=Nip11Registry.get(url)?.limitation??{};
+    return caps.max_subscriptions!==0&&size<=(caps.max_message_length??65536)&&
+     ('u'+(sequence+1)+':0').length<=(caps.max_subid_length??Infinity)&&
+     filters.every(f=>f.limit<=(caps.max_limit??Infinity));
+   });
+   if(!urls.length)return {events:[],complete:false};
+   const page=await finitePage(this.rx,urls,this.timeoutMs,filters,filters.flatMap(f=>f.kinds),
+    filters.reduce((n,f)=>n+f.limit,0),until,abort,true);
+   return {...page,complete:page.complete&&urls.length===this.urls.length};
+  });
+  return this.badgeReader.load(count,signal,cache);
+ }
  async profile(signal:AbortSignal):Promise<ProfileFetch>{await this.discover(signal);const result=await this.query([0],3,Math.floor(Date.now()/1000)+600,signal,this.urls,true);let latest:Note|undefined;for(const e of result.events)if(validProfileContent(e))latest=latestEvent(latest,e,this.key,0);return {event:latest,complete:result.complete};}
  async info(signal:AbortSignal):Promise<ProfileInfo|undefined>{const result=await this.profile(signal);return result.event?profileInfo(result.event):undefined;}
  async posts(until:number,seen:ReadonlySet<string>,signal:AbortSignal):Promise<UserPostsPage>{
@@ -55,8 +78,10 @@ export class UserPageQuery{
  }
 }
 
-function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]},kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
-  const matches=(event:Note)=>'authors' in filter?event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
+function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false):Promise<{events:Note[];complete:boolean}>{
+  const matches=(event:Note)=>Array.isArray(filter)?filter.some(f=>f.kinds.includes(event.kind)&&
+   (!f.authors||f.authors.includes(event.pubkey))&&(!f.ids||f.ids.includes(event.id))&&
+   (!f['#d']||f['#d'].includes(event.tags.find(t=>t[0]==='d')?.[1]??''))):'authors' in filter?event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
   return new Promise((resolve,reject)=>{
    if(signal.aborted){reject(new DOMException('Aborted','AbortError'));return;}
    const id='u'+(++sequence),eose=new Set<string>(),req=createRxBackwardReq(id),group=new Subscription(),events=new Map<string,Note>();let done=false,bytes=0;
@@ -76,7 +101,7 @@ function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:st
     bytes+=new TextEncoder().encode(JSON.stringify(event)).length;
     if(bytes>LIST_BYTES||events.size>=limit*urls.length){finish(Error('取得上限に達しました。'));return;}events.set(event.id,event);grace.start();
    },complete:()=>queueMicrotask(()=>finish(urls.every(url=>eose.has(new URL(url).href))?undefined:Error('リレーの応答が完了しませんでした。再試行してください。'))),error:()=>finish(Error('投稿を取得できませんでした。'))}));
-   req.emit({...filter,kinds,limit,until});req.over();
+   req.emit(Array.isArray(filter)?filter.map(f=>({...f,until})):({...filter,kinds,limit,until}));req.over();
   });
  }
 

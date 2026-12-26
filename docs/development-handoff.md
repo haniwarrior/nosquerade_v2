@@ -282,3 +282,7 @@ npm run dev
 チェックボックスとラジオボタンは設定、リレー編集、投票、投票作成で共通のbase.cssを使用。リレー設定の選択色は tests/relay-settings.html?run=1 で両テーマを確認する。ネイティブinputの操作性を残し、OSの標準アクセントに依存せずチェックと枠を描画する。通常とこたつで実描画、無効状態、フォーカス、テーマ切替を確認する。強制配色では標準描画を尊重する。スライドスイッチは別部品。
 
 PullRefresh は main 直下のフォームと data-home-stream だけをフレームごとに動かす。固定ボタンやモーダルを含む main 自体には transform を付けない。通常位置では transform を解除する。tests/pull.html と tests/inbox-tabs-ui.html でスピナー、固定要素と戻り位置を検証する。
+
+## NIP-58 第1段階
+
+表示専用。受け取り・管理・署名・公開は対象外。BadgeReader の部分取得結果や表示用キャッシュを編集原本に使わない。tests/badges.test.ts と tests/user-pages.html?run&badges を確認する。本人・こたつの確認には &signed&warm を加える。 詳細は[バッジ仕様](badges.md)を参照。

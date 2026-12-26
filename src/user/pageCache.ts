@@ -5,7 +5,7 @@ import type {Note} from '../timeline/store';
 import {isExpired} from 'rx-nostr';
 import {verifiedEvent} from '../nostr/validation';
 import {orderPosts} from './pageQuery';
-export interface UserPageState{warning?:string;info?:ProfileInfo;notes:Note[];until:number;more:boolean;loaded:boolean;cachedAt?:number}
+export interface UserPageState{badges?:import("./badges").BadgePage;badgesExpanded?:boolean;warning?:string;info?:ProfileInfo;notes:Note[];until:number;more:boolean;loaded:boolean;cachedAt?:number}
 export const USER_CACHE_AGE=15*60_000,USER_CACHE_USERS=8,USER_CACHE_NOTES=300,USER_CACHE_BYTES=4*1024*1024;
 const bytes=(state:UserPageState)=>new TextEncoder().encode(JSON.stringify(state)).length+state.notes.reduce((n,e)=>n+retainedBytes(e)-new TextEncoder().encode(JSON.stringify(e)).length,0);
 export function readUserPage(cache:Map<string,UserPageState>,key:string,now=Date.now()){

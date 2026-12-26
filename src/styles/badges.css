@@ -1,0 +1,34 @@
+.profile-badges {
+  --badge-size: 42px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--badge-size)),var(--badge-size)));
+  gap: 8px;
+}
+.profile-badges:not(:empty) { margin-top: 12px; }
+.profile-badges button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--color-muted);
+}
+.profile-badges img { width: 100%; height: var(--badge-size); object-fit: contain; }
+.badge-toggle { padding: 6px 8px 2px; }
+.badge-toggle .post-body__toggle { min-width: min(100%, 150px); }
+.badge-detail[open] { display: flex; flex-direction: column; overflow: hidden; }
+.badge-detail__body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 8px 4px 20px;
+}
+.badge-detail__body > img { width: min(100%, 320px); height: min(36dvh,320px); object-fit: contain; }
+.badge-detail__body > strong { display: block; margin: 12px 0; }
+.badge-detail__body p { text-align: start; white-space: pre-wrap; }
+.badge-detail__body a { color: var(--color-link, #1675c4); }
+:root[data-kotatsu="on"] .badge-detail__body a { color: var(--color-switch-on); }

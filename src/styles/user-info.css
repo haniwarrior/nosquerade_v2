@@ -1,3 +1,4 @@
+@import './badges.css';
 .user-info { position: fixed; inset: 0; margin: auto; padding: 0; border: 1px solid var(--color-card-border); border-radius: var(--radius-card); width: min(420px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: 80vh; max-height: min(80dvh, calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)))); background: var(--color-card); color: var(--color-text); box-shadow: 0 8px 28px #0003; overflow: hidden; }
 .user-info[open] { display: flex; flex-direction: column; }
 .user-info::backdrop { background: #0008; }

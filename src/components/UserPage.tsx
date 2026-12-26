@@ -6,6 +6,7 @@ import {useMuteDisplay} from '../mute/context';
 import {LightningAddress} from './LightningAddress';
 import {FollowSwitch} from './FollowSwitch';
 import type {FollowController} from '../follow/controller';
+import {ProfileBadges} from './ProfileBadges';
 import {About} from './About';
 import {readUserPage,saveUserPage,mergeUserPosts,verifiedUserPosts,type UserPageState} from '../user/pageCache';
 import type {ProfileInfoLookup} from '../profile/query';
@@ -19,7 +20,7 @@ import {bodyUrlOccurrences} from '../post/body';
 import type {ProfileInfo} from '../profile/data';
 import type {Note} from '../timeline/store';
 export {About} from './About';
-export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial<Pick<UserPageQuery,'profile'>>;
+export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial<Pick<UserPageQuery,'profile'|'badges'>>;
 export type PageTransportFactory=(key:string)=>PageTransport;
 const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
 export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease,onEdit}:{onEdit?:()=>void;pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
@@ -55,7 +56,9 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
  {muteDisplay==='muted'&&<div className="mute-summary" data-muted-user><span className="fine-print">ミュート中</span><UnmuteButton target={pubkey}/></div>}
  <UnmuteFeedback target={pubkey}/>
  <LightningAddress value={info?.lud16}/>
- {info?.about&&<About text={info.about} emojis={info.emojis} lookup={profileLookup}/>}</div>
+ {info?.about&&<About text={info.about} emojis={info.emojis} lookup={profileLookup}/>}
+ <ProfileBadges owner={pubkey} query={query} state={state} setState={setState} lookup={profileLookup} onAcquire={onAcquire} onRelease={onRelease}/>
+ </div>
  {muteDisplay==='show'&&state.notes.map(note=><SwipeMenuCard key={note.id} id={note.id} note={note} controller={menus}><PostCard {...card} note={note}/></SwipeMenuCard>)}
  
  {error&&<p role="alert">{error}</p>}<div className="user-page__more">{busy?<p role="status">読み込み中…</p>:state.more?<button onClick={()=>void load()}>{error?'再試行':'さらに読み込む'}</button>:muteDisplay==='show'&&state.notes.length===0?<p>投稿はありません。</p>:null}</div>
