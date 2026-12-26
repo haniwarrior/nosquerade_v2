@@ -8,12 +8,24 @@ async function run(){try{const warm=location.search.includes('kotatsu'),user=sec
  const refreshed:string[]=[];
  const pull=async()=>{
   const target=document.querySelector('#home-feed .post-card')!;
+  const fixed=['.topbar','.feed-tabs','.compose-floating'].map(s=>document.querySelector(s)!);
+  const y=(el:Element)=>el.getBoundingClientRect().top;
+  const positions=fixed.map(y),form=document.querySelector('[data-compose-inline]')!;
+  const start=y(form),card=y(target),atTop=scrollY===0;
+
   for(const type of ['start','move','end']){
    const event=new Event('touch'+type,{cancelable:true,bubbles:true});
    Object.assign(event,{touches:type==='end'?[]:[{identifier:0,clientX:20,clientY:type==='start'?10:105}]});
    target.dispatchEvent(event);
+   if(type==='move'&&atTop){
+    await frame();
+    const gap=document.querySelector('.pull-refresh')!.getBoundingClientRect();
+    check(y(form)>start&&Math.abs(y(form)-start-y(target)+card)<1,'composer and feed move together');
+    check(fixed.every((el,i)=>Math.abs(y(el)-positions[i])<1),'header tabs and floating remain fixed');
+    check(gap.top>=fixed[0].getBoundingClientRect().bottom&&gap.bottom<y(form),'spinner in gap');
+   }
   }
-  await frame();
+  await frame();await Promise.all(form.getAnimations().map(a=>a.finished));await frame();
  };
  createRoot(document.getElementById('root')!).render(<><output id="result">RUNNING</output><App refreshFeed={async tab=>{refreshed.push(tab);return true;}} store={store} account={account} composer={composer} getKnownEvent={id=>map.get(id)} getQuote={async ref=>{lookups++;const note=map.get(ref.id!);if(!note)throw Error('missing');return note;}}/></>);
  const tab=(name:string)=>document.querySelector<HTMLButtonElement>(`[role=tab][aria-label="${name}"]`)!,cards=()=>[...document.querySelectorAll<HTMLElement>('#home-feed .post-card')],idCard=(id:string)=>cards().find(c=>c.dataset.eventId===id),anchor=()=>cards().find(c=>{const r=c.getBoundingClientRect();return r.bottom>80&&r.top<innerHeight;})!;

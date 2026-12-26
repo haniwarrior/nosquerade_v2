@@ -280,3 +280,5 @@ npm run dev
 [引っ張って更新](timeline-persistence.md#引っ張って更新)は PullRefresh → client.refreshFeed → TimelineStore.replaceFeed。部分成功・空のEOSEで対象だけ交換し、全失敗なら旧表示と保存履歴を残す。共有EventRepositoryや別タブをresetしない。テストは pull-refresh.test.ts、timeline-persistence.test.ts、tests/pull.html（?warm）、tests/inbox-tabs-ui.html（?kotatsu）。
 
 チェックボックスとラジオボタンは設定、リレー編集、投票、投票作成で共通のbase.cssを使用。リレー設定の選択色は tests/relay-settings.html?run=1 で両テーマを確認する。ネイティブinputの操作性を残し、OSの標準アクセントに依存せずチェックと枠を描画する。通常とこたつで実描画、無効状態、フォーカス、テーマ切替を確認する。強制配色では標準描画を尊重する。スライドスイッチは別部品。
+
+PullRefresh は main 直下のフォームと data-home-stream だけをフレームごとに動かす。固定ボタンやモーダルを含む main 自体には transform を付けない。通常位置では transform を解除する。tests/pull.html と tests/inbox-tabs-ui.html でスピナー、固定要素と戻り位置を検証する。

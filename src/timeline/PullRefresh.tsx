@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 
 export type RefreshFeed=(tab:'home'|'inbox',replace:()=>void)=>Promise<boolean|undefined>;
 const threshold=80;
@@ -8,14 +8,37 @@ export function PullRefresh({refresh,scope}:{refresh:()=>Promise<void>;scope:str
   const indicator=useRef<HTMLDivElement>(null);
   const current=useRef(refresh);
   current.current=refresh;
-  const [distance,setDistance]=useState(0);
-  const [busy,setBusy]=useState(false);
-  useEffect(()=>{
-    const root=indicator.current!.parentElement!;
+  useLayoutEffect(()=>{
+    const spinner=indicator.current!;
+    const main=spinner.closest('main')!;
+    const root=main.querySelector<HTMLElement>(':scope > [data-home-stream]')!;
+    // Never transform main: the floating composer and dialogs are its children too.
+    const surfaces=main.querySelectorAll<HTMLElement>(':scope > [data-compose-inline], :scope > .composer__error, :scope > [data-home-stream]');
+    const lines=Array.from(spinner.children) as HTMLElement[];
+    let frame=0;
+    const paint=(offset:number,count:number,drag:boolean)=>{
+      cancelAnimationFrame(frame);
+      for(const surface of surfaces){
+        surface.toggleAttribute('data-pulling',drag);
+        surface.style.transform=offset?'translate3d(0,'+offset+'px,0)':'';
+      }
+      spinner.toggleAttribute('data-pulling',drag);
+      spinner.dataset.busy=String(running);
+      spinner.dataset.ready=String(count===8);
+      spinner.style.opacity=count?'1':'0';
+      // The center of the gap includes the normal top inset of main.
+      spinner.style.transform='translateY('+offset/2+'px) scale('+Math.min(1,offset/28)+')';
+      if(count)lines.forEach((line,i)=>{line.style.opacity=i<count?'1':'0';});
+    };
+    const draw=()=>{
+      frame=0;
+      const offset=112*(1-Math.exp(-pull/92));
+      paint(offset,Math.max(1,Math.floor(8*Math.min(1,pull/threshold))),true);
+    };
     const html=document.documentElement;
     html.classList.add('pull-enabled');
     let start:Touch|undefined,dragging=false,pull=0,running=false,disposed=false;
-    const cancel=()=>{start=undefined;dragging=false;pull=0;setDistance(0);};
+    const cancel=()=>{if(dragging&&!running)paint(0,0,false);start=undefined;dragging=false;pull=0;};
     const blocked=()=>scrollY>0||document.body.style.position==='fixed'||!!document.querySelector('[aria-modal=true],dialog[open]')||getSelection()?.isCollapsed===false;
     const begin=(e:TouchEvent)=>{
       cancel();
@@ -31,16 +54,20 @@ export function PullRefresh({refresh,scope}:{refresh:()=>Promise<void>;scope:str
       if(dy<=0||dx>=dy)return cancel();
       dragging=true;
       e.preventDefault();
-      pull=dy;setDistance(Math.min(threshold,dy));
+      pull=dy;if(!frame)frame=requestAnimationFrame(draw);
     };
     const end=(e:TouchEvent)=>{
       const last=e.changedTouches?.[0];
       const ready=start&&dragging&&pull>=threshold&&!e.touches.length&&!blocked()&&
         (!last||last.identifier===start.identifier&&last.clientY-start.clientY>=threshold);
+      if(!ready||running)return cancel();
+      running=true;
       cancel();
-      if(!ready||running)return;
-      running=true;setBusy(true);
-      void current.current().finally(()=>{running=false;if(!disposed)setBusy(false);});
+      paint(56,8,false);
+      void current.current().finally(()=>{
+        running=false;
+        if(!disposed)paint(0,0,false);
+      });
     };
     root.addEventListener('touchstart',begin,{passive:true});
     root.addEventListener('touchmove',move,{passive:false});
@@ -48,7 +75,12 @@ export function PullRefresh({refresh,scope}:{refresh:()=>Promise<void>;scope:str
     root.addEventListener('touchcancel',cancel);
     window.addEventListener('pagehide',cancel);
     return ()=>{
-      disposed=true;html.classList.remove('pull-enabled');
+      disposed=true;cancelAnimationFrame(frame);
+      html.classList.remove('pull-enabled');
+      for(const surface of surfaces){
+        surface.removeAttribute('data-pulling');
+        surface.style.removeProperty('transform');
+      }
       root.removeEventListener('touchstart',begin);
       root.removeEventListener('touchmove',move);
       root.removeEventListener('touchend',end);
@@ -56,9 +88,9 @@ export function PullRefresh({refresh,scope}:{refresh:()=>Promise<void>;scope:str
       window.removeEventListener('pagehide',cancel);
     };
   },[scope]);
-  const progress=busy?1:distance/threshold;
-  return <div ref={indicator} className="pull-refresh" aria-hidden="true" data-ready={progress===1} data-busy={busy}
-    style={{opacity:Math.min(progress*2,1),transform:'translateY('+Math.round((progress-1)*36)+'px)'}}>
-    <span style={{transform:'rotate('+Math.round(progress*270)+'deg)'}}>↻</span>
+  return <div className="pull-gap" aria-hidden="true">
+    <div ref={indicator} className="pull-refresh">
+      {Array.from({length:8},(_,i)=><span key={i} style={{transform:'rotate('+i*45+'deg)',animationDelay:(i-8)*100+'ms'}}/>)}
+    </div>
   </div>;
 }
