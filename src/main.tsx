@@ -115,7 +115,7 @@ root.render(<StrictMode><App getAwards={()=>awards} refreshFeed={(tab,replace)=>
   if(tab==='home')lastPosition=undefined;
   replace();
   queueMicrotask(()=>void persistence.flush());
-})} queryTag={(...args)=>stop.queryTag(...args)} preferenceSync={preferenceSync} bookmarks={bookmarks} muteUpdate={muteUpdate} mutes={mutes} getEventPage={getEventPage} pollComposer={pollComposer} polls={polls} zapReceipts={zapReceipts} zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
+})} queryAround={(...args)=>stop.queryAround(...args)} queryTag={(...args)=>stop.queryTag(...args)} preferenceSync={preferenceSync} bookmarks={bookmarks} muteUpdate={muteUpdate} mutes={mutes} getEventPage={getEventPage} pollComposer={pollComposer} polls={polls} zapReceipts={zapReceipts} zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
   offAwards();offAwardMute();awards?.stop();preferenceSync.cancel();bookmarks.dispose();coordinateNetwork.dispose();muteUpdate.dispose();muteAccountOff();mutes.dispose();
   pollComposer.dispose();

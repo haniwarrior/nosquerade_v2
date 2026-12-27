@@ -174,7 +174,7 @@ export class TimelineStore {
   private awards:Note[]=[];
   private awardQueue={home:new Set<string>(),inbox:new Set<string>()};
   setAwards=(events:Note[],fresh?:string)=>{
-    this.awards=bounded(events,32,2*1024*1024);
+    this.awards=bounded([...new Map(events.map(n=>[n.id,n])).values()],32,2*1024*1024);
     for(const tab of ['home','inbox'] as const){
       const queue=this.awardQueue[tab];
       if(fresh&&(this.feedTab!==tab||this.paused||this.updatesHeld()||!(tab==='home'?this.atTop:this.inboxAtTop)))queue.add(fresh);
@@ -198,7 +198,20 @@ export class TimelineStore {
   private projectFeeds(includeHome:boolean){
     for(const n of [...this.snapshot.notes,...this.pending])if(this.inboxSource(n))this.addInbox(n);
     const rows=(tab:'home'|'inbox',notes:Note[],previous?:readonly Note[])=>{
-      const next=[...notes,...this.awardRows(tab)].sort(compare);
+      // Awards have independent storage, but no extra display slots. Preserve
+      // live home arrivals outside the history budget, as in select().
+      const awards=this.awardRows(tab);
+      let next=notes;
+      if(awards.length){
+        const merged=[...notes,...awards].sort(compare);
+        let count=HISTORY_LIMIT;
+        if(tab==='home'){
+          const live=merged.findIndex(n=>n.created_at<=this.startedAt);
+          // Do not shrink a wider range already held by the tab.
+          count=Math.min(VISIBLE_LIMIT,Math.max(notes.length,live<0?merged.length:live+HISTORY_LIMIT));
+        }
+        next=merged.slice(0,count);
+      }
       return previous?.length===next.length&&previous.every((n,i)=>n===next[i])?previous:next;
     };
     return {

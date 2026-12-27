@@ -3,6 +3,7 @@ import {responseGrace} from './grace';
 import {targetKind} from '../post/addressTarget';
 import {ownReactionBudget} from './ownReactions';
 import {Nip11Registry} from 'rx-nostr';
+import {aroundQuery} from './around';
 import {tagQuery} from '../user/pageQuery';
 import {muteQuery} from './mutes';
 import {pollQuery} from './polls';
@@ -161,6 +162,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   };
   let receiptNetwork=new AbortController();
   // Shared lifetime ends on owner/read changes or client disposal.
+  const queryAround=aroundQuery(rx,()=>({owner:owner??'',authors:timelineEnabled?authors:[],open:timelineEnabled&&yaminabe,urls:readUrls,reply:replySettings,mention:mentionSettings}),repository.getPreview,known);
   const tags=tagQuery(rx,()=>readUrls);
   const queryTag:typeof tags=(key,until,seen,signal)=>tags(key,until,seen,AbortSignal.any([signal,receiptNetwork.signal]));
   const receipts=zapReceiptQuery(rx,()=>({owner,authors}),hintBudget,options.onError);
@@ -211,5 +213,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     return finitePage(rx,urls,8000,filters,filters.flatMap(f=>f.kinds),filters.reduce((n,f)=>n+f.limit,0),until,signal,true)
      .then(r=>({...r,complete:r.complete&&urls.length===readUrls.length}));
   };
-  return Object.assign(stop, {queryBadges,refreshFeed,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  return Object.assign(stop, {queryBadges,refreshFeed,queryAround,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }

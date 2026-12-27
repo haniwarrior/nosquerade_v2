@@ -1,3 +1,5 @@
+import {npub} from '../src/account/nip07';
+import {replyFilterSettings} from '../src/replyFilter/data';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seckeySigner} from '@rx-nostr/crypto';
@@ -272,4 +274,51 @@ test('failed hold write reuses signed ciphertext on resume without repeating the
  state.ok=true;now+=300001;await store.start(false);
  assert.deepEqual([state.decrypt,state.encrypts,state.signs,sent.length],[0,1,1,3]);
  assert.equal(new Set(sent.map(e=>e.id)).size,1);store.stop();
+});
+
+
+test('award history competes for 100 slots regardless of arrival, restoration, refresh and same-second ties',()=>{
+ const row=(time:number,id:number,kind=1):Note=>({...award,created_at:time,id:id.toString(16).padStart(64,'0'),kind,tags:kind===8?award.tags:[]});
+ const posts=Array.from({length:100},(_,i)=>row(100+i,100+i));
+ const old=[1,2,3].map(i=>row(i,i,8));
+ const recent=[1,2,3].map(i=>row(200+i,200+i,8));
+ for(const mode of ['early','late','restore','pending','refresh','open']){
+  const s=new TimelineStore(300,[]);s.reset(false,owner);
+  if(mode==='open')s.setYaminabe(true);
+  if(mode!=='late')s.setAwards([...old]);
+  if(mode==='refresh'){posts.forEach(s.receive);s.replaceFeed('home');assert.deepEqual(s.getSnapshot().visibleNotes,old.slice().reverse());}
+  if(mode==='pending')s.setAtTop(false);
+  if(mode==='restore'){s.restore(posts);s.finishRestore();}
+  else posts.forEach(s.receive);
+  if(mode==='pending')s.revealPending();
+  if(mode==='late')s.setAwards([...old]);
+  const view=()=>s.getSnapshot().visibleNotes!;
+  assert.deepEqual(view().map(n=>n.id),posts.slice().reverse().map(n=>n.id),mode);
+  assert.equal(s.findEvent(old[0].id),old[0]);
+  s.setAwards([...recent,...old,recent[0]]);
+  assert.deepEqual(view(),[...recent.slice().reverse(),...posts.slice(3).reverse()]);
+  s.setAwards([row(100,10,8),row(100,300,8)]);
+  assert.equal(view().length,100);assert.equal(view().at(-1)?.id,row(100,10).id);
+  const fresh=row(Math.floor(Date.now()/1000)+1,400,8);
+  s.setAtTop(false);s.setAwards([fresh],fresh.id);
+  assert.equal(s.getSnapshot().visiblePendingCount,1);
+  s.revealPending();
+  assert.equal(view().length,101);
+ }
+});
+
+test('inbox merges awards against its own history independently of the home cutoff',()=>{
+ const s=new TimelineStore(1000,[]);s.reset(false,owner);
+ s.setReplyFilter(owner,[author],replyFilterSettings(null));
+ const posts=Array.from({length:100},(_,i)=>({...award,kind:1,tags:[],id:String(i).padStart(64,'0'),created_at:500+i}));
+ posts.forEach(s.receive);
+ s.restoreInbox(owner,posts.map((p,i)=>({...p,created_at:100+i,id:String(i+200).padStart(64,'0'),content:'nostr:'+npub(owner)})));
+ const inside={...award,created_at:150};
+ s.setAwards([inside]);s.setFeedTab('inbox');
+ assert.equal(s.getSnapshot().visibleNotes!.length,100);
+ assert.ok(!s.getSnapshot().visibleNotes!.includes(inside));
+ assert.equal(s.getSnapshot().inboxNotes!.length,100);
+ assert.ok(s.getSnapshot().inboxNotes!.includes(inside));
+ s.setAwards([award]);assert.equal(s.getSnapshot().inboxNotes!.length,100);
+ assert.ok(!s.getSnapshot().inboxNotes!.includes(award));
 });

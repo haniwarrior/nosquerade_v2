@@ -1,6 +1,9 @@
 import {EmojiSetContext} from './components/EmojiSetBody';
 import {HashtagContext} from './components/Hashtag';
 import {HashtagPage} from './components/HashtagPage';
+import {AroundHistory} from './user/aroundCache';
+import {AroundPage} from './components/AroundPage';
+import type {AroundQuery} from './nostr/around';
 import type {TagQuery} from './user/pageQuery';
 import type {PreferenceSync} from './preferenceSync/controller';
 import {PreferenceControls} from './components/PreferenceControls';
@@ -96,7 +99,7 @@ const unavailable: Lookup=async()=>{throw new LookupError('network');};
 import {PullRefresh,type RefreshFeed} from './timeline/PullRefresh';
 import {AwardContext,HeldAwards} from './components/AwardCard';
 import {encodeEventLink} from './post/eventLink';
-export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {getAwards?:()=>import('./user/awards').Awards|undefined;refreshFeed?:RefreshFeed;queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ getAwards,refreshFeed,queryAround,queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {getAwards?:()=>import('./user/awards').Awards|undefined;refreshFeed?:RefreshFeed;queryAround?:AroundQuery;queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:window.scrollY;store.setAtTop(y<=8);};}),[store]);
   const ratings=useMemo(()=>ratingStorage??new RatingDatabase(),[ratingStorage]);
   useEffect(()=>()=>{if(!ratingStorage&&ratings instanceof RatingDatabase)ratings.close();},[ratings,ratingStorage]);
@@ -126,7 +129,7 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
 
   const pageCache=useRef(new Map<string,UserPageState>());
   useEffect(()=>{zapController?.close();},[zapController,route.path]);
-  const viewingPage=!!route.key||!!route.event||!!route.tag;
+  const viewingPage=!!route.around||!!route.key||!!route.event||!!route.tag;
   const viewingPageRef=useRef(viewingPage);viewingPageRef.current=viewingPage;
   const kotatsu=useSyncExternalStore(composer?.subscribe??noSubscribe,()=>composer?.getSnapshot().kotatsu??false,()=>false);
   useLayoutEffect(()=>{document.documentElement.dataset.kotatsu=kotatsu?'on':'off';},[kotatsu]);
@@ -156,6 +159,10 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
   const detailOpener=useRef<HTMLElement|undefined>(undefined);
   const accountState=useSyncExternalStore(account?.subscribe??noSubscribe,account?.getSnapshot??noAccount);
   const network=JSON.stringify([accountState?.pubkey,accountState?.relays,accountState?.relaysReady]);
+  const aroundHistory=useMemo(()=>new AroundHistory(),[network,accountState?.yaminabe]);
+  const aroundEntry=useMemo(()=>route.around?aroundHistory.get(route.id):undefined,[aroundHistory,route.id,route.around]);
+  const parked=useMemo(()=>new Map<string,()=>void>(),[aroundHistory]);
+  useLayoutEffect(()=>route.around?store.holdUpdates():undefined,[store,route.around]);
   const tagCache=useMemo(()=>new Map<string,UserPageState>(),[network]);
   const awardStore=getAwards?.();
   const awardRevision=useSyncExternalStore(awardStore?.subscribe??noSubscribe,awardStore?.snapshot??(()=>0),()=>0);
@@ -196,7 +203,7 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
     setPanel(next);
   }
   useLayoutEffect(()=>{
-    if(panel||viewingPage){store.pause(true);if(viewingPage&&!panel){const frame=route.restorePosition();return ()=>cancelAnimationFrame(frame);}window.scrollTo({top:panel==='mutes'?muteScroll.current:panel==='bookmarks'?bookmarks?.scroll??0:0,behavior:'instant'});}
+    if(panel||viewingPage){store.pause(true);if(viewingPage&&!panel){if(route.around)return;const frame=route.restorePosition();return ()=>cancelAnimationFrame(frame);}window.scrollTo({top:panel==='mutes'?muteScroll.current:panel==='bookmarks'?bookmarks?.scroll??0:0,behavior:'instant'});}
     else {store.setAtTop(false);store.pause(true);window.scrollTo({top:timelineScroll.current,behavior:'instant'});let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{store.setAtTop(window.scrollY<=8);store.pause(false);});});return ()=>cancelAnimationFrame(frame);}
   },[panel,store,viewingPage,route.path]);
   const header=useRef<HTMLElement>(null);
@@ -205,6 +212,14 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
   const detail=useMemo(()=>new DetailController(getEvent,refsLookup),[getEvent,refsLookup]);
   useEffect(()=>{const pop=()=>{setPollResult(undefined);zapController?.close();setPanel(history.state?.nosqueradePanel);setUsers(undefined);setMedia(undefined);detail.close();};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[detail,zapController]);
   useEffect(()=>{if(route.edit&&accountState?.pubkey!==route.key)route.home();},[route.edit,route.key,accountState?.pubkey]);
+  useEffect(()=>{
+    const resume=parked.get(route.id);
+    if(!resume)return;
+    let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{
+     parked.delete(route.id);resume();
+    });});
+    return ()=>cancelAnimationFrame(frame);
+  },[route.id,parked]);
   const detailState=useSyncExternalStore(detail.subscribe,detail.getSnapshot);
   const openUserPage=(key:string,tag=false)=>{if(panel==='mutes')muteScroll.current=window.scrollY;if(panel==='bookmarks'&&bookmarks)bookmarks.scroll=window.scrollY;setPollResult(undefined);zapController?.close();if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setUsers(undefined);setPanel(undefined);detail.close();setMedia(undefined);store.pause(true);if(tag)route.openTag(key);else route.open(key);};
   const rateSwipe=async(color:'yellow'|'red')=>{
@@ -216,8 +231,17 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
   };
   const moveSwipe=(choice:MoveChoice)=>{
     if(!swipeAction)return;const {note,controller}=swipeAction,menu=controller.active;
-    const token=choice==='author'?npub(note.pubkey):swipeEventDestination(note);
-    const navigate=()=>{pendingSwipeMove.current=undefined;if(choice==='author')openUserPage(note.pubkey);else{if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setPollResult(undefined);zapController?.close();setUsers(undefined);setPanel(undefined);setMedia(undefined);detail.close();store.pause(true);route.openEvent(token);}};
+    const token=choice==='author'?npub(note.pubkey):choice==='around'?'':swipeEventDestination(note);
+    const navigate=()=>{pendingSwipeMove.current=undefined;if(choice==='author')openUserPage(note.pubkey);else{if(!viewingPage&&!panel)timelineScroll.current=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;setPollResult(undefined);zapController?.close();setUsers(undefined);setPanel(undefined);setMedia(undefined);
+      if(choice==='around'){
+       if(!account?.getSnapshot().pubkey)return;
+       if(!viewingPage&&!panel)replyAnchor.current=captureReplyAnchor();
+       const resume=detail.park();
+       if(resume){parked.set(route.id,resume);while(parked.size>3)parked.delete(parked.keys().next().value!);}
+       store.pause(true);
+       const id=route.openAround(note.id);
+       if(id)aroundHistory.add(id,note);
+      }else{detail.close();store.pause(true);route.openEvent(token);}}};
     pendingSwipeMove.current?.();
     if(menu){pendingSwipeMove.current=controller.afterClosed(menu,navigate);controller.closeAll();closeSwipeAction();}else{closeSwipeAction();navigate();}
   };
@@ -295,6 +319,8 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
       {composer&&<ComposerSurface followKeys={accountState?.follow.keys} profileLookup={getProfileInfo} pollComposer={pollComposer} inlineHidden={viewingPage||!!panel} request={composeRequest} controller={composer} header={header} blocked={!!ratingWarning||!!swipeAction||viewingPage||!!panel||detailState.open||!!users||!!media||!!emoji||!!pollResult} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
       {route.key&&!panel&&!route.edit&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><UserPage onEdit={accountState?.pubkey===route.key&&profileEditPorts?()=>route.openEditor(route.key!):undefined} followController={followController} onAcquire={holdMedia} onRelease={releaseMedia} key={route.key} pubkey={route.key} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/></>}
+      {route.around&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><h2 className="post-card hashtag-title">前後のタイムライン</h2>
+       {aroundEntry&&queryAround&&accountState?.pubkey?<AroundPage key={route.id} entry={aroundEntry} id={route.id} cache={aroundHistory} query={queryAround} onResolved={pageReady} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},onReaction:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'reaction');},prefetchAuthor:true,quoteEnabled:!detailState.open&&!users&&!media&&!emoji}}/>:<p className="empty">移動元の投稿から開き直してください。</p>}</>}
       {route.tag&&queryTag&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><HashtagPage key={network+route.tag} tag={route.tag} cache={tagCache} query={queryTag} onResolved={pageReady} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},onReaction:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'reaction');},prefetchAuthor:true,quoteEnabled:!detailState.open&&!users&&!media&&!emoji}}/></>}
       {route.event&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><EventPage route={route.event} lookup={getEventPage??getEvent} onResolved={pageReady} restorePosition={route.restorePosition} network={network} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},onReaction:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'reaction');},prefetchAuthor:true,quoteEnabled:!detailState.open&&!users&&!media&&!emoji}}/></>}
       {route.edit&&route.key&&!panel&&account&&accountState?.pubkey===route.key&&profileEditPorts&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><ProfileEditor key={route.key} owner={route.key} account={account} ports={profileEditPorts} onSaved={route.back} onCancel={route.back}/></>}
@@ -315,7 +341,7 @@ export function App({ getAwards,refreshFeed,queryTag,preferenceSync,bookmarks,ra
     {media&&<MuteGate pubkey={media.author} fallback={null}><MediaModal key={`${media.kind}:${media.url}`} target={media} opener={mediaOpener.current} onClose={closeMedia} onAcquire={holdMedia} onRelease={releaseMedia}/></MuteGate>}
     {users&&<UserInfoModal references={users} origin={userOrigin.current} keyboard={userKeyboard.current} lookup={getProfileInfo} opener={userOpener.current} onClose={closeUsers} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}
-    {swipeAction&&<SwipeActionModal onBookmark={()=>{if(!bookmarks||!swipeAction)throw Error('ログインが必要です。');return bookmarks.add(bookmarkTarget(swipeAction.note,swipeAction.fixed));}} action={swipeAction} onClose={()=>{if(swipeAction.mode==='bookmark')bookmarks?.cancel();closeSwipeAction();}} onMove={moveSwipe} onCopied={setSwipeNotice} onRate={rateSwipe}/>}
+    {swipeAction&&<SwipeActionModal around={!!accountState?.pubkey&&!!queryAround} onBookmark={()=>{if(!bookmarks||!swipeAction)throw Error('ログインが必要です。');return bookmarks.add(bookmarkTarget(swipeAction.note,swipeAction.fixed));}} action={swipeAction} onClose={()=>{if(swipeAction.mode==='bookmark')bookmarks?.cancel();closeSwipeAction();}} onMove={moveSwipe} onCopied={setSwipeNotice} onRate={rateSwipe}/>}
     {ratingWarning&&account&&<RatingWarningModal warning={ratingWarning} lookup={getProfileInfo} account={account} follow={followController} mute={muteUpdate} mutes={mutes} storage={ratings} onClose={closeRatingWarning} onNotice={setSwipeNotice}/>}
     {tabsVisible&&outstanding&&!swipeNotice&&!detailState.open&&!users&&!media&&!emoji&&!pollResult&&!swipeAction&&
      <button className="swipe-action-notice award-notice" onClick={()=>{timelineScroll.current=scrollY;route.openEvent(encodeEventLink(outstanding));}}>受け取っていないバッジがあります</button>}

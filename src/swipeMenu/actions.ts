@@ -4,7 +4,7 @@ import {addressableKind,replaceableKind,validCoordinate,encodeCoordinate} from '
 import {decodeAddressReference} from '../post/eventLink';
 import {encodeEventLink} from '../post/eventLink';
 export type CopyChoice='author'|'event'|'address'|'json';
-export type MoveChoice='author'|'event';
+export type MoveChoice='author'|'event'|'around';
 /** Input is the retained original event; display/evidence data lives outside it. No lookup. */
 export function swipeCopyValue(event:Note,choice:CopyChoice){
  if(choice==='author')return npub(event.pubkey);

@@ -1,3 +1,4 @@
+import {aroundFixtures,checkAround} from './around.mjs';
 import {articleFixtures,checkArticles} from './article-actions.mjs';
 // Optional Playwright integration. Only the app's relay endpoints and Signer are mocked.
 import {headerFixtures,checkHeaders} from './award-headers.mjs';
@@ -30,7 +31,10 @@ async function run(mode){
   }
  });
  const awards=new Map(),streams=new Map(),errors=[];
- const events=[follow,...history,def,...(['received','open'].includes(mode)?[award]:[]),...(mode==='received'?[list]:[])];
+ const unclaimed=mode==='open'||mode==='open-warm';
+ const events=[follow,...history,def,...(unclaimed||mode==='received'?[award]:[]),...(mode==='received'?[list]:[])];
+ const around=mode.startsWith('around')?await aroundFixtures(by,sign):undefined;
+ if(around)events.push(...around.rows);
  const fixture=headers?await headerFixtures({sign,by,author,owner,coord,me}):undefined;
  const articles=mode.startsWith('articles')?await articleFixtures({me,owner,by,sign}):undefined;
  const sent=new Map();
@@ -46,6 +50,7 @@ async function run(mode){
    sent.set(id.id,id);socket.send(JSON.stringify(['OK',id.id,true,'']));return;
   }
   if(op!=='REQ')return;
+  if(around&&filters[0].since!==undefined&&filters[0].kinds?.includes(1))around.requests.push(filters[0]);
   if(articles)for(const f of filters)if(f.kinds?.includes(30023))assert.ok(f.ids||f['#d']);
   if(fixture&&filters.some(f=>f.kinds?.includes(1)&&!f.ids))socket.send(JSON.stringify(['EVENT',id,fixture.foreign]));
   if(filters.some(f=>f.kinds?.includes(8))){
@@ -68,7 +73,7 @@ async function run(mode){
    if(mode==='silent')return;
    if(mode==='failed'){socket.send(JSON.stringify(['CLOSED',id,'error']));return;}
   }
-  for(const e of events)if(filters.some(f=>(!f.kinds||f.kinds.includes(e.kind))&&(!f.authors||f.authors.includes(e.pubkey))&&(!f.ids||f.ids.includes(e.id))&&
+  for(const e of events)if(filters.some(f=>(!around||e.created_at>=(f.since??0)&&e.created_at<=(f.until??Infinity))&&(!f.kinds||f.kinds.includes(e.kind))&&(!f.authors||f.authors.includes(e.pubkey))&&(!f.ids||f.ids.includes(e.id))&&
     Object.keys(f).filter(k=>k.startsWith('#')).every(k=>e.tags.some(t=>t[0]===k.slice(1)&&f[k].includes(t[1])))))socket.send(JSON.stringify(['EVENT',id,e]));
   socket.send(JSON.stringify(['EOSE',id]));
  }));
@@ -120,6 +125,10 @@ async function run(mode){
  const box=page.locator('textarea:visible').first(),gear=page.getByRole('button',{name:'設定',exact:true});
  const button=name=>page.getByRole('button',{name,exact:true});
  try{
+  if(around){
+   await checkAround(page,app,around,mode);
+   assert.deepEqual(errors,[]);return;
+  }
   if(articles){
    await checkArticles(page,app,articles,sent,mode);
    assert.deepEqual(errors,[]);return;
@@ -142,7 +151,7 @@ async function run(mode){
     await page.locator('#home-feed [data-event-id="'+award.id+'"]').waitFor();
    }
    if(mode==='received')await page.getByText('受け取り済み',{exact:true}).first().waitFor();
-   if(mode==='open'||mode==='late')await page.locator('.award-notice').waitFor();
+   if(unclaimed||mode==='late')await page.locator('.award-notice').waitFor();
    await box.click();assert.ok(await box.evaluate(el=>el===document.activeElement));
    await page.keyboard.type('draft');await box.evaluate(el=>window.originalBox=el);
    await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');
@@ -151,7 +160,7 @@ async function run(mode){
   }
   await gear.click();await page.locator('[aria-label="設定トップ"] button').filter({hasText:'戻る'}).first().click();
   if(mode==='guest')return;
-  if(mode==='open'||mode==='late'){
+  if(unclaimed||mode==='late'){
    const label=page.locator('#home-feed .award-badge');
    await label.click();
    const dialog=page.locator('dialog.badge-detail[open]');
@@ -178,7 +187,7 @@ async function run(mode){
   if(process.env.HOME_TRACE)await page.waitForFunction(id=>homeStore.getSnapshot().notes.some(n=>n.id===id),live.id);
   await page.locator('#home-feed [data-event-id="'+live.id+'"]').waitFor();
   assert.ok(await box.evaluate(el=>window.originalBox===el&&el.value==='draft123'));
-  assert.equal(await page.locator('.award-notice').count(),['open','late'].includes(mode)?1:0);
+  assert.equal(await page.locator('.award-notice').count(),(unclaimed||mode==='late')?1:0);
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   if(['silent','mixed','failed'].includes(mode)){
    const until=Date.now()+10500;

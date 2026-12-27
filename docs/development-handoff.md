@@ -1,5 +1,15 @@
 # 次セッションへの開発引き継ぎ
 
+## 授与の表示枠
+
+[授与履歴](badges.md)の保持枠を表示件数に加算しない。projectFeeds でタブごとに統合し、行が変わらなければ前の配列を返して ReplyResolver の再通知循環を防ぐ。tests/awards.test.ts と tests/home-awards.mjs の open / open-warm で検証する。
+
+## 前後のタイムライン
+
+[前後のタイムラインの仕様](around-timeline.md)を参照。起点は SwipeActionModal に渡された外側の検証済み原本。App と user/navigation が SPA 履歴を管理し、AroundPage は共通カードを使う。nostr/around の境界は照会した秒と未処理区間で管理する。ホームのストアや永続履歴へ書き戻さない。位置補正による scroll を利用者の移動と誤認すると追加後に表示がずれるため、カードの高さ確定後まで基準 ID を維持する。
+
+回帰確認は npm test の tests/around.test.ts と、開発サーバー起動中の `node tests/home-awards.mjs around around-warm around-narrow around-narrow-warm-yaminabe`。後者は既存の Playwright 環境を利用する。
+
 ## 新規 kind 対応の標準チェック項目
 
 特別な事情がない限り、新規表示対応ごとに以下を確認する。過去の実装記録より現在の共通判定・実際の挙動を優先する。

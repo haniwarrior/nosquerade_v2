@@ -1,5 +1,7 @@
 # 返信・メンションの独立フィルタと自分宛てタブ（2026-11-19）
 
+自分宛てタブでは[本人宛ての授与](badges.md)をこのタブの返信・メンションと統合して最大100件を表示する。ホームの最古時刻を使わない。
+
 ## 判定と設定
 
 既存のReplyRelation／replyTarget／referenceMatchesによる直接親確認と、MentionバッジのmentionTargetsを再利用する。NIP-10の通知pやNIP-22のルートPを直接親の著者と推測しない。本文の有効なnostr:npub／nostr:nprofile、裸npub、旧#[index]のp参照は明示的Mentionで、pタグ単独は対象外。イベント原本・署名・送信形式は変更しない。

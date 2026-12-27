@@ -42,6 +42,17 @@ export class DetailController {
  private append(page:ListPage){for(const reference of page.targets.slice(page.items.length,page.items.length+5))page.items.push({reference,status:'idle'});}
  private canPush(){if(this.trail.length<32)return true;this.publish({...this.state,message:'32件までさかのぼりました。戻るか、モーダルを閉じてください。'});return false;}
  back=()=>{if(this.trail.length<2)return;this.trail.pop();this.load(this.trail.at(-1)!);};
+ // Temporarily park a bounded trail while viewing the surrounding timeline.
+ park(){
+  if(!this.state.open)return;
+  const {trail,origin}=this;
+  this.close();
+  return ()=>{
+   if(!trail.length)return;
+   this.origin=origin;this.trail=trail;
+   this.load(trail.at(-1)!);
+  };
+ }
  close=()=>{this.revision++;this.abort?.abort();this.abort=undefined;this.listRunning=undefined;this.trail=[];this.publish(initial);};
  private showList(page:ListPage){this.publish({open:true,status:'ready',referenceType:'reference',canBack:this.trail.length>1,list:{key:page.key,items:page.items.map(row=>({...row})),total:page.targets.length}});}
  private load(page:Page){

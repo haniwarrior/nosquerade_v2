@@ -9,25 +9,27 @@ const locationPath=()=>location.pathname==='/'?'/'+location.hash:location.pathna
 export const UserPageContext=createContext<((key:string)=>void)|undefined>(undefined);
 export const userPath=(key:string)=>'/'+npub(key);
 export function routeKey(path:string){return /^\/npub1[023456789acdefghjklmnpqrstuvwxyz]+(?:\/edit)?\/?$/.test(path)?decodeProfile(path.replace(/\/edit\/?$/,'').replace(/^\/|\/$/g,''))?.pubkey:undefined;}
+const aroundId=(path:string)=>/^\/around\/([a-f0-9]{64})$/.exec(path)?.[1];
 const entry=()=>history.state?.nosqueradeEntry as string|undefined;
 export function useUserRoute(){
  const [route,setRoute]=useState(()=>({path:locationPath(),id:entry()??crypto.randomUUID()}));
  const positions=useRef(new Map<string,number>()),current=useRef(route.id);
  useEffect(()=>{if(!entry())history.replaceState({...history.state,nosqueradeEntry:current.current},'');},[]);
  const move=useCallback((next:string,push:boolean)=>{
-  if(push&&next.replace(/\/$/,'')===locationPath().replace(/\/$/,''))return;
+  if(push&&!aroundId(next)&&next.replace(/\/$/,'')===locationPath().replace(/\/$/,''))return;
   const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY;
   positions.current.set(current.current,y);while(positions.current.size>64)positions.current.delete(positions.current.keys().next().value!);
   const id=push?crypto.randomUUID():entry()??crypto.randomUUID();current.current=id;
-  if(push)history.pushState({nosqueradeEntry:id,nosqueradePrevious:routeKey(location.pathname)!==undefined||!!eventRoute(location.pathname)||location.pathname==='/'?entry():undefined},'',next);setRoute({path:next,id});
+  if(push)history.pushState({nosqueradeEntry:id,nosqueradePrevious:routeKey(location.pathname)!==undefined||!!eventRoute(location.pathname)||!!aroundId(location.pathname)||location.pathname==='/'?entry():undefined},'',next);setRoute({path:next,id});return id;
  },[]);
  useEffect(()=>{const pop=()=>move(locationPath(),false);window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop);},[move]);
  useLayoutEffect(()=>{
+  if(aroundId(route.path))return;
   const y=positions.current.get(route.id)??0;
   let frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'instant'}));});return ()=>cancelAnimationFrame(frame);
  },[route]);
  const savePosition=useCallback(()=>{positions.current.set(current.current,document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:scrollY);while(positions.current.size>64)positions.current.delete(positions.current.keys().next().value!);},[]);
  const restorePosition=useCallback(()=>{const y=positions.current.get(current.current)??0;return requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'instant'}));},[]);
  const back=()=>{if(history.state?.nosqueradePrevious&&history.length>1)history.back();else{const fallback=/\/edit\/?$/.test(route.path)&&routeKey(route.path)?userPath(routeKey(route.path)!):'/';history.replaceState({nosqueradeEntry:crypto.randomUUID()},'',fallback);move(fallback,false);}};
- return {tag:hashRoute(route.path),openTag:(tag:string)=>move(hashtagPath(tag),true),event:eventRoute(route.path),openEvent:useCallback((token:string)=>{const next=eventRoute('/'+token)?.reference;const previous=eventRoute(location.pathname)?.reference;if(next&&previous&&referenceKey(pageReference(previous))===referenceKey(pageReference(next)))return;move('/'+token,true);},[move]),edit:!!routeKey(route.path)&&/\/edit\/?$/.test(route.path),openEditor:useCallback((key:string)=>move(userPath(key)+'/edit',true),[move]),savePosition,restorePosition,back,key:routeKey(route.path),path:route.path,open:useCallback((key:string)=>move(userPath(key),true),[move]),home:()=>move('/',true)};
+ return {id:route.id,around:aroundId(route.path),openAround:(id:string)=>move('/around/'+id,true),tag:hashRoute(route.path),openTag:(tag:string)=>move(hashtagPath(tag),true),event:eventRoute(route.path),openEvent:useCallback((token:string)=>{const next=eventRoute('/'+token)?.reference;const previous=eventRoute(location.pathname)?.reference;if(next&&previous&&referenceKey(pageReference(previous))===referenceKey(pageReference(next)))return;move('/'+token,true);},[move]),edit:!!routeKey(route.path)&&/\/edit\/?$/.test(route.path),openEditor:useCallback((key:string)=>move(userPath(key)+'/edit',true),[move]),savePosition,restorePosition,back,key:routeKey(route.path),path:route.path,open:useCallback((key:string)=>move(userPath(key),true),[move]),home:()=>move('/',true)};
 }
