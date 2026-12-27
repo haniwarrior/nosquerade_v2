@@ -1,3 +1,4 @@
+import {articleFixtures,checkArticles} from './article-actions.mjs';
 // Optional Playwright integration. Only the app's relay endpoints and Signer are mocked.
 import {headerFixtures,checkHeaders} from './award-headers.mjs';
 import assert from 'node:assert/strict';
@@ -31,11 +32,21 @@ async function run(mode){
  const awards=new Map(),streams=new Map(),errors=[];
  const events=[follow,...history,def,...(['received','open'].includes(mode)?[award]:[]),...(mode==='received'?[list]:[])];
  const fixture=headers?await headerFixtures({sign,by,author,owner,coord,me}):undefined;
+ const articles=mode.startsWith('articles')?await articleFixtures({me,owner,by,sign}):undefined;
+ const sent=new Map();
+ if(articles){
+  events.push(...articles.events);
+  await page.exposeFunction('mockSign',draft=>me.signEvent(draft));
+ }
  if(fixture)events.push(...fixture.events);
  ws.on('connection',socket=>socket.on('message',raw=>{
   const [op,id,...filters]=JSON.parse(raw);
   if(op==='CLOSE'){if(streams.get(socket)===id)streams.delete(socket);return;}
+  if(articles&&op==='EVENT'){
+   sent.set(id.id,id);socket.send(JSON.stringify(['OK',id.id,true,'']));return;
+  }
   if(op!=='REQ')return;
+  if(articles)for(const f of filters)if(f.kinds?.includes(30023))assert.ok(f.ids||f['#d']);
   if(fixture&&filters.some(f=>f.kinds?.includes(1)&&!f.ids))socket.send(JSON.stringify(['EVENT',id,fixture.foreign]));
   if(filters.some(f=>f.kinds?.includes(8))){
    awards.set(socket,id);
@@ -69,7 +80,7 @@ async function run(mode){
    localStorage.setItem('nosquerade:kotatsu:'+owner,JSON.stringify(mode.includes('warm')));
    const unexpected=async()=>{window.unexpectedCalls++;throw Error();};
    window.unexpectedCalls=0;
-   window.nostr={getPublicKey:async()=>owner,nip44:{encrypt:unexpected,decrypt:unexpected},signEvent:unexpected};
+   window.nostr={getPublicKey:async()=>owner,nip44:{encrypt:unexpected,decrypt:unexpected},signEvent:mode.startsWith('articles')?window.mockSign:unexpected};
    localStorage.setItem('nosquerade:session',JSON.stringify({pubkey:owner,continueLogin:true,method:'nip07'}));
   }
   const h=window.homeTrace={updates:0,checks:0,render:0,created:0,sub:0,emit:0,frames:0,log:[],long:[],live:[]};
@@ -109,6 +120,10 @@ async function run(mode){
  const box=page.locator('textarea:visible').first(),gear=page.getByRole('button',{name:'設定',exact:true});
  const button=name=>page.getByRole('button',{name,exact:true});
  try{
+  if(articles){
+   await checkArticles(page,app,articles,sent,mode);
+   assert.deepEqual(errors,[]);return;
+  }
   if(fixture){
    await checkHeaders(page,fixture,app,guest,mode);
    assert.deepEqual(errors,[]);return;

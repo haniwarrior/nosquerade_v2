@@ -1,3 +1,4 @@
+import {parseCoordinate} from '../post/coordinate';
 import {responseGrace} from './grace';
 import {targetKind} from '../post/addressTarget';
 import {ownReactionBudget} from './ownReactions';
@@ -68,7 +69,9 @@ export function createTimelineClient(store: TimelineStore, options: {
     reportedLimits=current;
   }));
   let reactionOwner:string|undefined,endReactions:(()=>void)|undefined;
-  const known=(id:string)=>store.findEvent(id)??store.replyParents().find(n=>n.id===id)??repository.peek(id);
+  const peekEvent=(id:string)=>repository.peek(id)??repository.peekReference({id,expectedKind:30023,purpose:'article'});
+  const known=(id:string)=>id.startsWith('30023:')&&parseCoordinate(id)?store.knownEvent(id):
+    store.findEvent(id)??store.replyParents().find(n=>n.id===id)??peekEvent(id);
   let mentionSettings=replyFilterSettings(null),replySettings=replyFilterSettings(null),replyOwner:string|undefined,endInbox:(()=>void)|undefined;
   const resolver=new ReplyResolver(store,repository.getPreview,known,()=>({owner:replyOwner,authors,settings:replySettings,mentions:mentionSettings}),options.diagnostic);
   const refreshFilter=()=>{store.setReplyFilter(owner,authors,replySettings,known,mentionSettings);resolver.schedule();};
@@ -208,5 +211,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     return finitePage(rx,urls,8000,filters,filters.flatMap(f=>f.kinds),filters.reduce((n,f)=>n+f.limit,0),until,signal,true)
      .then(r=>({...r,complete:r.complete&&urls.length===readUrls.length}));
   };
-  return Object.assign(stop, {queryBadges,refreshFeed,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent:repository.peek, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  return Object.assign(stop, {queryBadges,refreshFeed,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }

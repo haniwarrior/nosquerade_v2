@@ -60,3 +60,67 @@ test('persistent restore keeps fixed signed article and never freezes a coordina
 test('validated embedded article detail retains the safe relay hint for reposting',async()=>{const a=await article();const repo=new EventRepository(()=>undefined,async()=>{throw Error('must use embedded');});try{const result=await repo.get({id:a.id,expectedKind:30023,purpose:'article',relayHint:'wss://relay.example',embeddedEvent:JSON.stringify(a)},signal());assert.equal(eventSource(result),'wss://relay.example');}finally{repo.dispose();}});
 
 test('coordinate refuses a known e snapshot belonging to a different article before lookup',async()=>{const a=await article(),other=await article('other',20,[['d','other']]),w=await wrap(a,true);let reads=0;assert.equal(await resolveGenericRepost(w,async()=>{reads++;return a;},signal(),()=>other),false);assert.equal(reads,0);});
+
+import {commentPayload} from '../src/compose/comment';
+import {composePayload} from '../src/compose/target';
+import {resolveComposeTarget} from '../src/compose/resolve';
+import {replyTarget} from '../src/post/reply';
+import {directOwn} from '../src/replyFilter/data';
+import {quotePresentation} from '../src/post/quote';
+import {referencePresentation} from '../src/post/reference';
+import {postPresentation} from '../src/post/presentation';
+import {reactionReference,reactionTarget} from '../src/post/reaction';
+import {reactionPayload} from '../src/reaction/events';
+import {OwnReactionStore} from '../src/reaction/store';
+import {zapTarget} from '../src/zap/data';
+const writer=seckeySigner('a'.repeat(64));
+test('article comments anchor direct parent to displayed version; nested reply preserves only the coordinate root',async()=>{
+ const old=await article(),updated=await article('new',25),a=addressKey(articleAddress(old)!);
+ const direct=await writer.signEvent({...await commentPayload('reply',{event:old,mode:'reply'},undefined,signal()),created_at:31});
+ assert.deepEqual(direct.tags,[['A',a,''],['K','30023'],['P',key],['a',a,''],['e',old.id,'',key],['k','30023'],['p',key]]);
+ const nested=await writer.signEvent({...await commentPayload('nested',{event:direct,mode:'reply'},async()=>updated,signal()),created_at:32});
+ assert.deepEqual(nested.tags,[...direct.tags.slice(0,3),['e',direct.id,'',direct.pubkey],['k','1111'],['p',direct.pubkey]]);
+ const known=(id:string)=>[old,direct].find(n=>n.id===id);
+ assert.ok(supportedPost(direct,known)&&supportedPost(nested,known));
+ assert.ok(directOwn(direct,key,known));assert.ok(!directOwn(nested,key,known));
+ assert.equal(postPresentation(nested,key,undefined,known).state.header,'standard');
+ const onlyA=await writer.signEvent({...direct,tags:direct.tags.filter(t=>t[0]!=='e')});
+ assert.ok(directOwn(onlyA,key,id=>id===a?updated:undefined));
+ const repo=new EventRepository(()=>undefined,async ref=>ref.coordinate?updated:old);
+ try{
+  assert.equal((await repo.get(replyTarget(direct)!,signal())).id,old.id);
+  assert.equal((await repo.get(replyTarget(onlyA)!,signal())).id,updated.id);
+  assert.ok(!referenceMatches(replyTarget(direct)!,updated));
+  assert.ok(!referenceMatches(replyTarget(direct)!,{...old,tags:[['d','other']]}));
+ }finally{repo.dispose();}
+});
+test('article quote round trips, wrapper operations target the article, fixed and latest stay distinct',async()=>{
+ const old=await article(),updated=await article('new',25);
+ for(const latest of [false,true]){
+  const e=latest?updated:old;
+  const wrapper=await writer.signEvent({...repostPayload(old,'wss://relay.example',latest?'latest':'fixed'),created_at:35});
+  assert.ok(await resolveGenericRepost(wrapper,async()=>updated,signal()));
+  const target=await resolveComposeTarget(wrapper,async()=>{throw Error('unexpected lookup');},signal(),'self');
+  assert.equal(target.event.id,e.id);assert.equal(zapTarget(wrapper)?.pubkey,key);
+  const body=composePayload('quote',wrapper.pubkey,{mode:'quote',...target,articleMode:repostTarget(wrapper)?.articleMode});
+  const quote=await writer.signEvent({kind:1,...body,created_at:40});
+  assert.match(body.content,latest?/nostr:naddr1/:/nostr:nevent1/);
+  assert.equal(body.tags[0][1],latest?addressKey(articleAddress(old)!):old.id);
+  assert.equal(replyTarget(quote),undefined);assert.equal(referencePresentation(quote).references.length,0);
+  const ref=quotePresentation(quote).target!;
+  assert.equal(referenceMatches({...ref,purpose:'reference'},updated),latest);
+  assert.equal(postPresentation(quote,key,e).state.header,'directed');
+ }
+});
+test('article reaction verifies author, ID and address before notification, detail and restore',async()=>{
+ const e=await article(),newer=await article('next',15);
+ const payload=reactionPayload(e,'🐰'),r=await writer.signEvent(payload);
+ assert.deepEqual(payload.tags,[['e',e.id,'',key],['p',key,''],['k','30023'],['a',addressKey(articleAddress(e)!),'',key]]);
+ const ref=reactionReference(r,key,()=>e)!;
+ assert.ok(referenceMatches(ref,e)&&!referenceMatches(ref,newer));
+ const wrong=await writer.signEvent({...payload,tags:payload.tags.map(t=>t[0]==='a'?['a','30023:'+key+':wrong']:t)});
+ assert.equal(reactionTarget(wrong,key,()=>e),undefined);
+ const store=new OwnReactionStore();store.configure(r.pubkey,'local');
+ await store.accept([wrong]);assert.equal(store.latest(e.id,30023,e),undefined);assert.equal(store.known(e.id,30023,e).length,0);
+ store.dispose();
+});

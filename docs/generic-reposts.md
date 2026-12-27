@@ -151,3 +151,5 @@ kind:16のZapはrepostEvidenceで検証済みの元kind:7/1111/30023を対象と
 ## sfx-song送信（第5段階）
 
 受信候補と送信資格の分離を維持し、送信原本にsfx-songを限定追加。通常／naddrは最新版a参照、固定ID／固定版wrapperは原本JSON埋め込みを維持する。NIP-70固定版は拒否し、保護原本を埋め込み・ブロードキャストしない。肯定的OK・同一署名再送・既存設定は共通ComposerControllerを使用する。 詳細・検証・制約は[sfx-songの第5段階記録](sfx-song.md)を参照。
+
+[記事](articles.md) の Reply・Quote・Reaction も検証済みの元記事を対象にする。記事用の a と固定版 JSON の区別を維持する。

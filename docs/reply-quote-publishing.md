@@ -69,3 +69,5 @@ Reply／Quote操作開始時に `composePlacement` で通常フォームのtexta
 ## kind:7自身への操作追加（2026-11-15）
 
 通知のフッターをReply/Repost/Quote/Reaction/🎭へ統合した。4操作は通知イベント自身、Reactionバッジは元投稿を対象とする。Replyはroot7を保持する1111、Repostは16、Quoteは1、Reactionは7。通知と参照表示の判定、状態の対象kind/ID、保存復元、有限取得と検証は共通化し、通常TLへroot7のCommentや単独7を無条件に追加しない。[詳細・検証・制約](reaction-event-actions.md)を参照。
+
+[記事](articles.md) は設定にかかわらず kind:1111 で返信し、引用は元の版指定を維持する。記事の座標 q と固定版 ID の q は別の参照である。

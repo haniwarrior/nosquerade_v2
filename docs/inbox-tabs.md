@@ -98,3 +98,5 @@ rootのdata-home-keyboardでタブ全体をvisibility:hidden／pointer-events:no
 ## 自分宛ての授与
 
 [授与](badges.md)は同じREQの独立した #p フィルタから両タブに投影し、返信・メンションの設定に左右されない。ミュート・CWは適用する。
+
+記事スレッドも [直接の親](articles.md) の検証結果で判定する。本人の記事が起点でも他人同士の子孫返信は本人への直接返信に含めない。明示的 Mention は独立して判定する。

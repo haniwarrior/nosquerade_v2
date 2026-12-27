@@ -24,7 +24,7 @@ export async function commentPayload(draft:string,target:ComposeTarget,lookup:Lo
   root=commentThread(parent)?.root;
   if(root){if(!lookup)throw Error('返信スレッドの起点を確認できませんでした。');const origin=await lookup(root.coordinate?{coordinate:root.coordinate,purpose:'reference',expectedKind:root.kind,expectedAuthor:root.author,relayHint:root.relayHint}:{id:root.id,expectedKind:root.kind,expectedAuthor:root.author,relayHint:root.relayHint},signal);signal.throwIfAborted();if((root.coordinate?!coordinateMatches(root.coordinate,origin):origin.id!==root.id)||origin.kind!==root.kind||origin.pubkey!==root.author||!(root.kind===7?validReaction(origin):root.kind===8?validAward(origin):root.kind===1068?validPoll(origin):targetKind(root.kind)?addressTarget(origin):nip10IsRoot(origin))||isExpired(origin)||!await verifiedEvent(origin))throw Error('返信スレッドの起点が一致しません。');}
  }
- else if(addressTarget(parent)){const coordinate=targetCoordinate(parent);if(!coordinate)throw Error('対象イベントの座標が不正です。');root={id:coordinateKey(coordinate),coordinate,kind:parent.kind as 30030|30078,author:parent.pubkey,relayHint:target.relayHint};}
+ else if(addressTarget(parent)){const coordinate=targetCoordinate(parent);if(!coordinate)throw Error('対象イベントの座標が不正です。');root={id:coordinateKey(coordinate),coordinate,kind:parent.kind as 30023|30030|30078,author:parent.pubkey,relayHint:target.relayHint};}
  else if(validAward(parent))root={id:parent.id,kind:8,author:parent.pubkey,relayHint:target.relayHint};
  else if(validPoll(parent))root={id:parent.id,kind:1068,author:parent.pubkey,relayHint:target.relayHint};
  else if(parent.kind===7&&validReaction(parent))root={id:parent.id,kind:7,author:parent.pubkey,relayHint:target.relayHint};
@@ -41,7 +41,7 @@ export async function commentPayload(draft:string,target:ComposeTarget,lookup:Lo
  }else throw Error('この種類の投稿には返信できません。');
  signal.throwIfAborted();
  if(!root||!isEventId(root.author))throw Error('返信スレッドの起点を安全に特定できませんでした。');
- const ref={id:parent.id,expectedKind:parent.kind as 1|7|8|1068|1111|30030|30078,expectedAuthor:parent.pubkey,threadRoot:root};
+ const ref={id:parent.id,expectedKind:parent.kind as 1|7|8|1068|1111|30023|30030|30078,expectedAuthor:parent.pubkey,threadRoot:root};
  if(!referenceMatches(ref,parent))throw Error('返信先と起点が一致しません。');
  const mentions=mentionReferences({kind:1111,content:draft,tags:[]}).filter(r=>r.pubkey!==parent.pubkey).map(r=>['p',r.pubkey,...(r.relayHint?[r.relayHint]:[])]);
  return {kind:1111 as const,content:draft,tags:[root.coordinate?['A',coordinateKey(root.coordinate),safeRelayHint(root.relayHint)??'']:['E',root.id,safeRelayHint(root.relayHint)??'',root.author],['K',String(root.kind)],['P',root.author],...(addressTarget(parent)?[['a',coordinateKey(targetCoordinate(parent)!),safeRelayHint(target.relayHint)??'']]:[]),['e',parent.id,safeRelayHint(target.relayHint)??'',parent.pubkey],['k',String(parent.kind)],['p',parent.pubkey],...mentions]};

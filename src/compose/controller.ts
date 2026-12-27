@@ -144,9 +144,9 @@ export class ComposerController{
   try{
    const target=await resolveComposeTarget(event,lookup,signal,'self');if(!current())return;
    await this.ownReactions.ready();if(!current())return;
-   const latest=this.ownReactions.latest(target.event.id,target.event.kind as 1|7|8|1068|1111|30030|30078);
+   const latest=this.ownReactions.latest(target.event.id,target.event.kind as 1|7|8|1068|1111|30023|30030|30078,target.event);
    if(latest&&(latest.content===choice.content&&(typeof emoji==='string'||JSON.stringify(latest.tags.filter(t=>t[0]==='emoji'))===JSON.stringify(choice.tags))||(latest.content==='+'||latest.content==='')&&choice.content===DEFAULT_REACTION||latest.content==='-'&&choice.content==='👎')){this.reactionTrace('same');return;}
-   const old=this.ownReactions.known(target.event.id,target.event.kind as 1|7|8|1068|1111|30030|30078),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
+   const old=this.ownReactions.known(target.event.id,target.event.kind as 1|7|8|1068|1111|30023|30030|30078,target.event),base=reactionPayload(target.event,emoji,target.relayHint,Math.max(0,...old.map(e=>e.created_at))),tags=JSON.stringify(base.tags);
    let signed=this.reactionCache?.owner===owner&&this.reactionCache.target===target.event.id&&this.reactionCache.content===choice.content&&this.reactionCache.tags===tags&&this.reactionCache.event.created_at>Math.max(0,...old.map(e=>e.created_at))?this.reactionCache.event:undefined;
    if(!signed){phase='sign';this.reactionTrace('sign');signed=await this.signProtocol(base,owner,signal);if(!current())return;this.reactionTrace('signed');this.reactionCache={owner,target:target.event.id,content:choice.content,tags,event:signed};}
    if(isExpired(target.event))throw Error('リアクション対象の有効期限が切れました。');

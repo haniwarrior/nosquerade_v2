@@ -88,3 +88,19 @@ test('touch release boundary event before click must not suppress a completed sh
  press.down(3,0,0);press.cancel();press.leave();assert.equal(press.suppress,true);
  press.down(4,0,0);press.up();assert.equal(press.suppress,false);press.cancel();
 });
+test('article reply ignores kind1 preference and reaction changes only delete previous reaction on that version',async()=>{
+ const sent:Note[]=[];
+ const {composer}=await fixture(async e=>{sent.push(e);return {accepted:true,relays:[]};});
+ const make=(created_at:number)=>other.signEvent({kind:30023,content:'article',created_at,tags:[['d','series']]});
+ const a=await make(1),b=await make(2);
+ for(const enabled of [false,true]){
+  composer.setReplyWithComment(enabled);composer.setTarget({mode:'reply',event:a});composer.setDraft('comment '+enabled);await composer.send();
+ }
+ await composer.react(a,'🐰',async()=>a);await composer.react(b,'❤️',async()=>b);
+ await composer.react(a,{shortcode:'test',url:'https://example.com/test.png'},async()=>a);
+ assert.deepEqual(sent.map(e=>e.kind),[1111,1111,7,7,7,5]);
+ assert.deepEqual(sent[5].tags,[['e',sent[2].id],['k','7']]);
+ assert.equal(composer.ownReactions.latest(b.id,30023)?.content,'❤️');
+ assert.equal(composer.ownReactions.latest(a.id,30023)?.content,':test:');
+ composer.dispose();
+});

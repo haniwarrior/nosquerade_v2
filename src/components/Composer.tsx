@@ -1,3 +1,4 @@
+import {articleMarkdown} from '../article/markdown';
 import {AwardPreview} from './AwardCard';
 import {setTitle} from '../post/addressTarget';
 import {MentionPicker,MentionContext,type PickerRequest} from './MentionPicker';
@@ -156,4 +157,4 @@ export function ComposerSurface({followKeys=[],profileLookup,controller,pollComp
 
 function TargetText({event}:{event:Note}){
  if(event.kind===8)return <div className="composer-award"><AwardPreview note={event} composer/></div>;
- return <span className="composer-target__text">{contentWarning(event)??(event.kind===30030?setTitle(event):isSfxSongEvent(event)?songCache.get(event)?.title||'sfx-song':event.content.replace(/\s+/g,' ').trim())}</span>;}
+ return <span className="composer-target__text">{contentWarning(event)??(event.kind===30023?[articleMarkdown(event).title,articleMarkdown(event).plain].filter(Boolean).join(' '):event.kind===30030?setTitle(event):isSfxSongEvent(event)?songCache.get(event)?.title||'sfx-song':event.content.replace(/\s+/g,' ').trim())}</span>;}

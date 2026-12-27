@@ -21,7 +21,7 @@ export async function resolveComposeTarget(event:Note,lookup:Lookup,signal:Abort
  signal.throwIfAborted();return {event:target,relayHint:eventSource(target)??reference?.relayHint};
 }
 
-/** Repost-specific article permission; Quote/Reaction share self-target resolution for kind:1/7/1111. */
+/** Preserve the selected version mode when reposting an addressable event. */
 export async function resolveRepostTarget(event:Note,lookup:Lookup,signal:AbortSignal,mode?:ArticleMode):Promise<{event:Note;relayHint?:string;articleMode?:ArticleMode}>{
  const reference=repostTarget(event),article=event.kind===30023||addressTarget(event)?event:repostEvidence(event);
  if(article&&(article.kind===30023||addressTarget(article))){signal.throwIfAborted();if(!(validArticle(article)||addressTarget(article))||isExpired(article)||!await verifiedEvent(article))throw Error('リポスト対象を検証できませんでした。');signal.throwIfAborted();return {event:article,relayHint:eventSource(article)??reference?.relayHint,articleMode:mode??reference?.articleMode??'latest'};}

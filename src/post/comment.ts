@@ -6,16 +6,16 @@ import {coordinateOf,coordinateMatches,type DisplayReference} from './coordinate
 import {validPoll} from '../poll/data';
 import {mediaPostKind,validMediaPost} from './imeta';
 import {validReaction} from './reactionEvent';
-import {validArticle,matchesAddress} from '../article/data';
+import {validArticle} from '../article/data';
 import {repostEvidence} from './repostEvidence';
 import {validCommentScope} from './commentDisplay';
 import type {Note} from '../timeline/store';
 import {isEventId,nip10ReplyTarget,nip10Root,nip10IsRoot} from './nip10';
 import {safeRelayHint} from '../nostr/relayHint';
 import type {EventReference} from './reply';
-export interface CommentScope {id:string;kind:1|7|8|1068|30030|30078;coordinate?:Coordinate;author:string;relayHint?:string}
-export interface CommentThread {root:CommentScope;parent:EventReference & {expectedKind:1|7|8|1068|1111|30030|30078;expectedAuthor:string}}
-/** This client supports unambiguous event scopes and the sfx-song address namespace.
+export interface CommentScope {id:string;kind:1|7|8|1068|30023|30030|30078;coordinate?:Coordinate;author:string;relayHint?:string}
+export interface CommentThread {root:CommentScope;parent:EventReference & {expectedKind:1|7|8|1068|1111|30023|30030|30078;expectedAuthor:string}}
+/** This client supports unambiguous event scopes and supported address namespaces.
  * Extra p tags are mentions; e[3] disambiguates the parent author from them. */
 export function commentThread(event:{kind:number;tags:unknown;id?:string}):CommentThread|undefined{
  if(event.kind!==1111||!Array.isArray(event.tags)||event.tags.some(t=>!Array.isArray(t)||!t.every((v:unknown)=>typeof v==='string')))return;
@@ -41,21 +41,22 @@ function addressCommentThread(id:string|undefined,tags:string[][]):CommentThread
  if(!root||A!.length>3||tags.some(t=>['E','I','i'].includes(t[0]))||!K||K.length!==2||K[1]!==String(root.kind)||!P||P.length>3||P[1]!==root.pubkey||e&&(e.length>4||!isEventId(e[1])||e[1]===id)||tags.filter(t=>t[0]==='e').length>1||!k||k.length!==2||![String(root.kind),'1111'].includes(k[1])||!ps.length||ps.some(t=>!isEventId(t[1]))||new Set(ps.map(t=>t[1])).size!==ps.length)return;
  const author=e?.[3]??(k[1]===String(root.kind)?root.pubkey:ps.length===1?ps[0][1]:undefined);if(!isEventId(author)||!ps.some(t=>t[1]===author))return;
  if(k[1]===String(root.kind)){if(!a||a.length>3||a[1]!==coordinateKey(root)||author!==root.pubkey||tags.filter(t=>t[0]==='a').length!==1)return;}else if(!e||tags.some(t=>t[0]==='a'))return;
- const scope:CommentScope={id:coordinateKey(root),coordinate:root,kind:root.kind as 30030|30078,author:root.pubkey,relayHint:safeRelayHint(A![2])};
- return {root:scope,parent:{id:e?.[1]??coordinateKey(root),expectedKind:Number(k[1]) as 30030|30078|1111,expectedAuthor:author,...(!e?{coordinate:root,purpose:'reference' as const}:{threadRoot:scope}),relayHint:safeRelayHint(e?.[2]??a?.[2])}};
+ const scope:CommentScope={id:coordinateKey(root),coordinate:root,kind:root.kind as 30023|30030|30078,author:root.pubkey,relayHint:safeRelayHint(A![2])};
+ return {root:scope,parent:{id:e?.[1]??coordinateKey(root),expectedKind:Number(k[1]) as 30023|30030|30078|1111,expectedAuthor:author,...(!e?{coordinate:root,purpose:'reference' as const}:{threadRoot:scope,...(k[1]==='30023'?{purpose:'article' as const}:{})}),relayHint:safeRelayHint(e?.[2]??a?.[2])}};
 }
 /** No network work: compare only available, previously validated parent/root data. */
 export function referenceMatches(ref:DisplayReference,event:Note):boolean{
+ if(event.kind===30023&&!validArticle(event))return false;
  if(ref.expectedCoordinate&&!coordinateMatches(ref.expectedCoordinate,event))return false;
  const a=coordinateOf(ref);if(a)return coordinateMatches(a,event)&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if(ref.purpose==='page'||ref.purpose==='reference')return event.id===ref.id&&(ref.expectedKind===undefined||event.kind===ref.expectedKind)&&(!ref.expectedAuthor||event.pubkey===ref.expectedAuthor);
  if((!ref.address&&event.id!==ref.id)||event.kind!==(ref.expectedKind??1)||ref.expectedAuthor&&event.pubkey!==ref.expectedAuthor)return false;
+ if(event.kind===30023&&!ref.threadRoot)return ref.purpose==='article';
  if(targetKind(event.kind))return addressTarget(event)&&(!ref.threadRoot||ref.threadRoot.kind===event.kind&&!!ref.threadRoot.coordinate&&coordinateMatches(ref.threadRoot.coordinate,event));
  if(event.kind===8)return validAward(event)&&(!ref.threadRoot||ref.threadRoot.kind===8&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(event.kind===1068)return validPoll(event)&&(!ref.threadRoot||ref.threadRoot.kind===1068&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(event.kind===7)return validReaction(event)&&(!ref.threadRoot||ref.threadRoot.kind===7&&event.id===ref.threadRoot.id&&event.pubkey===ref.threadRoot.author);
  if(mediaPostKind(event.kind))return ref.purpose==='media'&&!ref.threadRoot&&validMediaPost(event);
- if(event.kind===30023)return ref.purpose==='article'&&!ref.threadRoot&&validArticle(event)&&(!ref.address||matchesAddress(event,ref.address));
  if(event.kind===1111&&ref.purpose==='display'&&!ref.threadRoot)return displayableComment(event);
  if(event.kind===1111){const thread=commentThread(event);if(!thread)return false;if(ref.threadRoot&&(thread.root.id!==ref.threadRoot.id||thread.root.author!==ref.threadRoot.author||thread.root.kind!==ref.threadRoot.kind))return false;}
  if(ref.threadRoot&&event.kind===1){
@@ -79,7 +80,7 @@ export const supportedComment=replyableComment;
 /** Existing Repost/Zap scope is deliberately narrower than feed display. */
 export const kind1RootComment=(event:Note,known?:(id:string)=>Note|undefined)=>commentThread(event)?.root.kind===1&&replyableComment(event,known);
 /** Structural scope guard, in addition to each transport/storage signature boundary. */
-export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validAward(repostEvidence(event)!)||validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)||addressTarget(repostEvidence(event)!)?true:repostEvidence(event)!.kind===30023?validArticle(repostEvidence(event)!):repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
+export const supportedPost=(event:Note,known?:(id:string)=>Note|undefined)=>event.kind===1||event.kind===6||event.kind===1068||event.kind===1111&&supportedComment(event,known)||event.kind===16&&!!repostEvidence(event)&&(validAward(repostEvidence(event)!)||validPoll(repostEvidence(event)!)||validMediaPost(repostEvidence(event)!)||addressTarget(repostEvidence(event)!)?true:repostEvidence(event)!.kind===7?validReaction(repostEvidence(event)!):actionableComment(repostEvidence(event)!));
 
 /** Quoted/referenced display does not imply reply-thread eligibility. */
 export const displayableComment=(event:Note)=>replyableComment(event)||validCommentScope(event,true);

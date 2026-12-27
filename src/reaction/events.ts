@@ -25,7 +25,7 @@ export function ownReactionTarget(event:Note,owner:string):string|undefined{
  if(!e||!isEventId(e[1])||p&&!validKey(p[1])||e[3]!==undefined&&(!validKey(e[3])||p&&e[3]!==p[1])||(targetKind(ownReactionKind(event))?(()=>{const as=event.tags.filter(t=>t[0]==='a'),a=as.length===1&&targetAddress(as[0][1]);return !a||a.pubkey!==(p?.[1]??e[3]);})():event.tags.some(t=>t[0]==='a')))return;
  return e[1];
 }
-export function ownReactionKind(event:Note):1|7|8|1068|1111|30030|30078|undefined{const ks=event.tags.filter(t=>t[0]==='k');return ks.length===0?(targetKind(reactionEventTarget(event)?.kind)&&targetAddress(reactionEventTarget(event)?.coordinate)?reactionEventTarget(event)!.kind as 30030|30078:1):ks.length===1&&ks[0].length===2&&['1','7','8','1068','1111','30030','30078'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|8|1068|1111|30030|30078:undefined;}
+export function ownReactionKind(event:Note):1|7|8|1068|1111|30023|30030|30078|undefined{const ks=event.tags.filter(t=>t[0]==='k');if(!ks.length&&reactionEventTarget(event)?.kind===30023)return;return ks.length===0?(targetKind(reactionEventTarget(event)?.kind)&&targetAddress(reactionEventTarget(event)?.coordinate)?reactionEventTarget(event)!.kind as 30023|30030|30078:1):ks.length===1&&ks[0].length===2&&['1','7','8','1068','1111','30023','30030','30078'].includes(ks[0][1])?Number(ks[0][1]) as 1|7|8|1068|1111|30023|30030|30078:undefined;}
 export type CustomReaction=CustomEmoji;
 export type ReactionSelection=string|CustomReaction;
 /** Settings accept legacy Unicode strings or a complete, independently usable custom definition. */

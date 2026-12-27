@@ -1,4 +1,18 @@
-# kind:30023の記事をGeneric Repostで扱う
+# kind:30023 長文記事の表示と操作
+
+## 現行の操作仕様
+
+[長文記事](https://github.com/nostr-protocol/nips/blob/master/23.md) の座標は `30023:著者公開鍵:d`。共通の座標対象判定に検証済み記事を含める。naddr と a 付き Repost は有限取得で得た最新版、note／nevent と固定版 Repost は指定版を使う。座標と取得した ID を併せて管理し、固定版の取得失敗時に最新版へ切り替えない。以下の開発記録には導入当時の制限も含む。
+
+- [NIP-22](https://github.com/nostr-protocol/nips/blob/master/22.md) の直接返信は常に kind:1111。A/a は座標、K/k は 30023、P/p は記事著者、e は表示中の版。直接の親に a だけを指定した他クライアントの返信は座標で解決する。子コメントでは A/K/P を維持し e/k/p は親コメントの ID、1111、親著者に変える。返信先の表示はタイトルとプレーン本文、詳細は安全な Markdown を使う。
+- [NIP-18](https://github.com/nostr-protocol/nips/blob/master/18.md) の引用は kind:1。最新版は nostr:naddr と座標 q、固定版は nostr:nevent と ID q。共通の Quote 判定で同じ Reference の重複表示を防ぐ。naddr の識別子を既存の TLV 長制約内で表現できない場合は送信しない。
+- [NIP-25](https://github.com/nostr-protocol/nips/blob/master/25.md) の kind:7 は e に表示版 ID、a に座標、p に記事著者、k に 30023。記事への通知と本人の反応状態には k の明示を要求する。照合できる版と座標が矛盾したら適用しない。変更成功後は同じ版に対する本人の旧反応だけを kind:5 の削除対象にする。受信した削除要求も既存ストアで処理する。
+- 受信済みの kind:16 は検証済みの元記事を操作する。🎭 は外側の投稿者を示し、記事詳細では記事著者を示す。Zap は記事の版と座標を確認し、送金先が未確認なら有効化しない。埋め込み本体にフッターを重ねない。
+- 初回購読の kind や予算は変更しない。返信先の証拠は既存の上限付きキューとキャッシュで取得し、固定版の照会には記事種別と起点座標を渡す。返信画面を開く前に全起点を一括照会しない。記事の直接購読、作成、編集、下書きは対象外。
+
+### 回帰確認
+
+`tests/articles.test.ts` と `tests/reaction-publishing.test.ts` は署名済みの別版と異なる投稿者を使用。`npm run build` 後に `node_modules/.bin/vite preview --host 127.0.0.1 --port 5129 --strictPort` で本番ビルドを起動し、Playwright 環境で `node tests/home-awards.mjs articles articles-warm articles-narrow articles-narrow-warm` を実行すると、実ホーム、スレッド、通知、単独ページの操作とユーザーページの表示をローカル WebSocket と模擬 Signer で検証できる。
 
 2026-11-14。作業開始時はmain（f07259c）、作業ツリーはclean。前回中断の未コミット変更は残っていなかった。現在のブランチを維持し、commit/push/mergeは実施しない。
 
@@ -23,14 +37,14 @@ Markdown解析には依存なしのmarked 18.2.0を1件追加。HTML生成機能
 
 ## 送信・操作
 
-Repost用resolveRepostTargetだけで30023を許可する。通常の記事はlatest、固定版wrapperからの再リポストはfixedを保持。repostTarget→DetailController→PostCard→PostFooterに小さなarticleModeを渡し、詳細に解決済み原本だけを渡しても方式を失わない。
+Repost は resolveRepostTarget で記事の参照方式を引き継ぐ。通常の記事はlatest、固定版wrapperからの再リポストはfixedを保持。repostTarget→DetailController→PostCard→PostFooterに小さなarticleModeを渡し、詳細に解決済み原本だけを渡しても方式を失わない。
 
 - latest：kind16、e（解決済みID＋安全なリレー）、a（30023座標＋リレー）、p（著者）、k=30023。contentは空。NIP-18のaddressable参照では埋め込みは必須ではなく、二重の長文容量と古い埋め込みを避ける。
 - fixed：kind16、e/p/k、aなし、contentは署名済み記事の完全なJSON。原本は改変・再署名しない。
 - NIP-70の厳密な`["-"]`がある記事はlatestの空contentだけ。fixedは埋め込み要件と両立しないため送信停止し、無断で方式を切り替えない。保護埋め込みの受信も拒否する。
 - 共通Signer、本人再確認、writeリレーの肯定的OK、二重操作防止、署名済み再送を再利用。比較キーはkind/tags/contentを含む。同一失敗リトライはID・署名を維持する。
 - broadcast設定ONならkind16成功後だけ検証済み元30023を送る。OFFと保護記事は送らない。補助失敗はRepost成功を取り消さない。
-- 記事はRepostだけ有効。Reply/Quote/Reaction/Zapの未対応操作は有効にしない。🎭は外側wrapperではリポスト実行者、詳細では記事著者。
+- 記事の共通操作は冒頭の現行仕様に従う。🎭は外側wrapperではリポスト実行者、詳細では記事著者。
 
 Safariテストで、埋め込みから詳細用に復元した原本にリレーヒントが残らず再リポストできない問題を検出。EventRepositoryで記事の検証成功後だけ、安全な参照ヒントを原本のWeakMapへ引き継ぐよう修正した。
 
