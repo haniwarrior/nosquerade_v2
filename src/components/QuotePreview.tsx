@@ -30,7 +30,8 @@ const noSubscribe=()=>()=>{};
 export function QuotePreview({reference,lookup,enabled,truncate=true,label='引用元',onResolved,compact=false,known,displayReference=true,inline=false}:{inline?:boolean;displayReference?:boolean;reference:DisplayReference;lookup?:Lookup;enabled:boolean;truncate?:boolean;label?:string;onResolved?:(note:Note)=>void;compact?:boolean;known?:Note}){
   const fetch=useMemo(()=>lookup&&(displayReference?referenceLookup(lookup):lookup),[lookup,displayReference]);
   const subscribe=enabled?(fetch?.subscribe??noSubscribe):noSubscribe;
-  const cacheSnapshot=useCallback(()=>enabled?fetch?.peekReference?.(reference):undefined,[fetch,enabled,reference]);
+  // A modal pauses subscriptions and requests, but cached previews remain visible.
+  const cacheSnapshot=useCallback(()=>fetch?.peekReference?.(reference),[fetch,reference]);
   const cached=useSyncExternalStore(subscribe,cacheSnapshot,cacheSnapshot);
   const network=useSyncExternalStore(subscribe,fetch?.networkRevision??(()=>0),fetch?.networkRevision??(()=>0));
   const available=cached??known;

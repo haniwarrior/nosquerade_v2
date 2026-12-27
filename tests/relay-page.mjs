@@ -9,6 +9,8 @@ const base='http://127.0.0.1:5129',first='/relay/feed.example.com:8443/nostr';
 const now=Math.floor(Date.now()/1000);
 const sign=(content,created_at)=>signer.signEvent({kind:1,tags:[],content,created_at});
 const posts=await Promise.all(Array.from({length:18},(_,i)=>sign(i?'entry '+i:'こちら（wss://next.example.com/chat）。 #relay https://example.com/info https://example.com/photo.png',now-i-100)));
+const source=await sign('cached original',now-900);
+for(const i of [1,2])posts[i]=await signer.signEvent({kind:6,created_at:now-100-i,content:'',tags:[['e',source.id],['p',owner]]});
 const admin=seckeySigner('5'.repeat(64)),pubkey=await admin.getPublicKey();
 const metadata=await admin.signEvent({kind:0,created_at:now-15,tags:[],content:JSON.stringify({display_name:'管理担当',name:'secondary'})});
 const other=await sign('other relay',now-200),older=await sign('older row',now-400),live=await sign('live row',now+5);
@@ -16,7 +18,7 @@ async function run(width,warm){
  const ws=new WebSocketServer({host:'127.0.0.1',port:0});
  await new Promise(r=>ws.once('listening',r));
  const errors=[],requests=[],sent=[];
- let active,closed=0;
+ let active,closed=0,lookups=0;
  ws.on('connection',(socket,req)=>{
   const url=decodeURIComponent(req.url.slice(1));
   socket.on('message',data=>{
@@ -24,6 +26,7 @@ async function run(width,warm){
    if(op==='CLOSE'){closed++;return;}
    if(op!=='REQ'){sent.push(op);return;}
    const send=e=>socket.send(JSON.stringify(['EVENT',id,e]));
+   if(filters.some(f=>f.ids?.includes(source.id))){lookups++;send(source);}
    if(warm&&filters.some(f=>f.kinds?.includes(0)&&f.authors?.includes(pubkey)))send(metadata);
    if(filters.some(f=>f.kinds?.includes(1)&&!f.authors&&!f.ids&&!f['#p'])){
     requests.push({url,filters});
@@ -116,6 +119,21 @@ async function run(width,warm){
   assert.ok(requests.filter(r=>r.url.includes('feed.example')).every(r=>r.filters.every(f=>!f.authors&&!f.kinds.includes(7)&&!f.kinds.includes(8))));
   assert.equal(requests.some(r=>r.url.includes('next.example')),false);
   console.log(await root.evaluate(el=>[el.scrollWidth,el.clientWidth,innerWidth,document.documentElement.scrollWidth]));assert.ok(await root.evaluate(el=>el.getBoundingClientRect().right<=innerWidth&&el.querySelector('h2').scrollWidth<=el.querySelector('h2').clientWidth));
+  const repost=root.locator('[data-event-id="'+posts[1].id+'"]');
+  await repost.scrollIntoViewIfNeeded();
+  await repost.getByText('cached original').waitFor();
+  const second=root.locator('[data-event-id="'+posts[2].id+'"] .quote-card');
+  await second.getByText('cached original').waitFor();
+  const beforeModal=lookups;
+  await repost.getByRole('button',{name:'投稿者の情報を表示'}).click();
+  await page.locator('#user-info-title').waitFor();
+  assert.match(await second.innerText(),/cached original/);
+  assert.match(await repost.locator('.quote-card').innerText(),/cached original/);
+  await page.getByRole('button',{name:'ユーザー情報を閉じる'}).click();
+  await page.locator('#user-info-title').waitFor({state:'hidden'});
+  assert.match(await second.innerText(),/cached original/);
+  assert.match(await repost.locator('.quote-card').innerText(),/cached original/);
+  assert.equal(lookups,beforeModal);
   const color=await link.evaluate(el=>getComputedStyle(el).color);
   const urlColors=await root.locator('.post-card:not(.relay-profile) .post-url').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).color));
   assert.ok(urlColors.length>=3);
