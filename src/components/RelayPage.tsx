@@ -2,6 +2,7 @@ import {useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState
 import {MuteContext} from '../mute/context';
 import {SwipeMenuController} from '../swipeMenu/controller';
 import {useSwipeMenuDismiss} from '../swipeMenu/dismiss';
+import {RelayProfile} from './RelayProfile';
 import {PostCard} from './PostCard';
 import {SwipeMenuCard} from './SwipeMenuCard';
 import {TimelineStore} from '../timeline/store';
@@ -82,7 +83,7 @@ export function RelayPage({url,id,cache,open,card,onResolved,blocked}:{
   }}/>}
   <div className="new-posts relay-new-posts" aria-live="polite">{!blocked&&count>0&&<button className="new-posts__button" onClick={()=>{if(menus.busy())return;store.revealPending();window.scrollTo({top:0,behavior:'instant'});}}>新着 {count}件を表示</button>}</div>
   <section data-relay-stream className="user-page" aria-label="リレータイムライン">
-   <h2 className="post-card hashtag-title" style={{overflowWrap:'anywhere'}}>{url}</h2>
+   <RelayProfile key={url} url={url} lookup={card.profileLookup}/>
    {notes.map(note=>!isExpired(note)&&<SwipeMenuCard key={note.id} id={note.id} note={note} controller={menus}><PostCard {...card} note={note} getKnownEvent={known}/></SwipeMenuCard>)}
    <div className="user-page__more">
     {status!=='ready'?<><p role="status">{messages[status]}</p>{status!=='loading'&&<button className="button-neutral" onClick={()=>void feed.current?.start()}>再試行</button>}</>:

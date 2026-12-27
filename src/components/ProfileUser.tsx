@@ -7,11 +7,11 @@ import type {ProfileInfoLookup} from '../profile/query';
 import type {ProfileReference} from '../post/body';
 import {ProfileIdentity} from './ProfileIdentity';
 const emptySubscribe=()=>()=>{};
-export function UserAvatar({picture}:{picture?:string}){
+export function UserAvatar({picture,alt='ユーザーアイコン'}:{picture?:string;alt?:string}){
  const url=picture?shortenedUrl(picture)?.url:undefined;
  const [failed,setFailed]=useState<string>(),[loaded,setLoaded]=useState<string>();
  const image=!!url&&url!==failed,ready=image&&loaded===url;
- return <span className="user-info__avatar">{!ready&&<span className="user-info__avatar-fallback" role="img" aria-label="デフォルトユーザーアイコン">🎭</span>}{image&&<img key={url} style={{visibility:ready?'visible':'hidden'}} loading="lazy" decoding="async" src={url} alt="ユーザーアイコン" referrerPolicy="no-referrer" onLoad={()=>setLoaded(url)} onError={()=>setFailed(url)}/>}</span>;
+ return <span className="user-info__avatar">{!ready&&<span className="user-info__avatar-fallback" role="img" aria-label="デフォルトユーザーアイコン">🎭</span>}{image&&<img key={url} style={{visibility:ready?'visible':'hidden'}} loading="lazy" decoding="async" src={url} alt={alt} referrerPolicy="no-referrer" onLoad={()=>setLoaded(url)} onError={()=>setFailed(url)}/>}</span>;
 }
 /** Metadata subscriptions and image DOM are separate: only a mounted visible row creates img. */
 export function ProfileUser({reference,lookup,enabled=true,priority=1,showNip05=true,readOnly=false,showKey=false}:{showKey?:boolean;readOnly?:boolean;reference:ProfileReference;lookup?:ProfileInfoLookup;enabled?:boolean;priority?:number;showNip05?:boolean}){

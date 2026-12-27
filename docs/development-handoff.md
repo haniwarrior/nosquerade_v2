@@ -4,6 +4,8 @@
 
 [リレータイムライン仕様](relay-timeline.md)を参照。新しい本文表示では共通の PostBody または RelayText を使用する。URL の検出と実接続の両方で publicRelay の制約を維持する。閲覧用購読をホームの read/write 設定に混ぜない。購読 kind は timelinePlan に従う。tests/relay-feed.test.ts と tests/relay-page.mjs で共有接続、ゲスト、認証要求、テーマ、履歴と更新を確認する。
 
+リレーのプロフィールは [NIP-11 表示仕様](relay-timeline.md#リレープロフィール)を参照。RelayProfile は URL ごとにマウントし、投稿と並行して読み込む。管理者の鍵は pubkey のみ。未登録リレーで rx-nostr の自動照会を有効化しない。tests/relay-profile.test.ts と tests/relay-page.mjs で遅延、キャッシュ、管理者リンク、閲覧位置を確認する。
+
 ## 授与の表示枠
 
 [授与履歴](badges.md)の保持枠を表示件数に加算しない。projectFeeds でタブごとに統合し、行が変わらなければ前の配列を返して ReplyResolver の再通知循環を防ぐ。tests/awards.test.ts と tests/home-awards.mjs の open / open-warm で検証する。

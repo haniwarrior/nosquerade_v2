@@ -1,3 +1,4 @@
+import {boundedBytes} from '../communication/boundedBytes';
 import {safeRelayHint} from '../nostr/relayHint';
 export type Nip05State='unverified'|'pending'|'success'|'failed';
 export const NIP05_LIMITS={timeout:5000,queueTimeout:20000,maxBytes:65536,maxWaiting:30,maxCount:256,maxCacheBytes:262144,successTtl:300000,failureTtl:60000};
@@ -14,11 +15,7 @@ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&
 export async function verifyNip05(pubkey:string,raw:string,signal:AbortSignal,fetcher:typeof fetch=fetch):Promise<boolean>{
  const target=nip05Target(raw);if(!target||!validPublicKey(pubkey))return false;
  const response=await fetcher(target.url,{signal,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',mode:'cors',cache:'no-store'});
- if(!response.ok||response.redirected)throw Error('HTTP');
- const length=response.headers.get('content-length');if(length&&(!/^\d+$/.test(length)||Number(length)>NIP05_LIMITS.maxBytes)){await response.body?.cancel();throw Error('size');}
- if(!response.body)throw Error('body');const reader=response.body.getReader();let size=0;const chunks:Uint8Array[]=[];
- try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>NIP05_LIMITS.maxBytes)throw Error('size');chunks.push(value);}}catch(e){await reader.cancel().catch(()=>{});throw e;}finally{reader.releaseLock();}
- const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+ const bytes=await boundedBytes(response,NIP05_LIMITS.maxBytes);
  const json:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
  if(!object(json)||!object(json.names)||!Object.hasOwn(json.names,target.name))return false;
  const key=json.names[target.name];return typeof key==='string'&&validPublicKey(key)&&key===pubkey;

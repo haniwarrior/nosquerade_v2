@@ -44,3 +44,9 @@ a.brand { color: inherit; text-decoration: none; }
 .profile-emoji-frame {height:1.2em;max-width:3em;}
 
 .user-info__avatar-fallback { position: absolute; inset: 0; display: grid; place-items: center; font-size: 32px; font-size: 65cqw; line-height: 1; background: var(--color-strip); }
+
+.relay-profile .user-info__names { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.relay-profile h2 { margin: 0; }
+.relay-profile .relay-manager { margin-top: 4px; font-size: 14px; }
+.relay-profile .relay-manager a { color: var(--color-url); }
+.relay-profile .user-page__about .post-body { font-size: inherit; line-height: inherit; color: inherit; }

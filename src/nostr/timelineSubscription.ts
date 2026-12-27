@@ -27,7 +27,7 @@ export function subscribeTimeline(rx:RxNostr,store:TimelineStore,authors:readonl
       let timer:ReturnType<typeof setTimeout>|undefined;
       const cached=Nip11Registry.get(url);
       diagnostic?.('timeline.nip11.start',{relay:url,cached:!!cached});
-      const info=page?.external?cached:cached??await Promise.race([Nip11Registry.getOrFetch(url),new Promise<undefined>(r=>{timer=setTimeout(()=>r(undefined),1500);all.add(()=>clearTimeout(timer));})]);
+      const info=page?cached:cached??await Promise.race([Nip11Registry.getOrFetch(url),new Promise<undefined>(r=>{timer=setTimeout(()=>r(undefined),1500);all.add(()=>clearTimeout(timer));})]);
       clearTimeout(timer);if(ended)return;
       diagnostic?.('timeline.nip11.end',{relay:url,available:!!info});
       const plan=planTimeline(authors,info?.limitation,unfiltered);
