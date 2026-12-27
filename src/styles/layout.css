@@ -10,8 +10,8 @@ main { --main-inset: 16px; max-width: var(--width-main); margin: 0 auto; padding
 .notice { overflow-wrap: anywhere; padding: 12px 14px; border: 1px dashed var(--color-ring); border-radius: var(--radius-card); background: var(--color-strip); font-size: 14px; }
 
 html.pull-enabled { overscroll-behavior-y: contain; }
-.pull-enabled .home-with-tabs > [data-home-stream] { min-height: 65vh; }
-.pull-enabled main > :is([data-compose-inline], .composer__error, [data-home-stream]):not([data-pulling]),
+.pull-enabled .home-with-tabs > [data-home-stream], .pull-enabled main > [data-relay-stream] { min-height: 65vh; }
+.pull-enabled main > :is([data-compose-inline], .composer__error, [data-home-stream], [data-relay-stream]):not([data-pulling]),
 .pull-refresh:not([data-pulling]) {
   transition: transform .32s cubic-bezier(.22,.75,.25,1), opacity .2s ease-out;
 }
@@ -41,7 +41,14 @@ html.pull-enabled { overscroll-behavior-y: contain; }
 .pull-refresh[data-busy=true] span { animation: pull-fade .8s steps(8) infinite; }
 @keyframes pull-fade { from { opacity: 1; } to { opacity: .16; } }
 @media (prefers-reduced-motion: reduce) {
-  .pull-enabled main > :is([data-compose-inline], .composer__error, [data-home-stream]):not([data-pulling]),
+  .pull-enabled main > :is([data-compose-inline], .composer__error, [data-home-stream], [data-relay-stream]):not([data-pulling]),
   .pull-refresh:not([data-pulling]) { transition: none; }
   .pull-refresh[data-busy=true] span { animation: none; }
 }
+
+.new-posts.relay-new-posts {
+  position: fixed;
+  inset: auto 0 calc(88px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.relay-new-posts .new-posts__button { pointer-events: auto; }

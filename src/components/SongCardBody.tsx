@@ -1,3 +1,4 @@
+import {RelayText} from './RelayLink';
 import {useCallback,useContext,useEffect,useRef,useSyncExternalStore} from 'react';
 import {ProfileContext,useProfileNames} from './PostBody';
 import {profileLabel} from '../profile/data';
@@ -27,7 +28,7 @@ export function SongCardBody({note,enabled=true,compact=false}:{note:Note;enable
  if(visible&&!retained.current.data)retained.current.data=songCache.get(note);
  const data=retained.current.data;
  const fork=data?.fork!==undefined||data?.legacy;
- const information=data&&<><span className="song-card__title">{data.title}</span><SongAuthor key={note.pubkey} pubkey={note.pubkey} visible={visible}/>{fork&&<span className="song-card__meta">フォーク曲</span>}{!fork&&data.status==='playable'&&<span className="song-card__meta">BPM {data.score.bpm} · {data.score.tracks.length}トラック · ループ{data.score.loop?'あり':'なし'}</span>}</>;
+ const information=data&&<><span className="song-card__title"><RelayText text={data.title??''}/></span><SongAuthor key={note.pubkey} pubkey={note.pubkey} visible={visible}/>{fork&&<span className="song-card__meta">フォーク曲</span>}{!fork&&data.status==='playable'&&<span className="song-card__meta">BPM {data.score.bpm} · {data.score.tracks.length}トラック · ループ{data.score.loop?'あり':'なし'}</span>}</>;
  return <span ref={ref} className={`song-card${compact?' song-card--compact':''}`} data-song-event={note.id} data-song-state={data?.status??'loading'}>
   <span className="song-card__label">sfx-song</span>
   {data?data.status==='playable'||data.status==='lyrics'?<SongPlayback note={note} score={!fork&&data.status==='playable'?data.score:undefined} visible={visible}>{information}</SongPlayback>:<>{information}<span className="song-card__status" role="status">{data.status==='withdrawn'?'取り下げられています':data.status==='unsupported-version'?'未対応の演奏データ形式です':'再生できません'}</span></>:<span className="song-card__status">曲の情報を読み込んでいます…</span>}

@@ -58,6 +58,17 @@ export class TimelineStore {
   };
   // Do not project pre-refresh home rows back into a replaced inbox.
   private homeOnly=new WeakSet<Note>();
+  private historyLimit=HISTORY_LIMIT;
+  // Explicit older pages extend the local display window only on the requesting store.
+  appendHistory=(older:Note[])=>{
+    const previous=this.snapshot.notes;
+    const rows=new Map([...previous,...older.filter(n=>!this.pending.some(p=>p.id===n.id))].map(n=>[n.id,n]));
+    const notes=bounded([...rows.values()],VISIBLE_LIMIT);
+    if(notes.length<=previous.length)return false;
+    this.historyLimit=Math.max(this.historyLimit,notes.filter(n=>n.created_at<=this.startedAt).length);
+    this.publish({notes});
+    return true;
+  };
   replaceFeed=(tab:'home'|'inbox')=>{
     if(tab==='inbox'){
       this.homeOnly=new WeakSet([...this.snapshot.notes,...this.pending,...this.normalHome]);
@@ -67,6 +78,7 @@ export class TimelineStore {
       return;
     }
     this.awardQueue.home.clear();
+    this.historyLimit=HISTORY_LIMIT;
     this.startedAt=Math.floor(Date.now()/1000);
     this.restoring=false;
     this.atTop=this.feedTab==='home';
@@ -238,7 +250,7 @@ export class TimelineStore {
   /** History stays capped across all kinds, independently of EOSE and arrival order. */
   private select(notes:Note[],count:number){
     notes=limitForeign([...notes].sort(compare),this.foreign);
-    const history=notes.filter(n=>n.created_at<=this.startedAt).sort(compare).slice(0,HISTORY_LIMIT);
+    const history=notes.filter(n=>n.created_at<=this.startedAt).sort(compare).slice(0,this.historyLimit);
     return bounded([...history,...notes.filter(n=>n.created_at>this.startedAt)],count);
   }
   receive = (event: Note) => this.receiveHome(event);
@@ -252,7 +264,7 @@ export class TimelineStore {
     if (this.seen.size > SEEN_LIMIT) this.seen.delete(this.seen.values().next().value!);
     // Never mutate the visible array while the user is reading older posts.
     if (!(homeOnly&&this.feedTab!=='home')&&(this.feedTab!=='home' || !this.atTop || this.paused || this.updatesHeld())) {
-      const history=new Set(limitForeign([...this.snapshot.notes,...this.pending,event].sort(compare),this.foreign).filter(n=>n.created_at<=this.startedAt).slice(0,HISTORY_LIMIT).map(n=>n.id));
+      const history=new Set(limitForeign([...this.snapshot.notes,...this.pending,event].sort(compare),this.foreign).filter(n=>n.created_at<=this.startedAt).slice(0,this.historyLimit).map(n=>n.id));
       const combined = limitForeign([...this.pending, event].sort(compare),this.foreign).filter(n=>n.created_at>this.startedAt||history.has(n.id));
       this.pending = bounded(combined, PENDING_LIMIT);
       this.publish({ pendingCount: this.pending.length,

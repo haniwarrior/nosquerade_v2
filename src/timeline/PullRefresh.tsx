@@ -11,9 +11,9 @@ export function PullRefresh({refresh,scope}:{refresh:()=>Promise<void>;scope:str
   useLayoutEffect(()=>{
     const spinner=indicator.current!;
     const main=spinner.closest('main')!;
-    const root=main.querySelector<HTMLElement>(':scope > [data-home-stream]')!;
+    const root=main.querySelector<HTMLElement>(scope==='relay'?':scope > [data-relay-stream]':':scope > [data-home-stream]')!;
     // Never transform main: the floating composer and dialogs are its children too.
-    const surfaces=main.querySelectorAll<HTMLElement>(':scope > [data-compose-inline], :scope > .composer__error, :scope > [data-home-stream]');
+    const surfaces=scope==='relay'?[root]:main.querySelectorAll<HTMLElement>(':scope > [data-compose-inline], :scope > .composer__error, :scope > [data-home-stream]');
     const lines=Array.from(spinner.children) as HTMLElement[];
     let frame=0;
     const paint=(offset:number,count:number,drag:boolean)=>{

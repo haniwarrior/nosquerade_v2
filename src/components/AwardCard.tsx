@@ -1,3 +1,4 @@
+import {RelayText} from './RelayLink';
 import {localTime} from '../post/time';
 import {postPresentation} from '../post/presentation';
 import {useImperativeHandle,type Ref,type MouseEventHandler,createContext,Suspense,useContext,useEffect,useState} from 'react';
@@ -57,7 +58,7 @@ export function AwardCard({note,large=false,enabled=true,bind,composer=false}:{n
   {badge?<button className="award-image" aria-haspopup="dialog" onClick={open}>
    <BadgeImage key={badge.small} name={badge.name} url={large?badge.large:badge.small}/><strong>{badge.name}</strong>
   </button>:<span>バッジ授与</span>}
-  {large&&badge?.description&&<span>{badge.description}</span>}
+  {large&&badge?.description&&<span><RelayText text={badge.description}/></span>}
   {badge&&<span><a href={userPath(issuer)} onClick={e=>{
    if(navigate&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&e.button===0){e.preventDefault();navigate(issuer);}
   }}><ProfileText text={profileIdentity(info,issuer).displayName} emojis={info?.emojis}/></a>さんから贈られました</span>}

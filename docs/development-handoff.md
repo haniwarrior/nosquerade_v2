@@ -1,5 +1,9 @@
 # 次セッションへの開発引き継ぎ
 
+## リレータイムライン
+
+[リレータイムライン仕様](relay-timeline.md)を参照。新しい本文表示では共通の PostBody または RelayText を使用する。URL の検出と実接続の両方で publicRelay の制約を維持する。閲覧用購読をホームの read/write 設定に混ぜない。購読 kind は timelinePlan に従う。tests/relay-feed.test.ts と tests/relay-page.mjs で共有接続、ゲスト、認証要求、テーマ、履歴と更新を確認する。
+
 ## 授与の表示枠
 
 [授与履歴](badges.md)の保持枠を表示件数に加算しない。projectFeeds でタブごとに統合し、行が変わらなければ前の配列を返して ReplyResolver の再通知循環を防ぐ。tests/awards.test.ts と tests/home-awards.mjs の open / open-warm で検証する。

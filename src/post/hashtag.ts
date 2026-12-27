@@ -1,3 +1,4 @@
+import {relayTokens} from './relayTokens';
 import type {BodyToken} from './body';
 
 const valid=/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_]*$/u;
@@ -24,7 +25,7 @@ export function hashtagTags(content:string){
 }
 export function hashtagTokens(tokens:readonly BodyToken[],article?:{plain:string;mask:string}):BodyToken[]{
  let cursor=0;
- return tokens.flatMap((token):BodyToken[]=>{
+ return relayTokens(tokens,article).flatMap((token):BodyToken[]=>{
   // Only URLs and text tokens can consume a literal hash.
   if(token.type==='url'&&article){
    const index=article.plain.indexOf(token.url,cursor);

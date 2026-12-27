@@ -5,7 +5,7 @@
 .article-body pre { padding: 10px; background: var(--color-strip); border-radius: var(--radius-strip); }
 .article-body blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--color-ring); }
 .article-body :is(ul,ol) { padding-left: 24px; }
-.article-body a { color: var(--color-link, #1675c4); }
+.article-body a { color: var(--color-url); }
 .article-table { max-width: 100%; overflow-x: auto; }
 .article-body table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .article-body :is(th,td) { padding: 5px; border: 1px solid var(--color-ring); overflow-wrap: anywhere; }
@@ -19,4 +19,3 @@
 .article-table:has(.article-reference) { overflow: visible; }
 
 .article-body .article-table__reference-cell { padding: 0; border: 0; font-weight: 400; }
-:root[data-kotatsu="on"] .article-body { --color-link: var(--color-switch-on); }

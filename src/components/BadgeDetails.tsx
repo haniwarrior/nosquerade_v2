@@ -1,3 +1,4 @@
+import {RelayText} from './RelayLink';
 import {useContext,useEffect,useState,type ReactNode} from 'react';
 import {ComposeDialog} from './ComposeDialog';
 import {ProfileText,profileIdentity} from './ProfileIdentity';
@@ -23,7 +24,7 @@ export default function BadgeDetails({actions,children,selection,lookup,onAcquir
   <div className="badge-detail__body">
    {children}
    <strong>{badge.name}</strong>
-   {badge.description&&<p>{badge.description}</p>}
+   {badge.description&&<p><RelayText before={close} text={badge.description}/></p>}
    <div><a href={userPath(issuer)} onClick={e=>{
     if(!navigate||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     e.preventDefault();close();navigate(issuer);

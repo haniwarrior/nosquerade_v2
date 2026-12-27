@@ -1,4 +1,5 @@
 import {articleTagMask} from '../article/markdown';
+import {RelayLink} from './RelayLink';
 import {Hashtag} from '../components/Hashtag';
 import {hashtagTokens} from '../post/hashtag';
 import {ReferenceLink} from './ReferenceLink';
@@ -56,7 +57,7 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
   const referenceUI=useContext(ReferenceContext);
   const kotatsu=useContext(KotatsuContext)&&([1,20,21,22,1068,1111].includes(note.kind));
   const sourceTokens=useMemo(()=>hashtagTokens(referenceTokens(note,content),
-    note.kind===30023&&content.includes('#')?{plain:content,mask:articleTagMask(note)}:undefined),[note,content]);
+    note.kind===30023&&(content.includes('#')||/wss:/i.test(content))?{plain:content,mask:articleTagMask(note)}:undefined),[note,content]);
   const lines=useMemo(()=>kotatsu?kotatsuLines(sourceTokens):undefined,[kotatsu,sourceTokens]);
   const tokens=lines?.tokens??sourceTokens;
   const {names,request}=useProfileNames(enabled);
@@ -140,7 +141,7 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
         </>}
       </Root>;
     }
-    return <Fragment key={index===cut.index&&cut.offset?index+'-tail':index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<Root data-body-token={index}><ReferenceLink reference={token.reference} origin={note.id}/></Root>:<span data-body-token={index} key={index}>{token.type==='text'?token.hashtag?<Hashtag tag={token.hashtag} text={token.text}/>:text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({author:note.pubkey,url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>;
+    return <Fragment key={index===cut.index&&cut.offset?index+'-tail':index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<Root data-body-token={index}><ReferenceLink reference={token.reference} origin={note.id}/></Root>:<span data-body-token={index} key={index}>{token.type==='text'?token.relay?<RelayLink url={token.relay} text={text??token.text}/>:token.hashtag?<Hashtag tag={token.hashtag} text={token.text}/>:text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({author:note.pubkey,url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>;
   });
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
   const toggle=<button key="expand" type="button" className="post-body__toggle" aria-expanded={false} aria-label="全文を表示" onClick={()=>{setMeasuring(false);setExpanded(true);}}><strong>全文を表示</strong></button>;

@@ -7,7 +7,7 @@ export interface MarkdownNode {type:string;text?:string;raw?:string;href?:string
 const cache=new WeakMap<Note,{tokens:MarkdownNode[];plain:string;title?:string}>();
 function plain(nodes:MarkdownNode[],depth=0,mask=false):string{
  if(depth>40)return '';return nodes.map(n=>{
- if(mask&&['code','codespan','escape','image','link'].includes(n.type))return plain([n],depth).replaceAll('#','_');
+ if(mask&&['code','codespan','escape','image','link'].includes(n.type))return plain([n],depth).replace(/#|w(?=ss:\/\/)/gi,'_');
  switch(n.type){
  case 'html':case 'def':return '';
  case 'space':case 'br':case 'hr':return '\n';

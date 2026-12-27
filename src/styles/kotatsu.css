@@ -19,6 +19,7 @@
 .kotatsu-background ~ main .composer__buttons::before { top: 0; }
 .kotatsu-background ~ main .composer__buttons::after { bottom: 0; }
 :root[data-kotatsu="on"] {
+ --color-url: var(--color-switch-on);
  --color-switch-on: color-mix(in srgb, var(--kotatsu-canvas-color) 75%, var(--color-button-active));
  --kotatsu-canvas-color: #350d20;
  --color-card: #fff5f0;

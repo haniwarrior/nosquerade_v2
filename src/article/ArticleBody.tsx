@@ -7,6 +7,8 @@ import {QuotePreview} from '../components/QuotePreview';
 import {ReferenceContext} from '../reference/context';
 import type {BodyToken} from '../post/body';
 import {createElement,Fragment,useContext,useLayoutEffect,useRef,type ReactNode} from 'react';
+import {RelayLink,RelayText} from '../components/RelayLink';
+import {publicRelay} from '../nostr/relayRoute';
 import type {Note} from '../timeline/store';import {articleMarkdown,articleUrl,type MarkdownNode} from './markdown';import '../styles/article.css';
 export default function ArticleBody({note,enabled=true}:{note:Note;enabled?:boolean}){const data=articleMarkdown(note),parsed=articleReferences(note),referenceUI=useContext(ReferenceContext),{names,request}=useProfileNames(enabled);
  const root=useRef<HTMLDivElement>(null);
@@ -16,10 +18,10 @@ export default function ArticleBody({note,enabled=true}:{note:Note;enabled?:bool
  type Piece={body:ReactNode;block?:boolean};
  // Lift Reference blocks out of phrasing containers (p/headings/emphasis).
  // Wrapping each text run keeps Markdown semantics without invalid div-in-p markup.
- function tokens(values:readonly BodyToken[]):Piece[]{return hashtagTokens(values).map((t,i)=>({block:t.type==='event'&&!!referenceUI&&!t.linkOnly,body:t.type==='profile'?<ProfileMention key={i} token={t} enabled={enabled} known={names[t.reference.pubkey]} request={request}/>:t.type==='event'?referenceUI&&!t.linkOnly?<div className="article-reference"><div className="post-reference-block article-reference__surface"><QuotePreview compact reference={t.reference} lookup={referenceUI.lookup} enabled={enabled} label="参照先"/></div></div>:<ReferenceLink reference={t.reference} origin={note.id}/>:t.type==='text'?t.hashtag?<Hashtag tag={t.hashtag} text={t.text}/>:t.text:t.type==='url'?t.url:t.type==='emoji'?':'+t.shortcode+':':''}));}
+ function tokens(values:readonly BodyToken[]):Piece[]{return hashtagTokens(values).map((t,i)=>({block:t.type==='event'&&!!referenceUI&&!t.linkOnly,body:t.type==='profile'?<ProfileMention key={i} token={t} enabled={enabled} known={names[t.reference.pubkey]} request={request}/>:t.type==='event'?referenceUI&&!t.linkOnly?<div className="article-reference"><div className="post-reference-block article-reference__surface"><QuotePreview compact reference={t.reference} lookup={referenceUI.lookup} enabled={enabled} label="参照先"/></div></div>:<ReferenceLink reference={t.reference} origin={note.id}/>:t.type==='text'?t.relay?<RelayLink url={t.relay} text={t.text}/>:t.hashtag?<Hashtag tag={t.hashtag} text={t.text}/>:t.text:t.type==='url'?t.url:t.type==='emoji'?':'+t.shortcode+':':''}));}
  function phrasing(nodes:MarkdownNode[],depth:number,nostr:boolean):Piece[]{if(depth>40)return [];return nodes.flatMap(n=>{
   if(['strong','em','del'].includes(n.type))return wrap(n.type,phrasing(n.tokens??[],depth+1,nostr));
-  if(n.type==='link'){const refs=nostr?parsed.nodes.get(n):undefined,url=articleUrl(n.href);return refs?tokens(refs):url?[{body:<a href={url} target="_blank" rel="noopener noreferrer">{elements(phrasing(n.tokens??[],depth+1,false))}</a>}]:phrasing(n.tokens??[],depth+1,false);}
+  if(n.type==='link'){const relay=nostr&&publicRelay(n.href??'');if(relay)return [{body:<RelayLink url={relay} text={n.href!}/>}];const refs=nostr?parsed.nodes.get(n):undefined,url=articleUrl(n.href);return refs?tokens(refs):url?[{body:<a href={url} target="_blank" rel="noopener noreferrer">{elements(phrasing(n.tokens??[],depth+1,false))}</a>}]:phrasing(n.tokens??[],depth+1,false);}
   if(n.type==='codespan')return [{body:<code>{n.text??''}</code>}];if(n.type==='br')return [{body:<br/>}];
   if(n.type==='html'||n.type==='def')return [];
   if(n.type==='image'){const url=articleUrl(n.href,true);return [{body:url?<img src={url} alt={n.text??''} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true;}}/>:<span>{n.text??''}</span>}];}
@@ -45,5 +47,5 @@ export default function ArticleBody({note,enabled=true}:{note:Note;enabled?:bool
  case 'table':body=<div className="article-table"><table><thead>{n.header&&tableRows(n.header,true,depth)}</thead><tbody>{n.rows?.map((row,j)=><Fragment key={j}>{tableRows(row,false,depth)}</Fragment>)}</tbody></table></div>;break;
  default:body=elements(phrasing([n],depth,nostr));
  }return <Fragment key={i}>{body}</Fragment>;});}
- return <div ref={root} className="article-body">{data.title&&<h1>{data.title}</h1>}{data.tokens.length?render(data.tokens):<p>{data.plain}</p>}</div>;
+ return <div ref={root} className="article-body">{data.title&&<h1><RelayText text={data.title}/></h1>}{data.tokens.length?render(data.tokens):<p><RelayText text={data.plain}/></p>}</div>;
 }

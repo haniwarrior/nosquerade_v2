@@ -30,7 +30,7 @@
 .badge-detail__body > img { width: min(100%, 320px); height: min(36dvh,320px); object-fit: contain; }
 .badge-detail__body > strong { display: block; margin: 12px 0; }
 .badge-detail__body p { text-align: start; white-space: pre-wrap; }
-.badge-detail__body a { color: var(--color-link, #1675c4); }
+.badge-detail__body a { color: var(--color-url); }
 :root[data-kotatsu="on"] .badge-detail__body a { color: var(--color-switch-on); }
 
 .award-card, .award-actions {
