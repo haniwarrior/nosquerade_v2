@@ -2,7 +2,9 @@ import {Hashtag} from '../components/Hashtag';
 import {hashtagTokens} from '../post/hashtag';
 import {ReferenceLink} from '../components/ReferenceLink';
 import {articleReferences} from './references';
-import {ProfileMention,useProfileNames} from '../components/PostBody';
+import {emojiText} from '../components/EmojiPreview';
+import {MAX_BODY_EMOJI,MAX_BODY_TOKENS} from '../post/body';
+import {ArticleEmoji,ProfileMention,useProfileNames} from '../components/PostBody';
 import {QuotePreview} from '../components/QuotePreview';
 import {ReferenceContext} from '../reference/context';
 import type {BodyToken} from '../post/body';
@@ -15,10 +17,12 @@ export default function ArticleBody({note,enabled=true}:{note:Note;enabled?:bool
  // Markdown indentation belongs to text. Reference surfaces use the article's
  // content rectangle, while their slots keep the original semantic/vertical flow.
  useLayoutEffect(()=>{const article=root.current;if(!article)return;const align=()=>{const bounds=article.getBoundingClientRect();for(const slot of article.querySelectorAll<HTMLElement>('.article-reference')){const surface=slot.firstElementChild as HTMLElement,offset=bounds.left-slot.getBoundingClientRect().left;const width=bounds.width+'px',left=offset+'px';if(surface.style.width!==width)surface.style.width=width;if(surface.style.left!==left)surface.style.left=left;}};align();const observer=new ResizeObserver(align);observer.observe(article);for(const slot of article.querySelectorAll('.article-reference'))observer.observe(slot);return ()=>observer.disconnect();},[note,referenceUI]);
+ const budget={remaining:MAX_BODY_TOKENS};
+ let images=0;
  type Piece={body:ReactNode;block?:boolean};
  // Lift Reference blocks out of phrasing containers (p/headings/emphasis).
  // Wrapping each text run keeps Markdown semantics without invalid div-in-p markup.
- function tokens(values:readonly BodyToken[]):Piece[]{return hashtagTokens(values).map((t,i)=>({block:t.type==='event'&&!!referenceUI&&!t.linkOnly,body:t.type==='profile'?<ProfileMention key={i} token={t} enabled={enabled} known={names[t.reference.pubkey]} request={request}/>:t.type==='event'?referenceUI&&!t.linkOnly?<div className="article-reference"><div className="post-reference-block article-reference__surface"><QuotePreview compact reference={t.reference} lookup={referenceUI.lookup} enabled={enabled} label="参照先"/></div></div>:<ReferenceLink reference={t.reference} origin={note.id}/>:t.type==='text'?t.relay?<RelayLink url={t.relay} text={t.text}/>:t.hashtag?<Hashtag tag={t.hashtag} text={t.text}/>:t.text:t.type==='url'?t.url:t.type==='emoji'?':'+t.shortcode+':':''}));}
+ function tokens(values:readonly BodyToken[]):Piece[]{return hashtagTokens(values).map((t,i)=>({block:t.type==='event'&&!!referenceUI&&!t.linkOnly,body:t.type==='profile'?<ProfileMention key={i} token={t} enabled={enabled} known={names[t.reference.pubkey]} request={request}/>:t.type==='event'?referenceUI&&!t.linkOnly?<div className="article-reference"><div className="post-reference-block article-reference__surface"><QuotePreview compact reference={t.reference} lookup={referenceUI.lookup} enabled={enabled} label="参照先"/></div></div>:<ReferenceLink reference={t.reference} origin={note.id}/>:t.type==='text'?t.relay?<RelayLink url={t.relay} text={t.text}/>:t.hashtag?<Hashtag tag={t.hashtag} text={t.text}/>:emojiText(t.text,budget):t.type==='url'?t.url:t.type==='emoji'?images++<MAX_BODY_EMOJI?<ArticleEmoji key={t.url} token={t} enabled={enabled}/>:':'+t.shortcode+':':''}));}
  function phrasing(nodes:MarkdownNode[],depth:number,nostr:boolean):Piece[]{if(depth>40)return [];return nodes.flatMap(n=>{
   if(['strong','em','del'].includes(n.type))return wrap(n.type,phrasing(n.tokens??[],depth+1,nostr));
   if(n.type==='link'){const relay=nostr&&publicRelay(n.href??'');if(relay)return [{body:<RelayLink url={relay} text={n.href!}/>}];const refs=nostr?parsed.nodes.get(n):undefined,url=articleUrl(n.href);return refs?tokens(refs):url?[{body:<a href={url} target="_blank" rel="noopener noreferrer">{elements(phrasing(n.tokens??[],depth+1,false))}</a>}]:phrasing(n.tokens??[],depth+1,false);}

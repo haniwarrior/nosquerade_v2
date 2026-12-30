@@ -29,7 +29,7 @@ test('Reaction reference reuses recipient validation and only the final e relay 
   }
   const html=renderToStaticMarkup(createElement(PostCard,{note:reaction,viewer:self,onReaction:()=>assert.fail()}));
   assert.match(html,/<button[^>]+class="reaction-badge"[^>]*>♡ Reaction<\/button>/);assert.match(html,/post-card__footer/);
-  assert.match(html,/<div class="reaction-body"><span>❤️<\/span><\/div>/);
+  assert.match(html,/<div class="reaction-body"><span data-emoji-preview="">❤️<\/span><\/div>/);
 });
 test('Reaction detail uses held/pending and LRU before lookup; ID/hint flow through unchanged, targets never inserted',async()=>{
   const store=new TimelineStore(0,[]);store.setReactionOwner(self);store.receive(reaction);store.setAtTop(false);store.receive(note);

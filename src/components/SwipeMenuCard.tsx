@@ -46,7 +46,7 @@ export function menuTouchStart(surface:HTMLElement,target:EventTarget|null,x:num
  if(x<rect.right-MENU_TOUCH_EDGE||x>rect.right||y<rect.top||y>rect.bottom)return false;
  const element=target instanceof Element?target:null;
  if(element?.closest('[data-swipe-edge]'))return true;
- if(element?.closest('button,a,input,textarea,select,video,audio,img,summary,[role="button"],[contenteditable]:not([contenteditable="false"])'))return false;
+ if(element?.closest('button,a,input,textarea,select,video,audio,img,[data-emoji-preview],summary,[role="button"],[contenteditable]:not([contenteditable="false"])'))return false;
  // Range rects cover actual glyph runs, rather than blocking the entire text container.
  const walker=document.createTreeWalker(element??surface,NodeFilter.SHOW_TEXT);let text:Node|null;
  while((text=walker.nextNode())){const range=document.createRange();range.selectNodeContents(text);if(Array.from(range.getClientRects()).some(r=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom))return false;}

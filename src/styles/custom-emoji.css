@@ -28,11 +28,12 @@
 .custom-emoji-grid>button:hover {background:color-mix(in srgb,var(--color-text) 6%,transparent);}
 .custom-emoji-grid>button:active {background:color-mix(in srgb,var(--color-text) 12%,transparent);}
 
-.custom-emoji-list {position:relative;--emoji-preview-safe-top:env(safe-area-inset-top,0px);--emoji-preview-safe-bottom:env(safe-area-inset-bottom,0px);--emoji-preview-safe-left:env(safe-area-inset-left,0px);--emoji-preview-safe-right:env(safe-area-inset-right,0px);}
-.custom-emoji-grid>button {touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
-.custom-emoji-grid>button img {pointer-events:none;-webkit-user-drag:none;}
+.custom-emoji-list {position:relative;}
+.custom-emoji-list,[data-emoji-preview] {--emoji-preview-safe-top:env(safe-area-inset-top,0px);--emoji-preview-safe-bottom:env(safe-area-inset-bottom,0px);--emoji-preview-safe-left:env(safe-area-inset-left,0px);--emoji-preview-safe-right:env(safe-area-inset-right,0px);}
+[data-emoji-preview],.custom-emoji-grid>[data-emoji-key] {touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;}
+[data-emoji-preview] img,.custom-emoji-grid>[data-emoji-key] img {pointer-events:none;-webkit-user-drag:none;}
 .custom-emoji-preview {position:absolute;z-index:1;display:flex;align-items:center;justify-content:center;padding:8px;pointer-events:none;border-radius:12px;background:var(--color-card);box-shadow:var(--shadow-button);}
-.custom-emoji-preview .custom-emoji-image {width:100%;height:100%;max-width:128px;max-height:128px;}
+.custom-emoji-preview .custom-emoji-image {width:100%;height:100%;max-width:100%;max-height:100%;margin:0;}
 
 /* Fixed touch preview escapes panel/dialog overflow inside the same native top layer. */
 .custom-emoji-preview--touch {position:fixed;}
@@ -44,4 +45,4 @@
 .emoji-set .custom-emoji-grid>button:has(.emoji-set__code) {aspect-ratio:auto;min-height:36px;grid-template-rows:auto;}
 .emoji-set__code {font-size:11px;line-height:1.2;overflow-wrap:anywhere;white-space:normal;}
 
-.emoji-set .custom-emoji-preview[popover] {position:fixed;inset:auto;margin:0;border:0;box-sizing:border-box;overflow:visible;}
+.custom-emoji-preview--fixed {line-height:1;white-space:nowrap;position:fixed;inset:auto;margin:0;border:0;box-sizing:border-box;overflow:visible;}

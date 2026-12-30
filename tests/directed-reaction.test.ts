@@ -115,3 +115,14 @@ test('all directed types share one whole header band in timeline and detail, sta
  }
  const standard=renderToStaticMarkup(createElement(PostCard,{note:note(),viewer:self}));assert.match(standard,/class="post-top" data-state="standard"/);
 });
+
+test('received reaction preview accepts only complete emoji and NIP-25 defaults',()=>{
+ for(const value of ['+','','-','❤️','👩🏽‍💻','🏳️‍🌈','plain','hello😀',':missing:']){
+  const event=reaction([['e',id],['p',self]],value);
+  const html=renderToStaticMarkup(createElement(PostCard,{note:event,viewer:self}));
+  const expected=['plain','hello😀',':missing:'].includes(value)?0:1;
+  assert.equal(html.match(/data-emoji-preview=/g)?.length??0,expected,value);
+  assert.ok(html.includes(reactionContent(value)));
+  assert.doesNotMatch(html,/custom-emoji-preview/);
+ }
+});

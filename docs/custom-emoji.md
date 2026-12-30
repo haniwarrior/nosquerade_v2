@@ -1,5 +1,13 @@
 # カスタム絵文字の読み込み・投稿・Reaction
 
+## 受信リアクションと設定一覧の拡大表示
+
+ReactionBody は reactionContent で表示に変換した ❤️ と 👎、unicodeEmoji で判定した単一絵文字、kind:7 自身の有効な NIP-30 タグから描画した画像に対応する。ZWJ や肌色などを含む文字列は分割しない。kind:1・1111 等の本文と記事の Markdown 本文でも Unicode と NIP-30 の絵文字を拡大できる。Markdown のコードとリンク、プロフィール、フッターの送信ボタンには適用しない。設定は CustomEmojiGrid の既存の閲覧用セルを使う。
+
+EmojiPreview.tsx はピッカー、kind:30030、設定一覧、受信 Reaction で位置計算と ReactionPress を共有する。マウスはホバー、タッチは500ms長押しで開き、8px超の移動、スクロール、pointercancel、離脱で解除する。長押し後のクリックを抑止し、短いタップを維持する。プレビューは同時に1つで、操作中だけスクロール等のリスナーを登録する。
+
+画像は短辺128pxを目安に長辺を比例して伸ばし、表示領域に収まるまで等比縮小する。背景枠は画像の各辺に8pxの余白を加える。ピッカーは従来のパネル内配置を維持し、カードと設定一覧は手動 Popover で上端・左右端と安全領域を考慮する。リレー取得は追加せず、読み込み済み画像の currentSrc とブラウザの画像キャッシュを利用する。画像配信元のキャッシュ条件によっては HTTP 再照会があり得る。失敗した画像は拡大せず、拡大側だけで失敗した場合も同じ画像要素では繰り返し読み込まない。
+
 ## セットカードと本人リストへの追加
 
 [NIP-51](https://github.com/nostr-protocol/nips/blob/master/51.md) のkind:30030を、通常カードと埋め込み共通のEmojiSetBodyで表示する。単一のdと著者から座標を検査し、titleが空・不正ならdを使う。本文や暗号文は描画しない。[NIP-30](https://github.com/nostr-protocol/nips/blob/master/30.md) のemojiタグは既存のeventEmojisで順序を維持し、重複・無効URL・別座標を除外する。CWとミュートの内側に置き、共通グリッドの表示領域へ入ったセルのみ画像を生成する。画像失敗時はカード上にshortcodeを残す。最大256件で長い一覧は内部スクロールとし、追加ボタンは一覧の外に置く。外側の本文省略では埋め込み単位で扱う。
@@ -126,7 +134,7 @@ CustomEmojiGridの選択可能なbuttonに、マウスhover・キーボードfoc
 
 長押しには既存ReactionPressを再利用し、500msで表示、8pxを超える移動・pointercancel・スクロールで候補を破棄する。指を離すと閉じ、長押し/移動後のポインター由来clickを抑止。短いタップと通常クリック、Enter/Spaceのネイティブbutton選択を維持する。pointerup後のpointerleaveで短いタップを誤って抑止しないよう、離脱時は進行中のタッチだけキャンセルする。preventDefaultによるスクロール抑止は追加しない。セルだけpan-y・touch-calloutなし・選択なし・画像dragなしとし、contextmenuもセル内だけ抑止する。
 
-プレビューは同じdialog内の一覧を基準にしたabsolute表示面で、別モーダル/portalを追加しない。最大144px（8px余白+画像128px）、containで縦横比を保ち中央配置。pointer-events:noneで一覧操作を奪わず、セルの配置を変えない。原則セル上側、空き不足時は下側へ移し、一覧の矩形とvisualViewportの内側へclampする。検索・タブ切替・ピッカー終了・スクロール・viewport変更で閉じ、タイマーとviewportリスナーも解除する。位置決めの境界は既存モーダルのsafe-area/動的viewport制約内にある一覧領域を使う。
+プレビューは同じdialog内の一覧を基準にしたabsolute表示面で、別モーダル/portalを追加しない。正方形で最大144px（8px余白+画像128px）、containで縦横比を保ち中央配置。pointer-events:noneで一覧操作を奪わず、セルの配置を変えない。原則セル上側、空き不足時は下側へ移し、一覧の矩形とvisualViewportの内側へclampする。検索・タブ切替・ピッカー終了・スクロール・viewport変更で閉じ、タイマーとviewportリスナーも解除する。位置決めの境界は既存モーダルのsafe-area/動的viewport制約内にある一覧領域を使う。
 
 画像は既存の検証済み定義とEmojiImageを再利用し、表示した1件だけ追加生成する。失敗時は既存の空の失敗表示へ置換する。画像cacheはブラウザー標準。Nostr REQ・セット再取得・独自プリロード・送信処理変更はなく、IntersectionObserverの一覧画像生成も維持する。
 
@@ -138,7 +146,7 @@ CustomEmojiGridの選択可能なbuttonに、マウスhover・キーボードfoc
 
 位置計算が入力種別を区別せず「上側が不足したらセル下側へ切替」していたため、長押し画像が指の下に隠れる原因となっていた。長押しコールバックからのみtouchPreviewを指定し、上側候補(cell.top - size - 8)を表示領域の上端/下端でclampする。上側が不足するとプレビュー上端が表示領域上端へ揃い、セル下側への切替はしない。マウスhoverとキーボードfocusは従来どおり上側不足時に下側へ切り替える。
 
-座標はgetBoundingClientRectによるviewport座標で統一し、一覧とvisualViewport/safe-areaの共通範囲で計算後、プレビュー親の矩形原点を引いてabsolute座標へ変換する。スクロール量の足し引きや本文位置補正は追加しない。左右のclamp、最大144px枠/128px画像、500ms/8pxの長押し、誤click抑止、スクロール、画像生成・通信・送信処理に変更はない。極端に上端へ近いセルでは指との重なりが残り得るが、表示領域内への収まりを優先する。
+座標はgetBoundingClientRectによるviewport座標で統一し、一覧とvisualViewport/safe-areaの共通範囲で計算後、プレビュー親の矩形原点を引いてabsolute座標へ変換する。スクロール量の足し引きや本文位置補正は追加しない。左右のclamp、正方形の最大144px枠/128px画像、500ms/8pxの長押し、誤click抑止、スクロール、画像生成・通信・送信処理に変更はない。極端に上端へ近いセルでは指との重なりが残り得るが、表示領域内への収まりを優先する。
 
 UI回帰で最上段/上半分/中央/下半分と一覧をスクロールした後の上端行の実描画矩形を確認する。PC hoverの下側切替も別に確認する。
 

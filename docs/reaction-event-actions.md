@@ -1,5 +1,7 @@
 # kind:7自身へのReply／Repost／Quote／Reaction
 
+受信した kind:7 の絵文字は [共通プレビュー](custom-emoji.md#受信リアクションと設定一覧の拡大表示) で拡大できる。kind:7 では PostCard と QuotePreview が使う ReactionBody 内に限定する。Reaction バッジとフッターの ♡ は従来の操作を維持する。
+
 2026-11-15。開始時main、作業ツリーはclean（dd7ac1b）。現在のブランチを維持。commit/push/mergeは行わない。
 
 ## 調査結果と責務

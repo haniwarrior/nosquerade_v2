@@ -1,3 +1,4 @@
+import {PreviewSpan,ReceivedEmoji,emojiText} from './EmojiPreview';
 import {articleTagMask} from '../article/markdown';
 import {RelayLink} from './RelayLink';
 import {Hashtag} from '../components/Hashtag';
@@ -13,7 +14,7 @@ import {useSyncExternalStore} from 'react';
 import {createContext,Fragment,memo,useMemo,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
 import {KotatsuContext,kotatsuLines,kotatsuVariant} from '../post/kotatsu';
 import type {Note} from '../timeline/store';
-import {type BodyToken,type ProfileReference} from '../post/body';
+import {MAX_BODY_TOKENS,type BodyToken,type ProfileReference} from '../post/body';
 import {bodyPieces,foldBudget,lineCut,type BodyCut,type BodyPiece} from '../post/fold';
 import type {ProfileLookup} from '../profile/query';
 import {MediaContext} from '../media/context';
@@ -30,11 +31,16 @@ export function ProfileMention({token,enabled,known,request}:{token:Extract<Body
   useEffect(()=>{if(visible&&!known)request(token.reference);},[visible,known,token.reference,request]);
   return <span ref={ref} className="post-profile"><button type="button" className="about-profile" aria-haspopup="dialog" disabled={!openUsers} onClick={e=>openUsers?.([token.reference],e.currentTarget,e.detail===0,'mention')}>{name?<>@<ProfileText text={name} emojis={info?.emojis} enabled={visible}/></>:token.fallback}</button></span>;
 }
-function CustomEmoji({token,enabled,measuring,state,changed}:{token:Extract<BodyToken,{type:'emoji'}>;enabled:boolean;measuring:boolean;state?:ImageState;changed:(url:string,value:ImageState)=>void}){
+function CustomEmoji({token,enabled,measuring,state,changed,preview}:{preview:boolean;token:Extract<BodyToken,{type:'emoji'}>;enabled:boolean;measuring:boolean;state?:ImageState;changed:(url:string,value:ImageState)=>void}){
   const {ref,visible}=useVisible(enabled&&!state);
   useEffect(()=>{if(visible&&!state)changed(token.url,{phase:'started'});},[visible,state,changed,token.url]);
-  return <span ref={ref} className={state?.phase==='failed'?'post-emoji post-emoji--fallback':'post-emoji emoji-inline'} style={state?.phase==='failed'?undefined:{width:`${state?.width??3}em`}}>{state?.phase==='failed'?`:${token.shortcode}:`:measuring?<span className="post-emoji__image"/>:<img className="post-emoji__image" src={state?token.url:undefined} alt={`:${token.shortcode}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer"
-    onLoad={e=>changed(token.url,{phase:'loaded',width:Math.min(3,1.25*e.currentTarget.naturalWidth/Math.max(1,e.currentTarget.naturalHeight))})} onError={()=>changed(token.url,{phase:'failed'})}/>}</span>;
+  const Span=preview&&!measuring&&state?.phase!=='failed'?PreviewSpan:'span';
+  return <Span ref={ref} className={state?.phase==='failed'?'post-emoji post-emoji--fallback':'post-emoji emoji-inline'} style={state?.phase==='failed'?undefined:{width:`${state?.width??3}em`}}>{state?.phase==='failed'?`:${token.shortcode}:`:measuring?<span className="post-emoji__image"/>:<img className="post-emoji__image" src={state?token.url:undefined} alt={`:${token.shortcode}:`} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    onLoad={e=>changed(token.url,{phase:'loaded',width:Math.min(3,1.25*e.currentTarget.naturalWidth/Math.max(1,e.currentTarget.naturalHeight))})} onError={()=>changed(token.url,{phase:'failed'})}/>}</Span>;
+}
+export function ArticleEmoji({token,enabled}:{token:Extract<BodyToken,{type:'emoji'}>;enabled:boolean}){
+ const [state,setState]=useState<ImageState>();
+ return <CustomEmoji token={token} preview enabled={enabled} measuring={false} state={state} changed={(_,next)=>setState(next)}/>;
 }
 /** Shared name lifecycle: repository queue/cache, one pending request per key, cancellation on hide. */
 export function useProfileNames(enabled:boolean){
@@ -128,6 +134,10 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
   });
   const measuringNow=truncate&&!expanded&&measuring,folded=!!layout&&!expanded&&truncate;
   const Root=inline?'span':'div';
+  const received=useContext(ReceivedEmoji);
+  const preview=note.kind!==0&&(note.kind!==7||received);
+  const budget={remaining:MAX_BODY_TOKENS};
+  // The fold algorithm measures unmodified text nodes before adding interactive spans.
   const render=(pieces:BodyPiece[],cut:BodyCut={index:0,offset:0})=>pieces.map(({token,index,text})=>{
     if(embedded&&token.type==='event'&&!token.linkOnly){
       const line=lines?.prefixes.get(index);
@@ -141,7 +151,7 @@ export const PostBody=memo(function PostBody({note,content=note.content,enabled=
         </>}
       </Root>;
     }
-    return <Fragment key={index===cut.index&&cut.offset?index+'-tail':index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<Root data-body-token={index}><ReferenceLink reference={token.reference} origin={note.id}/></Root>:<span data-body-token={index} key={index}>{token.type==='text'?token.relay?<RelayLink url={token.relay} text={text??token.text}/>:token.hashtag?<Hashtag tag={token.hashtag} text={token.text}/>:text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(note.kind===0?<a href={token.url} target="_blank" rel="noopener noreferrer">{token.url}</a>:token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({author:note.pubkey,url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>;
+    return <Fragment key={index===cut.index&&cut.offset?index+'-tail':index}>{lines?.prefixes.has(index)&&(index!==cut.index||cut.offset===0)&&<><span className="kotatsu-aa" aria-hidden="true" data-aa={kotatsuVariant(note.id,lines.prefixes.get(index)!)+' '} />{token.type==='url'&&<wbr/>}</>}{token.type==='event'?<Root data-body-token={index}><ReferenceLink reference={token.reference} origin={note.id}/></Root>:<span data-body-token={index} key={index}>{token.type==='text'?token.relay?<RelayLink url={token.relay} text={text??token.text}/>:token.hashtag?<Hashtag tag={token.hashtag} text={token.text}/>:preview&&!measuringNow&&text?emojiText(text,budget):text:token.type==='profile'?<ProfileMention token={token} enabled={enabled&&!measuringNow} known={names[token.reference.pubkey]} request={request}/>:token.type==='url'?(note.kind===0?<a href={token.url} target="_blank" rel="noopener noreferrer">{token.url}</a>:token.category==='web'?<a className="post-url" href={token.url} target="_blank" rel="noopener noreferrer">{token.text}</a>:openMedia&&note.kind!==7?<button type="button" className="post-url post-url--media" aria-haspopup="dialog" onClick={event=>openMedia({author:note.pubkey,url:token.url,kind:token.category as 'image'|'video'},event.currentTarget)}>{token.text}</button>:<span className="post-url">{token.text}</span>):<CustomEmoji preview={preview} token={token} enabled={enabled&&!measuringNow} measuring={measuringNow} state={images[token.url]} changed={changed}/>}</span>}</Fragment>;
   });
   const start={index:0,offset:0},end={index:tokens.length,offset:0};
   const toggle=<button key="expand" type="button" className="post-body__toggle" aria-expanded={false} aria-label="全文を表示" onClick={()=>{setMeasuring(false);setExpanded(true);}}><strong>全文を表示</strong></button>;

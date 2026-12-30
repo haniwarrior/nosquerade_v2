@@ -51,7 +51,7 @@ test('Reaction notifications share the full footer in normal and detail cards wi
   assert.match(html,/<button[^>]*post-action--right[^>]*aria-label="投稿者の情報を表示"[^>]*>🎭<\/button>/);
   assert.doesNotMatch(html,/disabled=""|reaction-picker|zap-slot/);
   assert.match(html,/class="reaction-badge"/);
-  assert.match(html,/<div class="reaction-body"><span>🌱<\/span><\/div>/);
+  assert.match(html,/<div class="reaction-body"><span data-emoji-preview="">🌱<\/span><\/div>/);
   if(detail)assert.ok(html.indexOf('post-card__content')<html.indexOf('post-card__footer'));
  }
  assert.equal(requests,0);

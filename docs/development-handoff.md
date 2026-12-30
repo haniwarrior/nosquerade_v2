@@ -1,5 +1,11 @@
 # 次セッションへの開発引き継ぎ
 
+## 絵文字プレビュー
+
+[共通の操作と配置](custom-emoji.md#受信リアクションと設定一覧の拡大表示)は EmojiPreview.tsx に集約。PostBody は送信ボタンでも使うため、kind 番号だけで拡大を有効にせず、ReactionBody の ReceivedEmoji コンテキストで区別する。本文と記事では emojiText で書記素単位に判定し、MAX_BODY_TOKENS を超える絵文字は通常テキストとして残す。省略計測中は文字列を分割しない。プレビューは画像の自然寸法比と画面の空きからサイズを決め、親の overflow を解除しない。
+
+Vite を 127.0.0.1:5129 で起動し、Playwright の Chromium で `node tests/received-emoji.mjs` を実行する。タッチは模擬 PointerEvent。既存の custom-emoji-ui.html、emoji-set.html、kind7-ui.html でもピッカー、セット、送信ボタンを確認する。
+
 ## NIP-05ユーザーページ
 
 [ルートと照合](user-pages.md#nip-05アドレス)は navigation.tsx と useAddressPage を参照。Cloudflare の %40 転送を考慮する。アドレスの解決とプロフィールの一致確認を分け、両方が終わるまで投稿取得を開始しない。解決時に作った UserPageQuery はフックが所有し、UserPage では借用する。離脱時の中止と公開鍵別キャッシュを維持する。nostr.json の relays は使用しない。
