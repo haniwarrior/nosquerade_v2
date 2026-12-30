@@ -1,3 +1,4 @@
+import {AddressStatus,useAddressPage} from './user/addressPage';
 import {EmojiSetContext} from './components/EmojiSetBody';
 import {RelayPage,type RelayHistory} from './components/RelayPage';
 import {RelayContext} from './components/RelayLink';
@@ -132,7 +133,9 @@ export function App({ getAwards,refreshFeed,openRelay,queryAround,queryTag,prefe
 
   const pageCache=useRef(new Map<string,UserPageState>());
   useEffect(()=>{zapController?.close();},[zapController,route.path]);
-  const viewingPage=!!route.relay||!!route.around||!!route.key||!!route.event||!!route.tag;
+  const addressPage=useAddressPage(route.address,route.id,getProfileInfo,createUserPageQuery,route.restorePosition);
+  const userKey=route.key??addressPage.ready?.pubkey;
+  const viewingPage=!!route.address||!!route.relay||!!route.around||!!route.key||!!route.event||!!route.tag;
   const viewingPageRef=useRef(viewingPage);viewingPageRef.current=viewingPage;
   const kotatsu=useSyncExternalStore(composer?.subscribe??noSubscribe,()=>composer?.getSnapshot().kotatsu??false,()=>false);
   useLayoutEffect(()=>{document.documentElement.dataset.kotatsu=kotatsu?'on':'off';},[kotatsu]);
@@ -323,7 +326,7 @@ export function App({ getAwards,refreshFeed,openRelay,queryAround,queryTag,prefe
         }}/>}
       {composer&&<ComposerSurface followKeys={accountState?.follow.keys} profileLookup={getProfileInfo} pollComposer={pollComposer} inlineHidden={viewingPage||!!panel} request={composeRequest} controller={composer} header={header} blocked={!!ratingWarning||!!swipeAction||viewingPage||!!panel||detailState.open||!!users||!!media||!!emoji||!!pollResult} onAcquire={holdMedia} onRelease={releaseMedia}/>}
       {composeError&&!detailState.open&&<p role="alert" className="composer__error">{composeError}</p>}
-      {route.key&&!panel&&!route.edit&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><UserPage onEdit={accountState?.pubkey===route.key&&profileEditPorts?()=>route.openEditor(route.key!):undefined} followController={followController} onAcquire={holdMedia} onRelease={releaseMedia} key={route.key} pubkey={route.key} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/></>}
+      {(userKey||route.address)&&!panel&&!route.edit&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div>{userKey?<UserPage resolvedQuery={addressPage.ready?.query} onEdit={accountState?.pubkey===userKey&&profileEditPorts?()=>route.openEditor(userKey!):undefined} followController={followController} onAcquire={holdMedia} onRelease={releaseMedia} key={userKey} pubkey={userKey} cache={pageCache.current} profileLookup={getProfileInfo} seed={notes} createQuery={createUserPageQuery} card={{viewer:accountState?.pubkey,getKnownEvent,getQuote,profileLookup:getProfileInfo,onReply:openReply,onQuote:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'quote');},onRepost:(r,o,el)=>{detailOpener.current=el;detail.open(r,o,'repost');},prefetchAuthor:true,quoteEnabled:true}}/>:<AddressStatus page={addressPage} open={route.open}/>}</>}
       {route.relay&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div>
        {route.relay.url&&openRelay?<RelayPage key={(accountState?.pubkey??'')+route.id} url={route.relay.url} id={route.id} cache={relayCache} open={openRelay} onResolved={pageReady} blocked={!!(detailState.open||users||media||emoji||pollResult||swipeAction)} card={pageCard}/>:<p role="alert" className="empty">不正または対応対象外のリレーURLです。</p>}</>}
       {route.around&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><h2 className="post-card hashtag-title">前後のタイムライン</h2>

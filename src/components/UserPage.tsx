@@ -23,7 +23,7 @@ export {About} from './About';
 export type PageTransport=Pick<UserPageQuery,'info'|'posts'|'dispose'> & Partial<Pick<UserPageQuery,'profile'|'badges'>>;
 export type PageTransportFactory=(key:string)=>PageTransport;
 const defaultTransport:PageTransportFactory=key=>new UserPageQuery(key);
-export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease,onEdit}:{onEdit?:()=>void;pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
+export function UserPage({resolvedQuery,pubkey,cache,card,createQuery=defaultTransport,profileLookup,seed=[],followController,onAcquire,onRelease,onEdit}:{resolvedQuery?:PageTransport;onEdit?:()=>void;pubkey:string;followController?:FollowController;onAcquire?:()=>void;onRelease?:()=>void;profileLookup?:ProfileInfoLookup;seed?:readonly Note[];createQuery?:PageTransportFactory;cache:Map<string,UserPageState>;card:Omit<ComponentProps<typeof PostCard>,'note'>}){
  const menus=useMemo(()=>new SwipeMenuController(()=>()=>{}),[]);
  useSwipeMenuDismiss(menus,true,JSON.stringify([pubkey,card.viewer]));
  const muteDisplay=useMuteDisplay(pubkey);
@@ -32,17 +32,17 @@ export function UserPage({pubkey,cache,card,createQuery=defaultTransport,profile
  const latest=useRef(state);latest.current=state;
  const [busy,setBusy]=useState(false),[error,setError]=useState<string>(),query=useRef<PageTransport|undefined>(undefined),job=useRef<AbortController|undefined>(undefined);
  useEffect(()=>{
-  const q=createQuery(pubkey);query.current=q;let profileJob=new AbortController();
+  const q=resolvedQuery??createQuery(pubkey);query.current=q;let profileJob=new AbortController();
   let revision=profileLookup?.revision?.();
   function refresh(){profileJob.abort();profileJob=new AbortController();const signal=profileJob.signal;
    if(profileLookup)void profileLookup({pubkey},signal,{refresh:true,priority:0,fetch:q.profile?(_r,s)=>q.profile!(s):undefined}).then(value=>{if(!signal.aborted&&!profileLookup.peek)setInfo(value);},()=>{});
    else void q.info(signal).then(value=>{if(!signal.aborted)setInfo(old=>value??old);},()=>{});
   }
   const update=()=>{setInfo(profileLookup?.peek?.(pubkey));const next=profileLookup?.revision?.();if(next!==revision){revision=next;refresh();}};
-  const off=profileLookup?.subscribe?.(pubkey,update);if(profileLookup)update();refresh();
+  const off=profileLookup?.subscribe?.(pubkey,update);if(profileLookup)update();if(!resolvedQuery)refresh();
   if(!state.loaded)void load(q);
-  return ()=>{profileJob.abort();job.current?.abort();off?.();q.dispose();query.current=undefined;};
- },[pubkey,profileLookup,createQuery]);
+  return ()=>{profileJob.abort();job.current?.abort();off?.();if(!resolvedQuery)q.dispose();query.current=undefined;};
+ },[pubkey,profileLookup,createQuery,resolvedQuery]);
  useEffect(()=>{if(latest.current.loaded)return;const controller=new AbortController();void verifiedUserPosts(pubkey,seed,controller.signal).then(notes=>{if(!controller.signal.aborted&&notes.length)setState(previous=>({...previous,notes:mergeUserPosts(pubkey,previous.notes,notes)}));});return ()=>controller.abort();},[pubkey,seed]);
  useEffect(()=>{saveUserPage(cache,pubkey,state);},[cache,pubkey,state]);
  async function load(q=query.current){if(!q||job.current&&!job.current.signal.aborted)return;const controller=new AbortController();job.current=controller;setBusy(true);setError(undefined);

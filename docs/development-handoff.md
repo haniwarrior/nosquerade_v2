@@ -1,5 +1,13 @@
 # 次セッションへの開発引き継ぎ
 
+## NIP-05ユーザーページ
+
+[ルートと照合](user-pages.md#nip-05アドレス)は navigation.tsx と useAddressPage を参照。Cloudflare の %40 転送を考慮する。アドレスの解決とプロフィールの一致確認を分け、両方が終わるまで投稿取得を開始しない。解決時に作った UserPageQuery はフックが所有し、UserPage では借用する。離脱時の中止と公開鍵別キャッシュを維持する。nostr.json の relays は使用しない。
+
+表示の条件は最新の署名済み kind:0 との一致。有限取得の Promise.all、EOSE、探索や応答猶予の完了を待たせない。UserPageQuery の途中結果は ProfileRepository で検証し、キャッシュ復元と同じ通知経路から useAddressPage で再判定する。表示後も照会を作り直さず、新版での不一致を検出する。投稿一覧は探索後に取得する。
+
+`tests/nip05.test.ts` と、本番ビルドのプレビューを 127.0.0.1:5129 で起動して `node tests/nip05-page.mjs` を実行する。後者は Playwright と Chromium が必要。外部 HTTP とリレーは模擬する。
+
 ## リレータイムライン
 
 [リレータイムライン仕様](relay-timeline.md)を参照。新しい本文表示では共通の PostBody または RelayText を使用する。URL の検出と実接続の両方で publicRelay の制約を維持する。閲覧用購読をホームの read/write 設定に混ぜない。購読 kind は timelinePlan に従う。tests/relay-feed.test.ts と tests/relay-page.mjs で共有接続、ゲスト、認証要求、テーマ、履歴と更新を確認する。

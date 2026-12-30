@@ -62,3 +62,24 @@ test('kind0 padded emoji URLs render in the visible modal row and follow list wi
   assert.deepEqual(profileInfo(event)?.emojis,[]);assert.doesNotMatch(markup(profileInfo(event)),/class="profile-emoji"/);
  }
 });
+
+test('NIP-05 progress only exposes verified newer metadata and preserves it on partial completion',async()=>{
+ const repo=new ProfileRepository(async()=>undefined);
+ const event=await signer.signEvent({kind:0,created_at:100,tags:[],content:JSON.stringify({nip05:'alice@example.com'})});
+ const older=await signer.signEvent({kind:0,created_at:90,tags:[],content:'{}'});
+ const ref={pubkey:key};
+ let updates=0;
+ const changed=new Promise<void>(resolve=>repo.subscribe(key,()=>{updates++;resolve();}));
+ try{
+  const info=await repo.getInfo(ref,signal(),{address:'alice@example.com',fetch:async(_,s,progress)=>{
+   progress({...event,created_at:110,content:'{}'});
+   progress(event);
+   await changed;
+   assert.equal(repo.getInfo.peekVerified?.(key)?.nip05,'alice@example.com');
+   progress(older);
+   return {complete:false};
+  }});
+  assert.equal(info?.nip05,'alice@example.com');
+  assert.equal(updates,1);
+ }finally{repo.dispose();}
+});

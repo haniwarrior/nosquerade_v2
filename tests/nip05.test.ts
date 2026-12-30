@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Nip05Verifier,NIP05_LIMITS,nip05Label,nip05Target,verifyNip05,validPublicKey} from '../src/profile/nip05';
+import {nip05Route,canonicalAddress,Nip05Verifier,NIP05_LIMITS,nip05Label,nip05Target,verifyNip05,validPublicKey} from '../src/profile/nip05';
 const key='79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const other='c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5';
 const signal=()=>new AbortController().signal,tick=()=>new Promise<void>(r=>setImmediate(r));
@@ -59,4 +59,34 @@ test('foreground preemption resumes the background consumer and ignores the abor
  pending[0].resolve(new Response(JSON.stringify({names:{a:key}})));await tick();assert.equal(verifier.peek(key,'a@bbb.com'),'unverified');
  pending[2].resolve(new Response(JSON.stringify({names:{modal:key}})));assert.equal(await modal,'success');assert.equal(await same,'success');await tick();assert.equal(pending.length,4);assert.match(pending[3].url,/name=a/);
  pending[3].resolve(new Response('{}'));assert.equal(await a,'failed');controls[1].abort();assert.equal(await b,'unverified');
+});
+
+test('address paths are strict single segments, not assets, local hosts or existing routes',()=>{
+ for(const path of ['/','/settings','/npub1abc','/note1abc','/around/foo','/relay/example.com','/#tag','/icons/a.png','/index.html','/app.js','/robots.txt','/favicon.ico','/a@127.1','/0x7f000001','/localhost','/x.internal','/x.home.arpa','/x.localdomain','/a@x.local','/x.sslip.io','/alice@user@example.com','/a@foo.com:443','/foo.com/','/foo.com/a','/a%2540foo.com','/a%40foo%2ecom','/a%40foo%40example.com','/x%ZZ.com','/A@foo.com','/@foo.com','/a@foo.com?x'])assert.equal(nip05Route(path),undefined,path);
+ assert.equal(nip05Route('/alice%40example.com'),'alice@example.com');
+ assert.equal(nip05Route('/alice@example.com'),'alice@example.com');
+ assert.equal(nip05Route('/a.b-c_1@Nostr.Example.COM'),'a.b-c_1@nostr.example.com');
+ assert.equal(nip05Route('/nostr.example.com'),'_@nostr.example.com');
+ assert.equal(nip05Route('/example.com'),nip05Route('/_@EXAMPLE.COM'));
+ assert.notEqual(nip05Route('/example.com'),nip05Route('/alice@example.com'));
+ assert.equal(canonicalAddress('example.com'),undefined);
+});
+test('address lookup shares jobs and bounded results with profile verification, retry bypasses cache',async()=>{
+ let requests=0;
+ const v=new Nip05Verifier(async url=>{
+  requests++;assert.equal(url,'https://example.com/.well-known/nostr.json?name=_');
+  return mock({names:{_:requests===1?key:other}})(url);
+ });
+ const [result,match]=await Promise.all([v.resolve(nip05Route('/example.com')!,signal()),v.request(key,'_@EXAMPLE.COM',signal())]);
+ assert.deepEqual(result,{status:'found',pubkey:key});assert.equal(match,'success');
+ assert.equal(await v.request(other,'_@example.com',signal()),'failed');assert.equal(requests,1);
+ assert.deepEqual(await v.resolve('_@example.com',signal(),0,true),{status:'found',pubkey:other});
+ assert.equal(v.peek(key,'_@example.com'),'failed');assert.equal(requests,2);
+});
+test('address transport, missing name, malformed response and cancellation are distinct',async()=>{
+ for(const [fetcher,status] of [[mock({},503),'offline'],[mock({names:{}}),'missing'],[mock({names:{alice:key.toUpperCase()}}),'invalid'],[mock({}),'invalid'],[async()=>new Response('{'),'invalid']] as const){
+  assert.equal((await new Nip05Verifier(fetcher).resolve('alice@example.com',signal())).status,status);
+ }
+ const ctrl=new AbortController();ctrl.abort();
+ assert.equal((await new Nip05Verifier(mock({})).resolve('alice@example.com',ctrl.signal)).status,'cancelled');
 });

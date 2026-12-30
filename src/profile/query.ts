@@ -10,8 +10,8 @@ import {RelayHintBudget} from '../nostr/relayHint';
 import {aborted} from '../nostr/repository';
 import {validProfileContent,profileInfo,type ProfileInfo} from './data';
 export type ProfileLookup=((reference:ProfileReference,signal:AbortSignal)=>Promise<string|undefined>) & {peekInfo?:(key:string)=>ProfileInfo|undefined;subscribe?:(key:string,fn:()=>void)=>()=>void};
-export interface ProfileOptions {priority?:number;refresh?:boolean;fetch?:(reference:ProfileReference,signal:AbortSignal)=>Promise<ProfileFetch>}
-export type ProfileInfoLookup=((reference:ProfileReference,signal:AbortSignal,options?:ProfileOptions)=>Promise<ProfileInfo|undefined>) & {revision?:()=>number;peek?:(key:string)=>ProfileInfo|undefined;subscribe?:(key:string,fn:()=>void)=>()=>void};
+export interface ProfileOptions {force?:boolean;address?:string;priority?:number;refresh?:boolean;fetch?:(reference:ProfileReference,signal:AbortSignal,progress:(event:Note)=>void)=>Promise<ProfileFetch>}
+export type ProfileInfoLookup=((reference:ProfileReference,signal:AbortSignal,options?:ProfileOptions)=>Promise<ProfileInfo|undefined>) & {revision?:()=>number;peekVerified?:(key:string)=>ProfileInfo|undefined;peek?:(key:string)=>ProfileInfo|undefined;subscribe?:(key:string,fn:()=>void)=>()=>void};
 export interface ProfileFetch {event?:Note;complete:boolean}
 let profileSequence=0;
 /** Latest verified metadata observed before all relays finish or the deadline. */

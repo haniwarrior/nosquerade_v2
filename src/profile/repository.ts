@@ -1,3 +1,4 @@
+import {canonicalAddress} from './nip05';
 import {safeProfileInfo,profileInfo,validProfileContent,type ProfileInfo} from './data';
 import type {ProfileInfoLookup,ProfileLookup,ProfileOptions,ProfileFetch} from './query';
 import type {ProfileReference} from '../post/body';
@@ -21,16 +22,18 @@ export class ProfileRepository{
  subscribe=(key:string,fn:()=>void)=>{let set=this.listeners.get(key);if(!set)this.listeners.set(key,set=new Set());set.add(fn);return ()=>{set!.delete(fn);if(!set!.size)this.listeners.delete(key);};};
  private emit(key:string){this.listeners.get(key)?.forEach(fn=>fn());}
  peek=(key:string)=>{const entry=this.cache.get(key);return entry&&(!entry.event||!isExpired(entry.event))?entry.info:undefined;};
+ peekVerified=(key:string)=>this.cache.get(key)?.event?this.peek(key):undefined;
  get:ProfileLookup=Object.assign(async(reference:ProfileReference,signal:AbortSignal)=>(await this.getInfo(reference,signal,{priority:2}))?.label,{peekInfo:this.peek,subscribe:this.subscribe});
  revision=()=>this.epoch;
- getInfo:ProfileInfoLookup=Object.assign((reference:ProfileReference,signal:AbortSignal,options?:ProfileOptions)=>this.request(reference,signal,options),{peek:this.peek,subscribe:this.subscribe,revision:this.revision});
+ getInfo:ProfileInfoLookup=Object.assign((reference:ProfileReference,signal:AbortSignal,options?:ProfileOptions)=>this.request(reference,signal,options),{peek:this.peek,peekVerified:this.peekVerified,subscribe:this.subscribe,revision:this.revision});
  private async request(reference:ProfileReference,signal:AbortSignal,options:ProfileOptions={}){
   const epoch=this.epoch;if(this.disposed||signal.aborted)throw aborted();if(!validKey(reference.pubkey))return;
   await this.hydration;if(epoch!==this.epoch||signal.aborted||this.disposed)throw aborted();
   const key=reference.pubkey,cached=this.cache.get(key),now=Date.now(),info=this.peek(key);
   if(cached){this.cache.delete(key);this.cache.set(key,cached);cached.usedAt=now;
-   if(cached.failedAt&&now-cached.failedAt<(options.refresh?15000:60000))return info;
-   if((!cached.event||!isExpired(cached.event))&&cached.checkedAt&&now-cached.checkedAt<(options.refresh?30000:info?300000:60000))return info;
+   const refresh=options.force||options.address&&(!cached.event||canonicalAddress(info?.nip05??'')!==options.address);
+   if(!refresh&&cached.failedAt&&now-cached.failedAt<(options.refresh?15000:60000))return info;
+   if(!refresh&&(!cached.event||!isExpired(cached.event))&&cached.checkedAt&&now-cached.checkedAt<(options.refresh?30000:info?300000:60000))return info;
   }
   const rank=options.priority??2;let job=this.jobs.get(key);
   if(job?.controller.signal.aborted){this.jobs.delete(key);job=undefined;}
@@ -51,13 +54,29 @@ export class ProfileRepository{
  private drain(){
   if(this.active||this.disposed)return;this.waiting.sort((a,b)=>priority(a)-priority(b));const job=this.waiting.shift();if(!job)return;this.active=job;const attempt=++job.attempt;
   const valid=()=>!this.disposed&&attempt===job.attempt&&!job.controller.signal.aborted;
-  Promise.resolve().then(()=>{if(!valid())throw aborted();return (job.fetch??this.lookup)(job.reference,job.controller.signal);}).then(async value=>{
+  const accept=async(event:Note,complete:boolean,intermediate=false)=>{
+   const key=job.reference.pubkey;
+   if(!valid()||event.kind!==0||event.pubkey!==key||!validProfileContent(event)||isExpired(event))return false;
+   const old=this.cache.get(key)?.event;
+   if(!intermediate&&old?.id===event.id&&!isExpired(old)){
+    this.confirm(key,complete);
+    return true;
+   }
+   if(intermediate&&old&&!newer(event,old))return false;
+   if(!await verifiedEvent(event)||!valid())return false;
+   this.remember(key,profileInfo(event),event,complete,undefined,undefined,intermediate);
+   return true;
+  };
+  const progress=(event:Note)=>{void accept(event,false,true);};
+  Promise.resolve().then(()=>{
+   if(!valid())throw aborted();
+   return job.fetch?job.fetch(job.reference,job.controller.signal,progress):this.lookup(job.reference,job.controller.signal);
+  }).then(async value=>{
    if(!valid())return;let result:ProfileInfo|undefined;
    if(value&&typeof value==='object'&&'complete' in value){
-    const event=value.event;let accepted=false;
-    if(event&&event.kind===0&&event.pubkey===job.reference.pubkey&&validProfileContent(event)&&!isExpired(event)&&await verifiedEvent(event)){
-     if(!valid())return;this.remember(job.reference.pubkey,profileInfo(event),event,value.complete);accepted=true;
-    }
+    const event=value.event;
+    const accepted=event&&await accept(event,value.complete);
+    if(!valid())return;
     if(!accepted)this.confirm(job.reference.pubkey,value.complete&&!event);
     result=this.peek(job.reference.pubkey);
    }else result=this.remember(job.reference.pubkey,value as ProfileInfo|string|undefined,undefined,true);
@@ -67,12 +86,13 @@ export class ProfileRepository{
   });
  }
  private confirm(key:string,complete:boolean){const entry=this.cache.get(key);if(entry){if(complete){entry.checkedAt=Date.now();entry.failedAt=0;}else entry.failedAt=Date.now();this.schedule();}else this.remember(key,undefined,undefined,complete);}
- private remember(key:string,value:ProfileInfo|string|undefined,event?:Note,complete=true,checkedAt=Date.now(),usedAt=Date.now()){
+ private remember(key:string,value:ProfileInfo|string|undefined,event?:Note,complete=true,checkedAt=Date.now(),usedAt=Date.now(),intermediate=false){
   const old=this.cache.get(key);if(event&&old?.event&&!newer(event,old.event)){
+   if(intermediate)return old.info;
    if(complete){old.checkedAt=checkedAt;old.failedAt=0;}else old.failedAt=Date.now();old.usedAt=usedAt;this.schedule();return old.info;
   }
   const info=safeProfileInfo(value),bytes=new TextEncoder().encode(JSON.stringify(event?{event,info}:info)??'').length+256;
-  if(old)this.bytes-=old.bytes;this.cache.delete(key);this.cache.set(key,{info,event:event?structuredClone(event):undefined,checkedAt:complete?checkedAt:old?.checkedAt??0,failedAt:complete?0:Date.now(),usedAt,bytes});this.bytes+=bytes;
+  if(old)this.bytes-=old.bytes;this.cache.delete(key);this.cache.set(key,{info,event:event?structuredClone(event):undefined,checkedAt:complete?checkedAt:old?.checkedAt??0,failedAt:intermediate?old?.failedAt??0:complete?0:Date.now(),usedAt,bytes});this.bytes+=bytes;
   while(this.cache.size>this.maxCount||this.bytes>this.maxBytes){const oldest=this.cache.keys().next().value!;this.bytes-=this.cache.get(oldest)!.bytes;this.cache.delete(oldest);this.emit(oldest);}
   if(old?.info!==info)this.emit(key);if(event)this.schedule();return info;
  }

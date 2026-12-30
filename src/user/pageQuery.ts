@@ -1,3 +1,4 @@
+import {canonicalAddress} from '../profile/nip05';
 import {recordEventSource} from '../nostr/eventSource';
 import {BadgeReader,type BadgeFilter,type BadgePage} from './badges';
 import {responseGrace} from '../nostr/grace';
@@ -31,14 +32,14 @@ export class UserPageQuery{
   this.events=new EventRepository(()=>undefined,eventLookup(this.rx,this.timeoutMs));this.generic=new GenericRepostResolver(this.events.getPreview,this.events.peek);
  }
  dispose(){this.discovery?.controller.abort();this.generic.dispose();this.events.dispose();this.rx.dispose();}
- private query(kinds:number[],limit:number,until:number,signal:AbortSignal,urls=this.urls,tolerateMissing=false){
-  return finitePage(this.rx,urls,this.timeoutMs,{authors:[this.key]},kinds,limit,until,signal,tolerateMissing);
+ private query(kinds:number[],limit:number,until:number,signal:AbortSignal,urls=this.urls,tolerateMissing=false,evidence?:Promise<void>,progress?:(event:Note)=>void){
+  return finitePage(this.rx,urls,this.timeoutMs,{authors:[this.key]},kinds,limit,until,signal,tolerateMissing,undefined,evidence,progress);
  }
- async discover(signal:AbortSignal){
+ async discover(signal:AbortSignal,evidence?:Promise<void>){
   if(signal.aborted)throw new DOMException('Aborted','AbortError');if(this.discovered)return;
   if(!this.discovery||this.discovery.controller.signal.aborted){
    const controller=new AbortController();const task={controller,users:0,promise:Promise.resolve()};
-   task.promise=(async()=>{const {events}=await this.query([10002],3,Math.floor(Date.now()/1000)+600,controller.signal,[...this.bootstrap],true);if(controller.signal.aborted)return;let latest:Note|undefined;for(const e of events)latest=latestEvent(latest,e,this.key,10002);this.urls=discoveryRelays(this.bootstrap,latest);this.rx.setDefaultRelays(this.urls.map(url=>({url,read:true,write:false})));this.discovered=true;})();this.discovery=task;
+   task.promise=(async()=>{const {events}=await this.query([10002],3,Math.floor(Date.now()/1000)+600,controller.signal,[...this.bootstrap],true,evidence);if(controller.signal.aborted)return;let latest:Note|undefined;for(const e of events)latest=latestEvent(latest,e,this.key,10002);this.urls=discoveryRelays(this.bootstrap,latest);this.rx.setDefaultRelays(this.urls.map(url=>({url,read:true,write:false})));this.discovered=true;})();this.discovery=task;
   }
   const task=this.discovery;task.users++;
   await new Promise<void>((resolve,reject)=>{let done=false;const finish=(error?:unknown)=>{if(done)return;done=true;signal.removeEventListener('abort',abort);if(!--task.users&&!this.discovered)task.controller.abort();error?reject(error):resolve();};const abort=()=>finish(new DOMException('Aborted','AbortError'));signal.addEventListener('abort',abort,{once:true});task.promise.then(()=>finish(),finish);});
@@ -65,7 +66,33 @@ export class UserPageQuery{
   });
   return this.badgeReader.load(count,signal,cache);
  }
- async profile(signal:AbortSignal):Promise<ProfileFetch>{await this.discover(signal);const result=await this.query([0],3,Math.floor(Date.now()/1000)+600,signal,this.urls,true);let latest:Note|undefined;for(const e of result.events)if(validProfileContent(e))latest=latestEvent(latest,e,this.key,0);return {event:latest,complete:result.complete};}
+ async profile(signal:AbortSignal,address?:string,progress?:(event:Note)=>void):Promise<ProfileFetch>{
+  let matched!:()=>void;
+  const evidence=new Promise<void>(resolve=>{matched=resolve;});
+  let latest:Note|undefined;
+  const receive=(event:Note)=>{
+   if(!validProfileContent(event)||latestEvent(latest,event,this.key,0)!==event)return;
+   latest=event;
+   progress?.(event);
+   if(address&&canonicalAddress(profileInfo(event)?.nip05??'')===address)matched();
+  };
+  const readGroup=(urls:string[])=>this.query([0],3,Math.floor(Date.now()/1000)+600,signal,urls,true,address?evidence:undefined,receive);
+  if(!address||this.discovered){
+   await this.discover(signal);
+   const result=await readGroup(this.urls);
+   return {event:latest,complete:result.complete};
+  }
+  const initial=[...this.bootstrap];
+  const known=new Set(initial.map(url=>new URL(url).href));
+  const [first,extra]=await Promise.all([
+   readGroup(initial),
+   this.discover(signal,evidence).then(()=>{
+    const added=this.urls.filter(url=>!known.has(new URL(url).href));
+    return added.length?readGroup(added):undefined;
+   }),
+  ]);
+  return {event:latest,complete:first.complete&&(!extra||extra.complete)};
+ }
  async info(signal:AbortSignal):Promise<ProfileInfo|undefined>{const result=await this.profile(signal);return result.event?profileInfo(result.event):undefined;}
  async posts(until:number,seen:ReadonlySet<string>,signal:AbortSignal):Promise<UserPostsPage>{
   await this.discover(signal);
@@ -82,7 +109,7 @@ export class UserPageQuery{
 export interface TimeSlice {
  since:number; remaining:number; counts:Map<string,number>; limited:boolean; responded:boolean;
 }
-export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false,slice?:TimeSlice):Promise<{events:Note[];complete:boolean;emptyReason?:"invalid"|"partial"|"offline"}>{
+export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false,slice?:TimeSlice,evidence?:Promise<void>,progress?:(event:Note)=>void):Promise<{events:Note[];complete:boolean;emptyReason?:"invalid"|"partial"|"offline"}>{
   const matches=(event:Note)=>Array.isArray(filter)?filter.some(f=>f.kinds.includes(event.kind)&&
    (!f.authors||f.authors.includes(event.pubkey))&&(!f.ids||f.ids.includes(event.id))&&
    (!f['#d']||f['#d'].includes(event.tags.find(t=>t[0]==='d')?.[1]??''))):'authors' in filter?slice?event.created_at>=slice.since&&(!filter.authors.length||filter.authors.includes(event.pubkey)):event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
@@ -91,6 +118,7 @@ export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{aut
    const id='u'+(++sequence),eose=new Set<string>(),req=createRxBackwardReq(id),group=new Subscription(),events=new Map<string,Note>();let done=false,bytes=0;
    let raw=false,limited=false;
    const grace=responseGrace(()=>finish());
+   void evidence?.then(()=>{if(!done)grace.start();});
    const finish=(error?:Error)=>{
     if(done)return;
     done=true;grace.cancel();clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();
@@ -119,7 +147,7 @@ export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{aut
    group.add(rx.use(req,{on:{relays:urls}}).subscribe({next:({event,from})=>{
     if(!matches(event)||!kinds.includes(event.kind)||event.created_at>until||isExpired(event)||events.has(event.id))return;
     bytes+=new TextEncoder().encode(JSON.stringify(event)).length;
-    if(bytes>LIST_BYTES||events.size>=limit*urls.length){limited=true;finish(Error('取得上限に達しました。'));return;}if(slice)recordEventSource(event,from);events.set(event.id,event);grace.start();
+    if(bytes>LIST_BYTES||events.size>=limit*urls.length){limited=true;finish(Error('取得上限に達しました。'));return;}if(slice)recordEventSource(event,from);events.set(event.id,event);progress?.(event);grace.start();
    },complete:()=>queueMicrotask(()=>finish(urls.every(url=>eose.has(new URL(url).href))?undefined:Error('リレーの応答が完了しませんでした。再試行してください。'))),error:()=>finish(Error('投稿を取得できませんでした。'))}));
    req.emit(Array.isArray(filter)?filter.map(f=>({...f,until})):({...('authors' in filter&&slice&&!filter.authors.length?{}:filter),kinds,limit,until,...(slice?{since:slice.since}:{})}));req.over();
   });
