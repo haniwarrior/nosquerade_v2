@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {WebSocket,WebSocketServer} from 'ws';
-import {createRxNostr} from 'rx-nostr';
+import {createRxNostr,createRxForwardReq,Nip11Registry} from 'rx-nostr';
 import {seckeySigner} from '@rx-nostr/crypto';
 import {initialAround,nextSpan,aroundQuery,type AroundState} from '../src/nostr/around';
 import {npub} from '../src/account/nip07';
@@ -18,14 +18,15 @@ const note=(dt:number,content='test',tags:string[][]=[])=>by.signEvent({kind:1,c
 type Filter={since:number;until:number;authors?:string[];limit:number;kinds:number[]};
 async function fixture(){
  const requests:Filter[]=[],events:Note[]=[];
- const status={fail:false,open:false,authors:[author],silent:false,scope:'all' as 'all'|'none',closed:0};
+ const status={delay:0,fail:false,open:false,authors:[author],silent:false,scope:'all' as 'all'|'none',closed:0};
  const server=createServer((_q,r)=>r.end('{}')),ws=new WebSocketServer({server});
- ws.on('connection',s=>s.on('message',raw=>{
+ ws.on('connection',s=>s.on('message',async raw=>{
   const [op,id,f]=JSON.parse(String(raw));
   if(op==='CLOSE'){status.closed++;return;}
   if(op!=='REQ')return;
   requests.push(f);
   if(status.silent)return;
+  if(status.delay)await new Promise(resolve=>setTimeout(resolve,status.delay));
   if(status.fail){s.send(JSON.stringify(['CLOSED',id,'error']));return;}
   const eligible=events.filter(n=>n.created_at>=f.since&&n.created_at<=f.until).sort((a,b)=>b.created_at-a.created_at);
   for(const e of eligible.slice(0,f.limit))s.send(JSON.stringify(['EVENT',id,e]));
@@ -37,7 +38,7 @@ async function fixture(){
  const urls=[url];rx.setDefaultRelays(urls);
  const query=aroundQuery(rx,()=>({owner,urls,authors:status.authors,open:status.open,reply:{scope:status.scope,includeOwn:true},mention:{scope:status.scope,includeOwn:true}}),async()=>{throw Error('unexpected lookup');},()=>undefined);
  const load=(s:AroundState,d:'initial'|'older'|'newer',signal=new AbortController().signal)=>query(anchor,s,d,signal);
- return {status,requests,events,load,url,urls,dispose(){rx.dispose();ws.clients.forEach(c=>c.terminate());ws.close();server.close();}};
+ return {rx,status,requests,events,load,url,urls,dispose(){rx.dispose();ws.clients.forEach(c=>c.terminate());ws.close();server.close();}};
 }
 test('outer repost time spans midnight, inclusive hour edges, now and disjoint manual windows',()=>{
  const s=initialAround(anchor);
@@ -112,4 +113,73 @@ test('bounded history retains the exact outer event, skips muted anchors and reo
  const large=notes.slice(0,100).map(e=>({...e,content:'x'.repeat(60000)}));
  const clipped=trimAround({...state,notes:[...large,anchor]},anchor,'newer');
  assert.ok(clipped.bytes<=4*1024*1024&&clipped.state.notes.length<101);
+});
+
+test('dense relay plus silent peer retains verified rows and a resumable boundary at the direction deadline',async()=>{
+ const f=await fixture(),silent=await fixture();
+ try{
+  silent.status.silent=true;f.urls.push(silent.url);
+  for(let i=0;i<116;i++)f.events.push(await note(i+1,'near '+i));
+  const state=await f.load(initialAround(anchor),'newer');
+  assert.ok(state.newer.pending);
+  assert.match(state.newer.warning!,/取得上限/);
+  assert.doesNotMatch(state.newer.warning!,/取得できませんでした/);
+  assert.ok(state.notes.length>1);
+  silent.status.silent=false;
+  const resumed=await f.load(state,'newer');
+  assert.equal(resumed.newer.at,t+3600);
+  assert.equal(resumed.notes.length,117);
+ }finally{f.dispose();silent.dispose();}
+});
+
+test('fresh and reloaded ranges show posts from saturated batches before manual continuation',async()=>{
+ const f=await fixture();
+ try{
+  for(let i=1;i<=60;i++)for(const sign of [-1,1])f.events.push(await note(sign*i,'x'.repeat(18000)));
+  for(let attempt=0;attempt<2;attempt++){
+   const state=await f.load(initialAround(anchor),'initial');
+   assert.ok(state.older.pending&&state.newer.pending);
+   const next=await f.load(state,'newer');
+   assert.ok(state.notes.some(e=>e.created_at<t));
+   assert.ok(state.notes.some(e=>e.created_at>t));
+   assert.equal(new Set(next.notes.map(e=>e.id)).size,next.notes.length);
+  }
+ }finally{f.dispose();}
+});
+
+test('cold startup subscriptions do not consume the response timeout before either around REQ is sent',async()=>{
+ const f=await fixture();
+ const busy:import('rxjs').Subscription[]=[];
+ try{
+  Nip11Registry.set(f.url,{limitation:{max_subscriptions:4}});
+  f.events.push(await note(-10),await note(10));
+  for(let i=0;i<4;i++){
+   const req=createRxForwardReq();
+   busy.push(f.rx.use(req).subscribe());
+   req.emit({kinds:[i+20]});
+  }
+  const release=()=>busy.forEach(sub=>sub.unsubscribe());
+  const timer=setTimeout(release,3700);
+  const first=await f.load(initialAround(anchor),'initial');
+  clearTimeout(timer);release();
+  const sent=f.requests.filter(r=>r.since!==undefined).length;
+  const next=await f.load(first,'older');
+  assert.equal(sent,2);
+  assert.equal(first.notes.length,3);
+  assert.equal(next.notes.length,3);
+ }finally{f.dispose();}
+});
+
+test('initial EVENT after the short response timeout renders both sides without a second REQ',async()=>{
+ const f=await fixture();
+ try{
+  f.status.delay=3900;
+  const before=await note(-1),after=await note(1);
+  f.events.push(before,after);
+  const state=await f.load(initialAround(anchor),'initial');
+  assert.deepEqual(state.notes.map(e=>e.id),[after.id,anchor.id,before.id]);
+  assert.equal(state.older.warning,undefined);
+  assert.equal(state.newer.warning,undefined);
+  assert.equal(f.requests.length,2);
+ }finally{f.dispose();}
 });

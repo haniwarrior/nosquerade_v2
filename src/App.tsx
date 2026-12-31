@@ -103,7 +103,7 @@ const unavailable: Lookup=async()=>{throw new LookupError('network');};
 import {PullRefresh,type RefreshFeed} from './timeline/PullRefresh';
 import {AwardContext,HeldAwards} from './components/AwardCard';
 import {encodeEventLink} from './post/eventLink';
-export function App({ getAwards,refreshFeed,openRelay,queryAround,queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {getAwards?:()=>import('./user/awards').Awards|undefined;refreshFeed?:RefreshFeed;openRelay?:OpenRelay;queryAround?:AroundQuery;queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
+export function App({ startFeeds,startup,getAwards,refreshFeed,openRelay,queryAround,queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {startFeeds?:()=>void;startup?:Promise<void>;getAwards?:()=>import('./user/awards').Awards|undefined;refreshFeed?:RefreshFeed;openRelay?:OpenRelay;queryAround?:AroundQuery;queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:window.scrollY;store.setAtTop(y<=8);};}),[store]);
   const ratings=useMemo(()=>ratingStorage??new RatingDatabase(),[ratingStorage]);
   useEffect(()=>()=>{if(!ratingStorage&&ratings instanceof RatingDatabase)ratings.close();},[ratings,ratingStorage]);
@@ -165,10 +165,12 @@ export function App({ getAwards,refreshFeed,openRelay,queryAround,queryTag,prefe
   const detailOpener=useRef<HTMLElement|undefined>(undefined);
   const accountState=useSyncExternalStore(account?.subscribe??noSubscribe,account?.getSnapshot??noAccount);
   const network=JSON.stringify([accountState?.pubkey,accountState?.relays,accountState?.relaysReady]);
+  const [started,setStarted]=useState(!startup);
+  useEffect(()=>{void startup?.then(()=>setStarted(true));},[startup]);
   const aroundHistory=useMemo(()=>new AroundHistory(),[network,accountState?.yaminabe]);
-  const aroundEntry=useMemo(()=>route.around?aroundHistory.get(route.id):undefined,[aroundHistory,route.id,route.around]);
+  const waitingForRelays=accountState?.relayMode==='nip65'&&!accountState.server.event&&['idle','loading'].includes(accountState.server.status);
   const parked=useMemo(()=>new Map<string,()=>void>(),[aroundHistory]);
-  useLayoutEffect(()=>route.around?store.holdUpdates():undefined,[store,route.around]);
+  useLayoutEffect(()=>route.around?store.holdUpdates():undefined,[store,route.path]);
   const relayCache=useMemo<RelayHistory>(()=>new Map(),[accountState?.pubkey]);
   const tagCache=useMemo(()=>new Map<string,UserPageState>(),[network]);
   const awardStore=getAwards?.();
@@ -198,6 +200,9 @@ export function App({ getAwards,refreshFeed,openRelay,queryAround,queryTag,prefe
   const holdMedia=useCallback(()=>store.pause(true),[store]);
   const closeMedia=useCallback(()=>setMedia(undefined),[]);
   const [panel,setPanel]=useState<AccountPanelKind>();
+  useEffect(()=>{
+    if(panel||!route.around?.id||!queryAround||started&&!accountState?.pubkey&&!accountState?.busy)startFeeds?.();
+  },[panel,route.around?.id,queryAround,started,accountState?.pubkey,accountState?.busy,startFeeds]);
   // Keep the feed mounted and buffer incoming notes while another screen is visible.
   const timelineScroll=useRef(0),muteScroll=useRef(0);
   function navigate(next:AccountPanelKind) {
@@ -330,7 +335,12 @@ export function App({ getAwards,refreshFeed,openRelay,queryAround,queryTag,prefe
       {route.relay&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div>
        {route.relay.url&&openRelay?<RelayPage key={(accountState?.pubkey??'')+route.id} url={route.relay.url} id={route.id} cache={relayCache} open={openRelay} onResolved={pageReady} blocked={!!(detailState.open||users||media||emoji||pollResult||swipeAction)} card={pageCard}/>:<p role="alert" className="empty">不正または対応対象外のリレーURLです。</p>}</>}
       {route.around&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><h2 className="post-card hashtag-title">前後のタイムライン</h2>
-       {aroundEntry&&queryAround&&accountState?.pubkey?<AroundPage key={route.id} entry={aroundEntry} id={route.id} cache={aroundHistory} query={queryAround} onResolved={pageReady} card={pageCard}/>:<p className="empty">移動元の投稿から開き直してください。</p>}</>}
+       {!route.around.id?<p className="empty" role="alert">前後のタイムラインのURLが正しくありません。</p>
+        :!started||(!accountState?.pubkey&&accountState?.busy)||accountState?.pubkey&&(accountState.relaysReady===false||waitingForRelays)?<p className="empty" role="status">読み込み中…</p>
+        :!accountState?.pubkey||!queryAround?<p className="empty">ログインが必要です。</p>
+        :<AroundPage key={JSON.stringify([route.id,route.around.id,network,accountState.yaminabe])}
+          startFeeds={startFeeds} anchorId={route.around.id} lookup={getEventPage??getEvent} waiting={feed?.status==='loading'}
+          id={route.id} cache={aroundHistory} query={queryAround} onResolved={pageReady} card={pageCard}/>}</>}
       {route.tag&&queryTag&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><HashtagPage key={network+route.tag} tag={route.tag} cache={tagCache} query={queryTag} onResolved={pageReady} card={pageCard}/></>}
       {route.event&&!panel&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><EventPage route={route.event} lookup={getEventPage??getEvent} onResolved={pageReady} restorePosition={route.restorePosition} network={network} card={pageCard}/></>}
       {route.edit&&route.key&&!panel&&account&&accountState?.pubkey===route.key&&profileEditPorts&&<><div className="panel-title page-navigation"><button onClick={route.back}>← 戻る</button></div><ProfileEditor key={route.key} owner={route.key} account={account} ports={profileEditPorts} onSaved={route.back} onCancel={route.back}/></>}

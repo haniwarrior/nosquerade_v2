@@ -107,7 +107,7 @@ export class UserPageQuery{
 }
 
 export interface TimeSlice {
- since:number; remaining:number; counts:Map<string,number>; limited:boolean; responded:boolean;
+ initialBatch?:boolean; since:number; remaining:number; counts:Map<string,number>; limited:boolean; responded:boolean;
 }
 export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false,slice?:TimeSlice,evidence?:Promise<void>,progress?:(event:Note)=>void):Promise<{events:Note[];complete:boolean;emptyReason?:"invalid"|"partial"|"offline"}>{
   const matches=(event:Note)=>Array.isArray(filter)?filter.some(f=>f.kinds.includes(event.kind)&&
@@ -131,7 +131,17 @@ export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{aut
       {emptyReason:limited||raw?'invalid' as const:eose.size?'partial' as const:'offline' as const}:{}),
      complete:!limited&&(!raw||events.size>0)&&!error&&urls.every(url=>eose.has(new URL(url).href))});
    };
-   const abort=()=>finish(new DOMException('Aborted','AbortError')),timer=setTimeout(()=>finish(Error('取得が時間内に完了しませんでした。再試行してください。')),timeoutMs);
+   // A direction budget can expire while verified events are waiting for peer EOSE.
+   // Return that partial batch to the range reader. Navigation still cancels outright.
+   const abort=()=>finish(slice&&signal.reason?.name==='TimeoutError'?signal.reason:new DOMException('Aborted','AbortError'));
+   let timer:ReturnType<typeof setTimeout>|undefined;
+   const startTimer=()=>{timer??=setTimeout(()=>finish(Error('取得が時間内に完了しませんでした。再試行してください。')),timeoutMs);};
+   // At startup, home history can delay even the first EVENT/EOSE. The first
+   // batch shares the direction deadline; positive evidence still starts grace.
+   if(!slice)startTimer();
+   else if(!slice.initialBatch)group.add(rx.createOutgoingMessageObservable().subscribe(({message})=>{
+    if(message[0]==='REQ'&&message[1].startsWith(id+':'))startTimer();
+   }));
    signal.addEventListener('abort',abort,{once:true});
    group.add(rx.createAllMessageObservable().subscribe(packet=>{if((Array.isArray(filter)||slice)&&packet.type==='EVENT'&&packet.subId.startsWith(id+':')){
      raw=true;

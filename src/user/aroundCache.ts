@@ -12,7 +12,9 @@ export type Entry={anchor:Note;state:AroundState;position?:Position;updated:numb
 export class AroundHistory{
  private entries=new Map<string,Entry>();
  add(id:string,anchor:Note){
-  this.save(id,{anchor,state:initialAround(anchor),updated:Date.now(),bytes:retainedBytes(anchor)});
+  const entry={anchor,state:initialAround(anchor),updated:Date.now(),bytes:retainedBytes(anchor)};
+  this.save(id,entry);
+  return entry;
  }
  get(id:string){
   const e=this.entries.get(id);

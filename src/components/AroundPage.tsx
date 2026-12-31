@@ -6,9 +6,41 @@ import {PostCard} from './PostCard';
 import {SwipeMenuCard} from './SwipeMenuCard';
 import type {AroundQuery,Direction} from '../nostr/around';
 import {AroundHistory,trimAround,visibleAround,type Position,type Entry} from '../user/aroundCache';
+import type {Lookup} from '../nostr/repository';
 import '../styles/around.css';
 
-export function AroundPage({entry,id,cache,query,card,onResolved}:{
+export function AroundPage({anchorId,lookup,waiting,...props}:Omit<ComponentProps<typeof AroundTimeline>,'entry'>&{
+ anchorId:string;lookup:Lookup;waiting:boolean;
+}){
+ const {cache,id}=props;
+ const [entry,setEntry]=useState(()=>{
+  const saved=cache.get(id);
+  return saved?.anchor.id===anchorId?saved:undefined;
+ });
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>{
+  if(entry||failed)return;
+  const job=new AbortController();
+  // Page lookup checks held events and the shared repository before querying by ID.
+  queueMicrotask(()=>{
+   if(job.signal.aborted)return;
+   void lookup({id:anchorId,purpose:'page'},job.signal).then(note=>{
+    if(job.signal.aborted)return;
+    if(note.id!==anchorId){setFailed(true);return;}
+    setEntry(cache.add(id,note));
+   },()=>{if(!job.signal.aborted)setFailed(true);});
+  });
+  return ()=>job.abort();
+ },[entry,failed,lookup,anchorId,cache,id]);
+ useEffect(()=>{if(failed||entry?.state.loaded)props.startFeeds?.();},[failed,entry,props.startFeeds]);
+ if(failed)return <div className="user-page__more around-more"><p role="alert">起点の投稿を取得できませんでした。</p>
+  <button className="button-neutral" onClick={()=>setFailed(false)}>再試行</button></div>;
+ if(!entry||waiting&&!entry.state.loaded)return <p className="empty" role="status">読み込み中…</p>;
+ return <AroundTimeline {...props} entry={entry}/>;
+}
+
+function AroundTimeline({entry,id,cache,query,card,onResolved,startFeeds}:{
+ startFeeds?:()=>void;
  entry:Entry;id:string;cache:AroundHistory;query:AroundQuery;
  card:Omit<ComponentProps<typeof PostCard>,'note'>;onResolved:()=>void;
 }){
@@ -111,7 +143,7 @@ export function AroundPage({entry,id,cache,query,card,onResolved}:{
    cache.save(id,entry);setState(bounded.state);onResolved();
   }catch{
    if(!controller.signal.aborted)setError('取得できませんでした。再試行してください。');
-  }finally{if(job.current===controller){job.current=undefined;setBusy(false);}}
+  }finally{if(job.current===controller){startFeeds?.();job.current=undefined;setBusy(false);}}
  }
  useEffect(()=>{
   let active=true;

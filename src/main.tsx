@@ -43,7 +43,8 @@ const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);
 import {Awards} from './user/awards';
 let awards:Awards|undefined,awardKey='';
 const receiveAward=(n:import('./timeline/store').Note,history:boolean)=>{void awards?.offer(n,history,true);};
-let stop = createTimelineClient(store,{award:receiveAward,coordinateReady:false,diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});
+import {aroundRoute} from './user/navigation';
+let stop = createTimelineClient(store,{deferInitialFeeds:!!aroundRoute(location.pathname)?.id,award:receiveAward,coordinateReady:false,diagnostic,onError:(owner,code,relay,source)=>account.errors.add(owner,code,relay,source)});
 const preferences=new Preferences({getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)});
 const persistence=new TimelinePersistence(new TimelineDatabase());
 let lastPosition:ScrollPosition|undefined,positionOwner:string|undefined,profileGeneration=0;
@@ -83,7 +84,9 @@ persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});
 const background=()=>{if(document.visibilityState==='hidden'){void persistence.flush();polls.suspend();zapReceipts.suspend();}else {if(account.getSnapshot().relaysReady!==false)void awards?.start(false);polls.resume();zapReceipts.resume();}};document.addEventListener('visibilitychange',background);
 const coordinateNetwork=bindCoordinateNetwork(account,(ready,reason)=>stop.setCoordinateReady(ready,reason),diagnostic);
-const restore=()=>{void coordinateNetwork.restore();};
+let restored:()=>void;
+const startup=new Promise<void>(done=>{restored=done;});
+const restore=()=>{void coordinateNetwork.restore().finally(restored);};
 if(document.readyState==='complete')restore();else window.addEventListener('load',restore,{once:true});
 const storage=(event:StorageEvent)=>{if(event.key===SESSION_KEY)account.logout();else if(event.key?.startsWith('nosquerade:zap-history:'))zapReceipts.changed();};
 window.addEventListener('storage',storage);
@@ -111,7 +114,7 @@ if(document.visibilityState==='hidden')polls.suspend();
 const zapController=new ZapController(account,{preferences,changed:zapReceipts.changed,peek:key=>getProfileInfo.peek?.(key),profile:(ref,signal)=>stop.queryProfile(ref,signal),confirm:(key,endpoint,signal)=>stop.confirmZap(key,endpoint,signal)});
 const getZap:import('./zap/repository').ZapLookup=Object.assign((ref:import('./post/body').ProfileReference,signal:AbortSignal)=>stop.getZap(ref,signal),{subscribe:(key:string,fn:()=>void)=>getProfileInfo.subscribe!(key,fn)});
 const preferenceSync=new PreferenceSync(account,composer,bookmarks,zapController,(...args)=>stop.queryAccount(...args),(...args)=>stop.publish(...args));
-root.render(<StrictMode><App getAwards={()=>awards} refreshFeed={(tab,replace)=>stop.refreshFeed(tab,()=>{
+root.render(<StrictMode><App startFeeds={()=>stop.startFeeds()} startup={startup} getAwards={()=>awards} refreshFeed={(tab,replace)=>stop.refreshFeed(tab,()=>{
   if(tab==='home')lastPosition=undefined;
   replace();
   queueMicrotask(()=>void persistence.flush());

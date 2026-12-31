@@ -59,19 +59,30 @@ export function aroundQuery(rx:RxNostr,scope:()=>Scope,lookup:Lookup,known:Known
    let remaining=MAX_BYTES,partial=peers.length!==urls.length,failed=false,dense=false;
    const deadline=AbortSignal.timeout(8000),job=AbortSignal.any([signal,deadline]);
    const collected=new Map<string,Note>();
+   const samples=new Map<string,Note>();
    let at=edge.at;
    for(let i=0;i<MAX_REQUESTS&&queue.length&&!job.aborted&&remaining>0;i++){
     const current=queue[0],{since,until,part=0}=current;
     const size=Math.min(current.size??60,limit);
-    const slice:TimeSlice={since,remaining,counts:new Map(),limited:false,responded:false};
+    const slice:TimeSlice={initialBatch:direction==='initial'&&i===0,since,remaining,counts:new Map(),limited:false,responded:false};
     const batch=await finitePage(rx,peers.map(p=>p.url),3500,{authors:parts[part].authors},kinds,size,Math.min(now,until),job,true,slice).catch(()=>undefined);
     signal.throwIfAborted();
-    if(!batch||!slice.responded){failed=true;break;}
+    // A local stop leaves the slice pending, even when no event has passed verification yet.
+    if(!batch||!slice.responded){
+     failed=!slice.limited&&(!deadline.aborted||i===0);
+     break;
+    }
     remaining=slice.remaining;
     partial ||= !batch.complete;
     const full=slice.limited||[...slice.counts.values()].some(n=>n>=size);
     if(full&&since<until){
-     // Discard the biased newest-only sample. Read the slice nearest the cursor first.
+     // Saturation cannot advance the cursor. Keep a bounded sample in case
+     // the budget expires before the smaller intervals finish.
+     for(const e of batch.events)if(!rows.has(e.id)&&(open||allowed.has(e.pubkey)))samples.set(e.id,e);
+     if(samples.size>120){
+      const nearest=[...samples.values()].sort((a,b)=>d==='older'?orderPosts(a,b):orderPosts(b,a));
+      for(const e of nearest.slice(120))samples.delete(e.id);
+     }
      const near=Math.max(1,Math.floor((until-since+1)/8));
      const mid=d==='older'?until-near:since+near-1;
      const left={since,until:mid,part},right={since:mid+1,until,part};
@@ -81,12 +92,19 @@ export function aroundQuery(rx:RxNostr,scope:()=>Scope,lookup:Lookup,known:Known
     for(const e of batch.events){
      if(!rows.has(e.id)&&!collected.has(e.id)&&(open||allowed.has(e.pubkey))&&await verifiedEvent(e))collected.set(e.id,e);
     }
+    // Preserve the last partial batch, but do not mark its interval complete.
+    if(deadline.aborted||slice.remaining<0)break;
     if(full&&size<limit&&!slice.limited){queue[0]={...current,size:limit};continue;}
     dense ||= full;
     queue.shift();
     if(part+1<parts.length)queue.unshift({since,until,part:part+1});
     else at=d==='older'?since:until;
     if(collected.size>=120)break;
+   }
+   if(queue.length)for(const e of samples.values()){
+    if(collected.size>=120)break;
+    signal.throwIfAborted();
+    if(!collected.has(e.id)&&await verifiedEvent(e))collected.set(e.id,e);
    }
    const ordered=[...collected.values()].sort(orderPosts);
    const local=new Map(ordered.map(n=>[n.id,n]));

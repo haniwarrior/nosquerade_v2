@@ -26,7 +26,7 @@ Vite を 127.0.0.1:5129 で起動し、Playwright の Chromium で `node tests/r
 
 ## 前後のタイムライン
 
-[前後のタイムラインの仕様](around-timeline.md)を参照。起点は SwipeActionModal に渡された外側の検証済み原本。App と user/navigation が SPA 履歴を管理し、AroundPage は共通カードを使う。nostr/around の境界は照会した秒と未処理区間で管理する。ホームのストアや永続履歴へ書き戻さない。位置補正による scroll を利用者の移動と誤認すると追加後に表示がずれるため、カードの高さ確定後まで基準 ID を維持する。
+[前後のタイムラインの仕様](around-timeline.md)を参照。移動時の起点は SwipeActionModal に渡された外側の検証済み原本。URL は `/around/<イベントID>`。直接アクセスや履歴失効時は起動時の認証・リレー復元後に AroundPage が getEventPage で同じ ID を検証し、現在の条件で初期範囲を組み直す。履歴キー単独で起点を決めない。App と user/navigation が SPA 履歴を管理し、AroundPage は共通カードを使う。nostr/around の境界は照会した秒と未処理区間で管理する。finitePage では方向別の時間上限と離脱による中止を区別する。直接起動時は deferInitialFeeds で前後の照会を優先し、成否と離脱の各経路で startFeeds を呼ぶ。初回各方向の先頭照会だけは8秒の総予算を共有する。追加照会は購読枠待ちを応答待ちに含めない。実送信は createOutgoingMessageObservable で対象の REQ を識別する。枠待ち、分割中の容量上限、無応答リレー混在は tests/around.test.ts で継続取得まで確認する。ホームのストアや永続履歴へ書き戻さない。位置補正による scroll を利用者の移動と誤認すると追加後に表示がずれるため、カードの高さ確定後まで基準 ID を維持する。
 
 回帰確認は npm test の tests/around.test.ts と、開発サーバー起動中の `node tests/home-awards.mjs around around-warm around-narrow around-narrow-warm-yaminabe`。後者は既存の Playwright 環境を利用する。
 

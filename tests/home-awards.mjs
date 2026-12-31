@@ -50,6 +50,14 @@ async function run(mode){
    sent.set(id.id,id);socket.send(JSON.stringify(['OK',id.id,true,'']));return;
   }
   if(op!=='REQ')return;
+  if(around?.direct&&filters.some(f=>f.kinds?.includes(1)&&f.kinds.includes(6)&&!f.ids&&!f['#p'])){
+   around.order.push(filters[0].since===undefined?'home':'around');
+   if(around.block&&filters[0].since!==undefined)return;
+  }
+  if(around)for(const outer of around.outer){
+   if(filters.some(f=>f.ids?.includes(outer.id)))socket.send(JSON.stringify(['EVENT',id,outer]));
+  }
+  if(around&&filters.some(f=>f.ids?.includes(around.origin.id)))around.lookups++;
   if(around&&filters[0].since!==undefined&&filters[0].kinds?.includes(1))around.requests.push(filters[0]);
   if(articles)for(const f of filters)if(f.kinds?.includes(30023))assert.ok(f.ids||f['#d']);
   if(fixture&&filters.some(f=>f.kinds?.includes(1)&&!f.ids))socket.send(JSON.stringify(['EVENT',id,fixture.foreign]));
@@ -73,12 +81,13 @@ async function run(mode){
    if(mode==='silent')return;
    if(mode==='failed'){socket.send(JSON.stringify(['CLOSED',id,'error']));return;}
   }
-  for(const e of events)if(filters.some(f=>(!around||e.created_at>=(f.since??0)&&e.created_at<=(f.until??Infinity))&&(!f.kinds||f.kinds.includes(e.kind))&&(!f.authors||f.authors.includes(e.pubkey))&&(!f.ids||f.ids.includes(e.id))&&
+  for(const e of events)if(!(around?.direct&&e.id===around.origin.id&&(around.fail||!filters.some(f=>f.ids)))&&filters.some(f=>(!around||e.created_at>=(f.since??0)&&e.created_at<=(f.until??Infinity))&&(!f.kinds||f.kinds.includes(e.kind))&&(!f.authors||f.authors.includes(e.pubkey))&&(!f.ids||f.ids.includes(e.id))&&
     Object.keys(f).filter(k=>k.startsWith('#')).every(k=>e.tags.some(t=>t[0]===k.slice(1)&&f[k].includes(t[1])))))socket.send(JSON.stringify(['EVENT',id,e]));
   socket.send(JSON.stringify(['EOSE',id]));
  }));
  page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(m.text().startsWith('cycle'))console.log(mode,m.text());if(['warning','error'].includes(m.type()))errors.push(m.text().slice(0,200));});
+ async function setupPage(page){
  await page.addInitScript(({owner,port,mode})=>{
   if(!mode.startsWith('guest')){
    localStorage.setItem('nosquerade:yaminabe:'+owner,JSON.stringify(mode.includes('yaminabe')));
@@ -121,12 +130,19 @@ async function run(mode){
   }
   await route.fulfill({response,body});
  });
+ }
+ await setupPage(page);
  const trace=()=>page.evaluate(()=>({...homeTrace,log:homeTrace.log.filter(e=>e[0]!=='input'&&e[0]!=='keydown').slice(0,18),top:scrollY,rows:window.homeStore?.getSnapshot().notes.length}));
  const box=page.locator('textarea:visible').first(),gear=page.getByRole('button',{name:'設定',exact:true});
  const button=name=>page.getByRole('button',{name,exact:true});
  try{
   if(around){
-   await checkAround(page,app,around,mode);
+   await checkAround(page,app,around,mode,async()=>{
+    const tab=await browser.newPage({viewport:page.viewportSize()});
+    tab.setDefaultTimeout(8000);
+    await setupPage(tab);
+    return tab;
+   });
    assert.deepEqual(errors,[]);return;
   }
   if(articles){

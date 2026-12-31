@@ -41,6 +41,7 @@ import { TimelineStore } from '../timeline/store';
 import {finitePage} from '../user/pageQuery';
 import type {BadgeFilter} from '../user/badges';
 export function createTimelineClient(store: TimelineStore, options: {
+  deferInitialFeeds?:boolean;
   award?:(note:import('../timeline/store').Note,history:boolean)=>void;
   coordinateReady?:boolean;onError?:ErrorSink;publishTimeoutMs?:number;diagnostic?:Diagnostic; relays?: readonly string[]; websocketCtor?: RxNostrConfig['websocketCtor'];
 } = {}) {
@@ -79,10 +80,13 @@ export function createTimelineClient(store: TimelineStore, options: {
   const refreshFilter=()=>{store.setReplyFilter(owner,authors,replySettings,known,mentionSettings);resolver.schedule();};
   subscriptions.add(store.subscribe(resolver.schedule));
   subscriptions.add(repository.subscribe(()=>{store.refreshReplyView();resolver.schedule();}));
+  // A direct around URL has no active feeds yet. Give its bounded read priority
+  // over the three history bursts on the same sockets, once per cold start.
+  let deferred=options.deferInitialFeeds===true;
   type Tab='home'|'inbox';
   let refreshing:{tab:Tab;finish:()=>void}|undefined;
   const stopInbox=()=>{if(refreshing?.tab==='inbox')refreshing.finish();endInbox?.();endInbox=undefined;};
-  const startInbox=()=>{stopInbox();if(replyOwner&&(options.award||inboxEnabled(replySettings)||inboxEnabled(mentionSettings))&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic,8000,undefined,options.award,!inboxEnabled(replySettings)&&!inboxEnabled(mentionSettings));};
+  const startInbox=()=>{stopInbox();if(!deferred&&replyOwner&&(options.award||inboxEnabled(replySettings)||inboxEnabled(mentionSettings))&&readUrls.length&&!stopped)endInbox=subscribeReplyInbox(rx,replyOwner,authors,readUrls,resolver.offer,options.onError,options.diagnostic,8000,undefined,options.award,!inboxEnabled(replySettings)&&!inboxEnabled(mentionSettings));};
   const setReplyFilter=(key:string|undefined,value:ReplyFilterSettings,mentionValue:ReplyFilterSettings=replyFilterSettings(null))=>{
     if(stopped)return;const next=key===owner&&key&&validKey(key)?key:undefined,settings=replyFilterSettings(value),mentions=replyFilterSettings(mentionValue);
     if(replyOwner===next&&replySettings.scope===settings.scope&&replySettings.includeOwn===settings.includeOwn&&mentionSettings.scope===mentions.scope&&mentionSettings.includeOwn===mentions.includeOwn)return;
@@ -94,7 +98,7 @@ export function createTimelineClient(store: TimelineStore, options: {
   subscriptions.add(repository.subscribe(store.revalidateReactions));
   const stopReactions=()=>{endReactions?.();endReactions=undefined;};
   const startReactions=()=>{
-    stopReactions();if(reactionOwner&&readUrls.length&&!stopped)endReactions=subscribeReactions(rx,store,reactionOwner,authors,readUrls,known,options.diagnostic);
+    stopReactions();if(!deferred&&reactionOwner&&readUrls.length&&!stopped)endReactions=subscribeReactions(rx,store,reactionOwner,authors,readUrls,known,options.diagnostic);
   };
   const setReactionAccount=(key:string|undefined)=>{
     if(stopped)return;const next=key&&key===owner&&validKey(key)?key:undefined;
@@ -107,9 +111,14 @@ export function createTimelineClient(store: TimelineStore, options: {
   let readUrls=[...(options.relays??DEFAULT_RELAYS)].map(url=>new URL(url).href).sort();
   const endTimeline=()=>{if(refreshing?.tab==='home')refreshing.finish();endSubscription?.();endSubscription=undefined;};
   const startTimeline=(accepted?:()=>void)=>{
-    if(!timelineEnabled||(!yaminabe&&!authors.length)||!readUrls.length||stopped)return;
+    if(deferred||!timelineEnabled||(!yaminabe&&!authors.length)||!readUrls.length||stopped)return;
     options.diagnostic?.('timeline.start',{yaminabe,authors:yaminabe?0:authors.length,relays:readUrls.length});
     endSubscription=subscribeTimeline(rx,store,yaminabe?[]:authors,readUrls,options.diagnostic,repository.getPreview,known,yaminabe,accepted);
+  };
+  const startFeeds=()=>{
+    if(!deferred||stopped)return;
+    deferred=false;
+    startTimeline();startInbox();startReactions();
   };
   // Restart just one forward subscription. Its history and live events share
   // the same receiver. Keep old rows untouched until there is positive evidence.
@@ -214,5 +223,5 @@ export function createTimelineClient(store: TimelineStore, options: {
     return finitePage(rx,urls,8000,filters,filters.flatMap(f=>f.kinds),filters.reduce((n,f)=>n+f.limit,0),until,signal,true)
      .then(r=>({...r,complete:r.complete&&urls.length===readUrls.length}));
   };
-  return Object.assign(stop, {openRelay:relayFeed(rx,repository.getPreview,options.websocketCtor),queryBadges,refreshFeed,queryAround,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
+  return Object.assign(stop, {startFeeds,openRelay:relayFeed(rx,repository.getPreview,options.websocketCtor),queryBadges,refreshFeed,queryAround,queryTag,setCoordinateReady:repository.setCoordinateReady,queryPoll,publicZapTarget,publicZapRecipient,queryZapReceipts,setReplyFilter,queryFollowUpdate:replaceableQuery(rx,3000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors),publishRelayList:relayListPublisher(rx,options.publishTimeoutMs??8000,options.onError),queryBookmarks:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryMute:muteQuery(rx,()=>authors,options.onError),queryEmoji:replaceableQuery(rx,8000,[],options.diagnostic,options.onError,()=>authors),queryOwnReactions:ownReactionQuery(rx,()=>({owner,authors}),8000,options.onError),publish:eventPublisher(rx,options.publishTimeoutMs??8000,options.onError,()=>owner), setReactionAccount, getClientInfo:clients.get, peekEvent, queryProfile:profileEventQuery(rx,hintBudget,8000,()=>owner,options.onError,true),peekProfile:profiles.peekEvent,acceptProfile:profiles.acceptPublished,getZap:zaps.lookup,confirmZap:zaps.confirm,getProfile:profiles.get, getProfileInfo:profiles.getInfo, getEventPage:repository.getPage,getEvent: repository.get, getQuote:repository.getPreview, setTimeline, setRelays, queryAccount:replaceableQuery(rx,8000,DEFAULT_RELAYS,options.diagnostic,options.onError,()=>authors)});
 }
