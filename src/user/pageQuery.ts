@@ -109,7 +109,7 @@ export class UserPageQuery{
 export interface TimeSlice {
  initialBatch?:boolean; since:number; remaining:number; counts:Map<string,number>; limited:boolean; responded:boolean;
 }
-export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false,slice?:TimeSlice,evidence?:Promise<void>,progress?:(event:Note)=>void):Promise<{events:Note[];complete:boolean;emptyReason?:"invalid"|"partial"|"offline"}>{
+export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{authors:string[]}|{'#t':string[]}|BadgeFilter[],kinds:number[],limit:number,until:number,signal:AbortSignal,tolerateMissing=false,slice?:TimeSlice,evidence?:Promise<void>,progress?:(event:Note)=>void):Promise<{events:Note[];complete:boolean}>{
   const matches=(event:Note)=>Array.isArray(filter)?filter.some(f=>f.kinds.includes(event.kind)&&
    (!f.authors||f.authors.includes(event.pubkey))&&(!f.ids||f.ids.includes(event.id))&&
    (!f['#d']||f['#d'].includes(event.tags.find(t=>t[0]==='d')?.[1]??''))):'authors' in filter?slice?event.created_at>=slice.since&&(!filter.authors.length||filter.authors.includes(event.pubkey)):event.pubkey===filter.authors[0]:event.tags.some(t=>t[0]==='t'&&t[1]===filter['#t'][0]);
@@ -124,11 +124,9 @@ export function finitePage(rx:RxNostr,urls:string[],timeoutMs:number,filter:{aut
     done=true;grace.cancel();clearTimeout(timer);signal.removeEventListener('abort',abort);group.unsubscribe();
     if(slice){slice.responded=!!events.size||!!eose.size&&!raw;slice.limited=limited;}
     const empty=!events.size&&!('#t' in filter&&eose.size);
-    if(limited&&Array.isArray(filter)&&filter.some(f=>f.kinds.includes(10008)||f.kinds.includes(30078)))events.clear();
+    if(limited&&Array.isArray(filter)&&filter.some(f=>f.kinds.includes(10008)))events.clear();
     if(error&&(error.name==='AbortError'||!tolerateMissing&&empty))reject(error);
     else resolve({events:[...events.values()],
-     ...(!events.size&&Array.isArray(filter)&&filter.some(f=>f.kinds.includes(30078))?
-      {emptyReason:limited||raw?'invalid' as const:eose.size?'partial' as const:'offline' as const}:{}),
      complete:!limited&&(!raw||events.size>0)&&!error&&urls.every(url=>eose.has(new URL(url).href))});
    };
    // A direction budget can expire while verified events are waiting for peer EOSE.

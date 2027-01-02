@@ -329,7 +329,7 @@ PullRefresh は main 直下のフォームと data-home-stream だけをフレ�
 
 ## NIP-58 第2段階
 
-[授与の表示・受け取り・暗号化保留同期](badges.md)を追加。第1段階の表示用キャッシュと公開原本は引き続き分離する。src/user/awards.ts が操作状態、awardLists.ts が本人原本と暗号化保留データ、AwardCard.tsx が共通表示を扱う。設定同期への追加や kind:8 全体のホーム購読は禁止。テストは tests/awards.test.ts と tests/awards.html、既存ユーザーページのゲスト・本人の両方を維持する。
+[授与の表示・受け取り](badges.md)では、プロフィール表示用キャッシュと更新用の公開原本を分離する。Awards が操作状態、awardLists.ts が公開原本と参照セット、AwardCard.tsx が共通表示を扱う。設定同期への追加や kind:8 全体のホーム購読は禁止。
 
 ### ホーム操作と新着の回帰防止
 
@@ -339,6 +339,6 @@ PullRefresh は main 直下のフォームと data-home-stream だけをフレ�
 
 PostCard から postPresentation に渡す際に授与の p タグを消さない。埋め込みは AwardPreview で内外の data-state を分離する。ホームの一般購読に8を含めない。変更時は [授与の検証](badges.md) と tests/home-awards.mjs の通常シナリオを実行し、ReplyResolver と TimelineStore の再通知ループも確認する。
 
-### 保留同期の回帰確認
+### 受け取りの回帰確認
 
-[バッジの照会と再通知](badges.md) を参照。tests/awards.test.ts で未登録と部分応答・全失敗、5分の復帰制御、未同期の維持、署名済み再送を確認する。tests/home-awards.mjs の mixed は4接続で EOSE、無応答、AUTH、CLOSED を分け、実ホームの操作後も初回同期1回、Signer の暗号・署名呼び出し0回を検証する。
+本人宛ての授与表示時に公開原本を確認し、署名・公開は「受け取る」の明示操作時に限る。保留同期と常設通知は廃止済み。旧データに触れず、TLの新着表示待ちを維持する。tests/awards.html?retry で読み取り専用の再試行、tests/awards.test.ts で10リレー中8本の照会と57人一斉授与を確認する。

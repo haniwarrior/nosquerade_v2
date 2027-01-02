@@ -47,9 +47,3 @@
 .award-image img { width:min(100%,96px); height:96px; object-fit:contain; }
 [aria-label="イベント単独ページ"] .award-image img { width:min(100%,300px); height:min(32dvh,300px); }
 .award-card a { color:var(--color-switch-on); }
-.swipe-action-notice.award-notice {
- pointer-events:auto; width:max-content; max-width:calc(100vw - 40px);
- bottom:calc(env(safe-area-inset-bottom) + var(--home-viewport-bottom,0px) + var(--home-tabs-space,56px) + 74px);
- font-size:14px;
-}
-body:has(dialog[open],textarea:focus,input:focus,[aria-modal="true"]) .award-notice { display:none; }

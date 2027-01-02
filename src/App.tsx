@@ -101,8 +101,7 @@ const noAccount=()=>null;
 const noMuteSnapshot=()=>undefined;
 const unavailable: Lookup=async()=>{throw new LookupError('network');};
 import {PullRefresh,type RefreshFeed} from './timeline/PullRefresh';
-import {AwardContext,HeldAwards} from './components/AwardCard';
-import {encodeEventLink} from './post/eventLink';
+import {AwardContext} from './components/AwardCard';
 export function App({ startFeeds,startup,getAwards,refreshFeed,openRelay,queryAround,queryTag,preferenceSync,bookmarks,ratingStorage,muteUpdate,mutes,getEventPage, pollComposer, polls, store, getEvent=unavailable, getQuote, getProfile, getProfileInfo, getKnownEvent, account, composer, getClientInfo,createUserPageQuery,followController,profileEditPorts,getZap,zapController,zapReceipts }: {startFeeds?:()=>void;startup?:Promise<void>;getAwards?:()=>import('./user/awards').Awards|undefined;refreshFeed?:RefreshFeed;openRelay?:OpenRelay;queryAround?:AroundQuery;queryTag?:TagQuery;preferenceSync?:PreferenceSync;bookmarks?:BookmarkController;ratingStorage?:RatingStorage;muteUpdate?:MuteUpdateController;mutes?:MuteStore;pollComposer?:PollComposerController;polls?:PollController;zapReceipts?:ZapReceiptStore;zapController?:ZapController;getZap?:ZapLookup; profileEditPorts?:ProfileEditPorts;store: TimelineStore;followController?:FollowController;createUserPageQuery?:PageTransportFactory;getClientInfo?:ClientLookup;composer?:ComposerController; getEventPage?:Lookup;getEvent?:Lookup;getQuote?:Lookup;getProfile?:ProfileLookup;getProfileInfo?:ProfileInfoLookup;getKnownEvent?:(id:string)=>import('./timeline/store').Note|undefined; account?:AccountController }) {
   const swipeMenus=useMemo(()=>new SwipeMenuController(()=>{const release=store.holdUpdates();return ()=>{release();const y=document.body.style.position==='fixed'?-parseFloat(document.body.style.top)||0:window.scrollY;store.setAtTop(y<=8);};}),[store]);
   const ratings=useMemo(()=>ratingStorage??new RatingDatabase(),[ratingStorage]);
@@ -175,7 +174,6 @@ export function App({ startFeeds,startup,getAwards,refreshFeed,openRelay,queryAr
   const tagCache=useMemo(()=>new Map<string,UserPageState>(),[network]);
   const awardStore=getAwards?.();
   const awardRevision=useSyncExternalStore(awardStore?.subscribe??noSubscribe,awardStore?.snapshot??(()=>0),()=>0);
-  const outstanding=awardStore?.next;
   useEffect(()=>{
    if(awardStore?.notice){songNotice(awardStore.notice);awardStore.notice='';}
    if(awardStore?.published){
@@ -316,9 +314,8 @@ export function App({ startFeeds,startup,getAwards,refreshFeed,openRelay,queryAr
       {account&&<AccountHeader controller={account} openPanel={navigate}/>}
     </header>
     <main className={tabsVisible?'home-with-tabs':undefined}>
-      {panel==='held'&&awardStore&&<HeldAwards store={awardStore} back={()=>navigate('home')}/>}
       {bookmarks&&<BookmarkList controller={bookmarks} lookup={refsLookup} active={panel==='bookmarks'} back={()=>navigate('home')} notice={songNotice} open={token=>{if(bookmarks)bookmarks.scroll=scrollY;setPanel(undefined);route.openEvent(token);}}/>}
-      {account&&<AccountArea hasHeld={!!awardStore?.pending.length} syncControls={preferenceSync&&accountState?.pubkey?<PreferenceControls key={accountState.pubkey} sync={preferenceSync} notice={songNotice}/>:null} profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
+      {account&&<AccountArea syncControls={preferenceSync&&accountState?.pubkey?<PreferenceControls key={accountState.pubkey} sync={preferenceSync} notice={songNotice}/>:null} profileLookup={getProfileInfo} composer={composer} controller={account} panel={panel} openPanel={navigate} close={()=>navigate(undefined)} connections={relays} reports={timelineReports} reactionReports={reactionReports}/>}
       {refreshFeed&&tabsVisible&&active&&!accountState?.busy&&!detailState.open&&!media&&!users&&!emoji&&!pollResult&&
         (homeTab==='inbox'||!accountState?.yaminabe&&feed?.status==='ready')&&
         <PullRefresh key={homeTab+revision} scope={homeTab} refresh={async()=>{
@@ -363,8 +360,6 @@ export function App({ startFeeds,startup,getAwards,refreshFeed,openRelay,queryAr
     {zapController&&zapState?.phase!=='idle'&&zapOpener.current&&<ZapModal controller={zapController} opener={zapOpener.current} onAcquire={holdMedia} onRelease={releaseMedia}/>}
     {swipeAction&&<SwipeActionModal around={!!accountState?.pubkey&&!!queryAround} onBookmark={()=>{if(!bookmarks||!swipeAction)throw Error('ログインが必要です。');return bookmarks.add(bookmarkTarget(swipeAction.note,swipeAction.fixed));}} action={swipeAction} onClose={()=>{if(swipeAction.mode==='bookmark')bookmarks?.cancel();closeSwipeAction();}} onMove={moveSwipe} onCopied={setSwipeNotice} onRate={rateSwipe}/>}
     {ratingWarning&&account&&<RatingWarningModal warning={ratingWarning} lookup={getProfileInfo} account={account} follow={followController} mute={muteUpdate} mutes={mutes} storage={ratings} onClose={closeRatingWarning} onNotice={setSwipeNotice}/>}
-    {tabsVisible&&outstanding&&!swipeNotice&&!detailState.open&&!users&&!media&&!emoji&&!pollResult&&!swipeAction&&
-     <button className="swipe-action-notice award-notice" onClick={()=>{timelineScroll.current=scrollY;route.openEvent(encodeEventLink(outstanding));}}>受け取っていないバッジがあります</button>}
     {swipeNotice&&!detailState.open&&<div className="swipe-action-notice" role="status">{swipeNotice}</div>}
   </UserInfoContext.Provider></MediaContext.Provider></ProfileContext.Provider></ComposeContext.Provider></RepostContext.Provider></EmojiPickerContext.Provider></EmojiSetContext.Provider></KotatsuContext.Provider></ClientInfoContext.Provider></ZapContext.Provider></UserPageContext.Provider></HashtagContext.Provider></RelayContext.Provider></ZapActionContext.Provider></ZapReceiptContext.Provider></ReferenceContext.Provider></PollContext.Provider></MuteContext.Provider></SwipeActionContext.Provider></RatingViewerContext.Provider></SongNoticeContext.Provider></AwardContext.Provider>;
 }

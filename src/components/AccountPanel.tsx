@@ -9,7 +9,7 @@ import {ImageSettingsPanel} from './ImageSettings';
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import type {AccountController,AccountState} from '../account/controller';
 import type {RelayView,TimelineReport,ReactionReport} from '../timeline/store';
-export type AccountPanelKind='home'|'settings'|'follows'|'mutes'|'bookmarks'|'held'|undefined;
+export type AccountPanelKind='home'|'settings'|'follows'|'mutes'|'bookmarks'|undefined;
 export function AccountHeader({openPanel}:{controller:AccountController;openPanel:(panel:AccountPanelKind)=>void}){
   return <div className="header-controls"><button type="button" aria-label="設定" onClick={()=>openPanel('home')}>⚙️</button></div>;
 }
@@ -23,11 +23,11 @@ export function AccountHomeLogin({controller}:{controller:AccountController}){
     {state.busy&&<><span className="fine-print" role="status">{state.pendingMethod==='nosskey'?'NossKeyで確認中…':'NIP-07で確認中…'}</span><button type="button" onClick={controller.logout}>中止</button></>}
   </div>;
 }
-export function AccountArea({hasHeld,syncControls,controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{hasHeld?:boolean;syncControls?:React.ReactNode;profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
+export function AccountArea({syncControls,controller,panel,openPanel,close,connections,reports,reactionReports=[],composer,profileLookup}:{syncControls?:React.ReactNode;profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[]}){
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
-  return <AccountContent hasHeld={hasHeld} syncControls={syncControls} key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state} profileLookup={profileLookup}/>;
+  return <AccountContent syncControls={syncControls} key={state.pubkey??'guest'} controller={controller} panel={panel} openPanel={openPanel} close={close} connections={connections} reports={reports} reactionReports={reactionReports} composer={composer} state={state} profileLookup={profileLookup}/>;
 }
-function AccountContent({hasHeld,syncControls,controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer,profileLookup}:{hasHeld?:boolean;syncControls?:React.ReactNode;profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
+function AccountContent({syncControls,controller,panel,openPanel,close,connections,reports,reactionReports=[],state,composer,profileLookup}:{syncControls?:React.ReactNode;profileLookup?:ProfileInfoLookup;composer?:ComposerController;controller:AccountController;panel:AccountPanelKind;openPanel:(panel:AccountPanelKind)=>void;close:()=>void;connections:readonly RelayView[];reactionReports?:readonly ReactionReport[];reports?:readonly TimelineReport[];state:AccountState}){
   // This account-keyed component stays mounted across screens; drafts never apply on navigation.
   const [page,setPage]=useState(0);
   useEffect(()=>setPage(0),[state.follow.keys]);
@@ -39,7 +39,6 @@ function AccountContent({hasHeld,syncControls,controller,panel,openPanel,close,c
       {state.pubkey?<div className="user-info__row account-profile"><ProfileUser reference={{pubkey:state.pubkey}} lookup={profileLookup} showNip05={false}/></div>:<p>ログインすると、アカウント固有のリレー設定とフォローリストを利用できます。</p>}
       <nav className="settings-menu" aria-label="設定メニュー">
         {([{panel:'settings',label:'リレー設定'},{panel:'follows',label:'フォローリスト'},{panel:'mutes',label:'ミュートリスト'},{panel:'bookmarks',label:'ブックマークリスト'}] as const).map(item=><button key={item.panel} disabled={!state.pubkey} onClick={()=>openPanel(item.panel)}><span>{item.label}</span><span aria-hidden="true">›</span></button>)}
-        {state.pubkey&&hasHeld&&<button onClick={()=>openPanel('held')}><span>保留中のバッジ</span><span aria-hidden="true">›</span></button>}
       </nav>
       {state.pubkey&&composer&&<><hr/><RepostSettings controller={composer} group="posting" account={controller}/>{composer.customEmojis&&<CustomEmojiSettings store={composer.customEmojis}/>}<hr/><RepostSettings controller={composer} group="replies"/><hr/><ImageSettingsPanel controller={composer}/></>}
       {state.pubkey&&syncControls}

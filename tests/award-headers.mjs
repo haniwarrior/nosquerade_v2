@@ -61,7 +61,6 @@ export async function checkHeaders(page,f,app,guest,mode){
   for(const e of [f.second,f.last])await check(post(e),true);
   await post(f.second).getByText('受け取り済み').waitFor();
   assert.equal(await post(f.foreign).count(),0);
-  assert.equal(await page.locator('.award-notice').count(),0);
   await modal(post(f.second).locator('.award-badge'));
   await page.getByRole('tab',{name:'自分宛て'}).click();
   await check(post(f.last),true);assert.equal(await post(f.foreign).count(),0);

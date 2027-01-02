@@ -36,7 +36,9 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/post-card.css';
 
-const diagnostic=import.meta.env.DEV&&new URLSearchParams(location.search).get('diagnostics')==='1'?createDiagnostics(record=>console.debug('[nosquerade] '+JSON.stringify(record))):undefined;
+const diagnosticsEnabled=import.meta.env.DEV&&new URLSearchParams(location.search).get('diagnostics')==='1';
+const traceWriter=(record:Record<string,unknown>)=>console.debug('[nosquerade] '+JSON.stringify(record));
+const diagnostic=diagnosticsEnabled?createDiagnostics(traceWriter):undefined;
 const originalScrollRestoration=history.scrollRestoration;history.scrollRestoration='manual';
 const store = new TimelineStore(Math.floor(Date.now()/1000), DEFAULT_RELAYS);
 // Network ownership is outside React render/effects, including StrictMode probes.
@@ -66,23 +68,20 @@ const composer=new ComposerController(account,account.getSigner,(event,urls,sign
 const followController=new FollowController({account,provider:account.getSigner,query:(owner,signal)=>stop.queryFollowUpdate(owner,3,signal),publish:(event,urls,signal)=>stop.publish(event,urls,signal)});
 const timelineBinding=watchFollowTimeline(account,(owner,authors,enabled,open)=>stop.setTimeline(owner,authors,enabled,open),owner=>stop.setReactionAccount(owner));
 // Keep notification deduplication across relay changes and BFCache restores.
-let pendingFeedback:{failure?:string}={},feedbackOwner:string|undefined;
 const syncAwards=()=>{
  const s=account.getSnapshot(),key=JSON.stringify([s.pubkey,s.method,s.relaysReady,s.relays]);
  if(awardKey===key)return;
  awardKey=key;awards?.stop();
- if(feedbackOwner!==s.pubkey){feedbackOwner=s.pubkey;pendingFeedback={};}
- const current=awards=new Awards(s.pubkey??'',account,(...args)=>stop.queryBadges(...args),(...args)=>stop.publish(...args),store.setAwards,
-  n=>!s.pubkey||mutes.display(n.pubkey,s.pubkey)==='show',diagnostic,pendingFeedback);
- if(s.relaysReady!==false)queueMicrotask(()=>{if(awards===current)void current.start();});
+ awards=new Awards(s.pubkey??'',account,(...args)=>stop.queryBadges(...args),(...args)=>stop.publish(...args),store.setAwards,
+  n=>!s.pubkey||mutes.display(n.pubkey,s.pubkey)==='show',diagnostic);
 };
-const offAwards=account.subscribe(syncAwards),offAwardMute=mutes.subscribe(()=>awards?.reconsider());
+const offAwards=account.subscribe(syncAwards);
 syncAwards();
 const syncReplyFilter=()=>{const state=account.getSnapshot();stop.setReplyFilter(state.relaysReady===false?undefined:state.pubkey,composer.getSnapshot().replyFilter,composer.getSnapshot().mentionFilter);};
 const replyAccountOff=account.subscribe(syncReplyFilter),replyComposerOff=composer.subscribe(syncReplyFilter);syncReplyFilter();
 persistence.bind(account,store,()=>{const owner=account.getSnapshot().pubkey;if(positionOwner!==owner){positionOwner=owner;lastPosition=undefined;}return lastPosition=captureTimelinePosition(lastPosition);});
 const rememberPosition=()=>persistence.schedule();window.addEventListener('scroll',rememberPosition,{passive:true});
-const background=()=>{if(document.visibilityState==='hidden'){void persistence.flush();polls.suspend();zapReceipts.suspend();}else {if(account.getSnapshot().relaysReady!==false)void awards?.start(false);polls.resume();zapReceipts.resume();}};document.addEventListener('visibilitychange',background);
+const background=()=>{if(document.visibilityState==='hidden'){void persistence.flush();polls.suspend();zapReceipts.suspend();}else {polls.resume();zapReceipts.resume();}};document.addEventListener('visibilitychange',background);
 const coordinateNetwork=bindCoordinateNetwork(account,(ready,reason)=>stop.setCoordinateReady(ready,reason),diagnostic);
 let restored:()=>void;
 const startup=new Promise<void>(done=>{restored=done;});
@@ -120,7 +119,7 @@ root.render(<StrictMode><App startFeeds={()=>stop.startFeeds()} startup={startup
   queueMicrotask(()=>void persistence.flush());
 })} openRelay={(...args)=>stop.openRelay(...args)} queryAround={(...args)=>stop.queryAround(...args)} queryTag={(...args)=>stop.queryTag(...args)} preferenceSync={preferenceSync} bookmarks={bookmarks} muteUpdate={muteUpdate} mutes={mutes} getEventPage={getEventPage} pollComposer={pollComposer} polls={polls} zapReceipts={zapReceipts} zapController={zapController} getZap={getZap} profileEditPorts={profileEditPorts} followController={followController} getClientInfo={(reference,signal)=>stop.getClientInfo(reference,signal)} composer={composer} store={store} getEvent={getEvent} getQuote={getQuote} getProfile={getProfile} getProfileInfo={getProfileInfo} getKnownEvent={getKnownEvent} account={account}/></StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => {
-  offAwards();offAwardMute();awards?.stop();preferenceSync.cancel();bookmarks.dispose();coordinateNetwork.dispose();muteUpdate.dispose();muteAccountOff();mutes.dispose();
+  offAwards();awards?.stop();preferenceSync.cancel();bookmarks.dispose();coordinateNetwork.dispose();muteUpdate.dispose();muteAccountOff();mutes.dispose();
   pollComposer.dispose();
   polls.dispose();
   zapReceipts.dispose();

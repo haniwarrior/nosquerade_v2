@@ -1,7 +1,6 @@
 import type {Note} from '../timeline/store';
 import type {BadgePair} from './badges';
 
-export const PENDING='nosquerade_pending_badge_awards';
 export function awardPair(e:Note,owner?:string):BadgePair|undefined{
  if(e?.kind!==8||!Array.isArray(e.tags)||e.tags.length>1024||!e.tags.every(t=>Array.isArray(t)&&t.every(v=>typeof v==="string")))return;
  const refs=e.tags.filter(t=>t[0]==='a'),coordinate=refs[0]?.[1];

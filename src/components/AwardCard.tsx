@@ -48,11 +48,17 @@ export function AwardCard({note,large=false,enabled=true,bind,composer=false}:{n
   select(current=>current??next);
  };
  useImperativeHandle(bind,()=>({open:badge?open:undefined}),[badge?.definition,note.id]);
+ const problem=store?.problem(note);
  const actions=composer?null:status==='received'?<span>受け取り済み</span>:status==='checking'?<span>確認中</span>:
-  store&&(status==='open'||status==='held')?<span className="award-actions">
-    <small>{status==='held'?'保留中 · ':''}受け取るとプロフィールに公開されます</small>
-    <button className="post-body__toggle" disabled={store.busy||!store.canAccept(note)} onClick={()=>void store.act(note,false)}>受け取る</button>
-    {status==='open'&&<button className="post-body__toggle" disabled={store.busy} onClick={()=>void store.act(note,true)}>保留にする</button>}
+  store&&status?<span className="award-actions">
+    {status==='open'&&<>
+     <small>受け取るとプロフィールに公開されます</small>
+     <button className="post-body__toggle" disabled={store.busy||!store.canAccept(note)} onClick={()=>void store.accept(note)}>受け取る</button>
+    </>}
+    {problem&&<>
+     <small role="status">{problem}を確認できませんでした</small>
+     <button className="post-body__toggle" disabled={store.busy} onClick={()=>void store.retryCheck(note)}>再試行</button>
+    </>}
   </span>:null;
  return <span className="award-card">
   {badge?<button className="award-image" aria-haspopup="dialog" onClick={open}>
@@ -67,14 +73,4 @@ export function AwardCard({note,large=false,enabled=true,bind,composer=false}:{n
    <BadgeImage url={selection.badge.large} name={selection.badge.name}/>
   </BadgeDetails></Suspense>}
  </span>;
-}
-export function HeldAwards({store,back}:{store:Awards;back:()=>void}){
- useContext(AwardContext);
- const ids=store.pending.join(','),rows=store.held;
- useEffect(()=>{if(ids)void store.restoreHeld();else back();},[ids,store]);
- return <section className="account-panel" aria-label="保留中のバッジ">
-  <div className="panel-title"><h2>保留中のバッジ</h2><button onClick={back}>← 戻る</button></div>
-  {rows.map(n=><article key={n.id} className="post-card"><ContentWarning note={n}><AwardCard note={n}/></ContentWarning></article>)}
-  {rows.length<store.pending.length&&<p role="status">表示できないバッジがあります</p>}
- </section>;
 }

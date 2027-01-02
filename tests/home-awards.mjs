@@ -22,17 +22,11 @@ async function run(mode){
  const headers=mode.includes('headers'),guest=mode.startsWith('guest');
  const page=await browser.newPage({viewport:{width:mode.includes('narrow')?375:1200,height:850}});
  page.setDefaultTimeout(3500);
- let pendingRequests=0;
- const diagnostics=[];
- page.on('console',msg=>{
-  if(msg.text().startsWith('[nosquerade] {')){
-   const record=JSON.parse(msg.text().slice('[nosquerade] '.length));
-   if(record.phase.startsWith('awards.pending'))diagnostics.push(record);
-  }
- });
+ let publicReads=0,appDataReads=0;
  const awards=new Map(),streams=new Map(),errors=[];
  const unclaimed=mode==='open'||mode==='open-warm';
- const events=[follow,...history,def,...(unclaimed||mode==='received'?[award]:[]),...(mode==='received'?[list]:[])];
+ const blocked=['mixed','silent','failed'].includes(mode);
+ const events=[follow,...history,def,...(unclaimed||blocked||mode==='received'?[award]:[]),...(mode==='received'?[list]:[])];
  const around=mode.startsWith('around')?await aroundFixtures(by,sign):undefined;
  if(around)events.push(...around.rows);
  const fixture=headers?await headerFixtures({sign,by,author,owner,coord,me}):undefined;
@@ -69,15 +63,14 @@ async function run(mode){
    }
   }
   if(filters.some(f=>f.kinds?.includes(1)&&f.authors?.includes(author)))streams.set(socket,id);
-  if(filters.some(f=>f.kinds?.includes(10008)||f['#d']?.includes('nosquerade_pending_badge_awards'))){
-   if(filters.some(f=>f['#d']?.includes('nosquerade_pending_badge_awards'))){
-    pendingRequests++;
+  if(filters.some(f=>f.kinds?.includes(30078)&&f['#d']))appDataReads++;
+  if(filters.some(f=>f.kinds?.includes(10008))){
+   publicReads++;
     if(mode==='mixed'){
-     if(pendingRequests===2)return;
-     if(pendingRequests===3){socket.send(JSON.stringify(['AUTH','test']));return;}
-     if(pendingRequests===4){socket.send(JSON.stringify(['CLOSED',id,'auth-required']));return;}
+     if(publicReads===2)return;
+     if(publicReads===3){socket.send(JSON.stringify(['AUTH','test']));return;}
+     if(publicReads===4){socket.send(JSON.stringify(['CLOSED',id,'auth-required']));return;}
     }
-   }
    if(mode==='silent')return;
    if(mode==='failed'){socket.send(JSON.stringify(['CLOSED',id,'error']));return;}
   }
@@ -167,7 +160,7 @@ async function run(mode){
     await page.locator('#home-feed [data-event-id="'+award.id+'"]').waitFor();
    }
    if(mode==='received')await page.getByText('受け取り済み',{exact:true}).first().waitFor();
-   if(unclaimed||mode==='late')await page.locator('.award-notice').waitFor();
+   if(unclaimed||mode==='late')await page.locator('#home-feed').getByText('受け取る',{exact:true}).first().waitFor();
    await box.click();assert.ok(await box.evaluate(el=>el===document.activeElement));
    await page.keyboard.type('draft');await box.evaluate(el=>window.originalBox=el);
    await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');
@@ -203,15 +196,10 @@ async function run(mode){
   if(process.env.HOME_TRACE)await page.waitForFunction(id=>homeStore.getSnapshot().notes.some(n=>n.id===id),live.id);
   await page.locator('#home-feed [data-event-id="'+live.id+'"]').waitFor();
   assert.ok(await box.evaluate(el=>window.originalBox===el&&el.value==='draft123'));
-  assert.equal(await page.locator('.award-notice').count(),(unclaimed||mode==='late')?1:0);
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
-  if(['silent','mixed','failed'].includes(mode)){
-   const until=Date.now()+10500;
-   while(!diagnostics.some(d=>d.phase==='awards.pending.failure')&&Date.now()<until)await page.waitForTimeout(50);
-   assert.deepEqual(diagnostics.filter(d=>d.phase==='awards.pending.failure').map(d=>d.reason),[mode==='mixed'?'partial':'offline']);
-  }
-  assert.equal(diagnostics.filter(d=>d.phase==='awards.pending.start').length,1);
-  assert.equal(pendingRequests,4);
+  assert.equal(appDataReads,0);
+  if(mode==='empty')assert.equal(publicReads,0);
+  if(blocked)assert.ok(publicReads>0);
   assert.equal(await page.evaluate(()=>window.unexpectedCalls),0);
   assert.equal(errors.length,0,errors.join('\n'));
  }finally{
